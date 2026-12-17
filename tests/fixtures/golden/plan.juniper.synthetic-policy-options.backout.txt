@@ -17,7 +17,8 @@
 ##### BACK-OUT FROM HERE: dev-juniper-synthetic-policy-options #####
 configure exclusive
 # back-out: the statements as the pull showed them
-delete policy-options prefix-list snmp-pollers
+# the list snmp-pollers was created by this plan and may remain, empty, after its entries are deleted
+delete policy-options prefix-list snmp-pollers 2001:db8:a::/48
 delete policy-options prefix-list mgmt-hosts 192.0.2.50/32
 delete snmp description
 show | compare | no-more

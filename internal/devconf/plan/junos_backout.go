@@ -211,6 +211,12 @@ func (p *planner) backoutDelete(l Line, path, lab []string, exists func([]string
 		// may have gone since the pull, and the last one cannot go
 		push(Line{Op: OpComment, Text: addedBackoutNote})
 	}
+	if len(lab) == 4 && lab[0] == "policy-options" && lab[1] == "prefix-list" && !exists(lab[:3]) {
+		// an entry of a list the plan created: the entry goes, never the list
+		// (another person may have added entries to it since), and the list
+		// may be left empty
+		push(Line{Op: OpComment, Text: "the list " + lab[2] + " was created by this plan and may remain, empty, after its entries are deleted"})
+	}
 	text := "delete " + joinTokens(path[:n])
 	u := Line{Op: OpDelete, Text: text}
 	if l.Secret && l.Elided != "" {

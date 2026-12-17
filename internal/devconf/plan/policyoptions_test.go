@@ -192,8 +192,9 @@ func TestPolicyOptionsRecordFromBeforeTheBlock(t *testing.T) {
 	}
 }
 
-// The back-out of a list the plan created takes the list; of an entry added
-// to a list the device had, the entry.
+// The back-out undoes entry by entry, never a whole list, also when the plan
+// created the list: another person may have added entries to it since, and a
+// list the plan created may remain empty (a comment line says so).
 func TestPolicyOptionsBackout(t *testing.T) {
 	f := fixtureNamed(t, poFixture)
 	c := ParseJunos(capture(t, f.raw))
@@ -207,9 +208,29 @@ func TestPolicyOptionsBackout(t *testing.T) {
 			got = append(got, l.Text)
 		}
 	}
-	for _, want := range []string{"delete policy-options prefix-list snmp-pollers", "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32"} {
+	for _, want := range []string{"delete policy-options prefix-list snmp-pollers 2001:db8:a::/48", "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("the back-out lacks %q: %q", want, got)
+		}
+	}
+	for _, l := range d.Backout {
+		if l.Op == OpDelete && strings.HasPrefix(l.Text, "delete policy-options prefix-list ") && len(strings.Fields(l.Text)) < 5 {
+			t.Errorf("the back-out deletes a whole list: %q", l.Text)
+		}
+	}
+	// the list the plan created may remain, empty: a comment line says so, once
+	var notes []string
+	for _, l := range d.Backout {
+		if l.Op == OpComment && strings.Contains(l.Text, "snmp-pollers") {
+			notes = append(notes, l.Text)
+		}
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "may remain") || !strings.Contains(notes[0], "empty") {
+		t.Errorf("the comment about the list the plan created: %q", notes)
+	}
+	for _, l := range d.Backout {
+		if l.Op == OpComment && strings.Contains(l.Text, "mgmt-hosts") {
+			t.Errorf("a comment about a list the device had: %q", l.Text)
 		}
 	}
 	for _, l := range got {
@@ -222,7 +243,13 @@ func TestPolicyOptionsBackout(t *testing.T) {
 	if err := after.Apply(d.Lines); err != nil {
 		t.Fatal(err)
 	}
-	if err := after.Apply(d.Backout); err != nil {
+	var typed []Line
+	for _, l := range d.Backout {
+		if l.Op != OpComment {
+			typed = append(typed, l)
+		}
+	}
+	if err := after.Apply(typed); err != nil {
 		t.Fatal(err)
 	}
 	po := func(c *JunosConfig) []string {
@@ -519,19 +546,20 @@ func TestPolicyOptionsSeveralLists(t *testing.T) {
 		noPODelete(t, d, "several lists")
 	}
 
-	// the back-out names each list on its own: the entry for a list the
-	// device had, the whole list for one the plan created
+	// the back-out names each entry on its own, for a list the device had and
+	// for one the plan created alike
 	var bo []string
 	for _, l := range some.Backout {
 		if strings.Contains(l.Text, "policy-options") {
 			bo = append(bo, l.Text)
 		}
 	}
+	bo = slices.DeleteFunc(bo, func(l string) bool { return !strings.HasPrefix(l, "delete ") })
 	slices.Sort(bo)
 	wantBo := []string{
-		"delete policy-options prefix-list backup-srv",
+		"delete policy-options prefix-list backup-srv 2001:db8:20::/48",
 		"delete policy-options prefix-list mgmt-hosts 192.0.2.51/32",
-		"delete policy-options prefix-list snmp-pollers",
+		"delete policy-options prefix-list snmp-pollers 198.51.100.0/24",
 	}
 	if !slices.Equal(bo, wantBo) {
 		t.Errorf("back-out %q, want %q", bo, wantBo)

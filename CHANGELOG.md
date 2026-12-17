@@ -171,8 +171,9 @@ current behaviour; this file is where history lives.
    named by `plan`, `diff` and `check --against` and left out of the compare,
    the plan and the back-out until the next pull, and a record that does not
    say counts as having read none. The
-   back-out deletes exactly what the plan added, the whole list when the plan
-   created it. Two devices that lack the same entry have one shape. A list that
+   back-out deletes the entries the plan added, one by one and never a whole
+   list (a list the plan created may remain, empty, and a comment line of the
+   back-out says so). Two devices that lack the same entry have one shape. A list that
    a firewall term with a discard action reads blocks the address added to
    it, so the recipe "Add a management address to every Junos device" in
    `docs/devices/planning.md` starts with the term's action; tacctl attaches no

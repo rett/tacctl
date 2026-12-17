@@ -134,3 +134,30 @@ func TestPlanRecordWithoutTheListsReadNone(t *testing.T) {
 		t.Errorf("a back-out was kept for a plan that typed nothing")
 	}
 }
+
+// The back-out kept for a plan that created a list is printed long after the
+// pull: by then others may have added entries to the list, and the back-out
+// takes the plan's entry out and not the list.
+func TestKeptBackoutOfACreatedListDeletesTheEntryNotTheList(t *testing.T) {
+	b := planBoxPolicy(t, poBlockBoth, "")
+	b.mustRun("device", "config", "pull", "lab-j")
+	b.mustRun("device", "config", "plan", "lab-j", "--section", "policy-options")
+	// somebody creates the list and the paste is made: the device holds the
+	// entry of another person and the block's entry
+	var have []string
+	for _, l := range strings.Split(strings.TrimSpace(b.expected("lab-j")), "\n") {
+		have = append(have, l)
+	}
+	text := strings.Join(have, "\n") + "\nset policy-options prefix-list snmp-pollers 203.0.113.9/32\n"
+	b.serve("juniper", text)
+	b.servePlain(text)
+	b.mustRun("device", "config", "pull", "lab-j")
+	bo := b.mustRun("device", "config", "plan", "lab-j", "--section", "policy-options", "--backout")
+	if !strings.Contains(bo, "\ndelete policy-options prefix-list snmp-pollers 198.51.100.0/24\n") ||
+		strings.Contains(bo, "\ndelete policy-options prefix-list snmp-pollers\n") || strings.Contains(bo, "203.0.113.9") {
+		t.Errorf("--backout:\n%s", bo)
+	}
+	if !strings.Contains(bo, "may remain, empty") {
+		t.Errorf("--backout has no word that the list may remain:\n%s", bo)
+	}
+}
