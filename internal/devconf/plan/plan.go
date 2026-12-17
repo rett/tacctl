@@ -89,6 +89,12 @@ type Options struct {
 	// (--restore-point, 0.2.7): see restore.go. nil: none. Any other vendor
 	// refuses it (ErrUsage).
 	RestorePoint *RestorePoint
+	// Blocks plans the statements of the scope's and the device's
+	// configuration blocks only (--blocks, D342): see blocksonly.go. What the
+	// rendering states beside them is neither compared, planned, guarded nor
+	// proved, and is counted as Delta.OtherDifferences. Not with Converge, not
+	// for a WTI unit, and Sections must name a section with a block.
+	Blocks bool
 }
 
 // BreakglassHold is what a plan says of a hold: when it was made, as the
@@ -331,6 +337,16 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 			return Delta{}, fmt.Errorf("%w: %s", ErrUsage, opt.RestorePoint.Validate())
 		}
 	}
+	if opt.Blocks {
+		switch {
+		case len(BlockSections(fam)) == 0:
+			return Delta{}, fmt.Errorf("%w: --blocks is for Junos and Cisco devices: a WTI unit has no configuration block", ErrUsage)
+		case opt.Converge:
+			return Delta{}, fmt.Errorf("%w: --blocks with --converge: the cleanup removes what the rendering does not state, and --blocks leaves the rendering's other statements alone", ErrUsage)
+		case len(opt.Sections) > 0 && len(narrowBlockSections(fam, opt.Sections)) == 0:
+			return Delta{}, fmt.Errorf("%w: %s", ErrUsage, BlocksSectionsWhy(fam))
+		}
+	}
 	current.Vendor = fam
 	if fam == devconf.FamilyWTI {
 		// A unit has no statements to paste: its plan is a checklist of menu
@@ -341,13 +357,28 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 	if err != nil {
 		return Delta{}, err
 	}
+	// --blocks (D342): the statements of the blocks, chosen on the comparison
+	// before anything is planned, so that no guard counts a statement the
+	// selection leaves out
+	selected, other := opt.Sections, 0
+	var permitSNMPTerm bool
+	if opt.Blocks {
+		permitSNMPTerm = mgmtPermitSNMPChanges(results)
+		if results, other, err = SelectBlocks(fam, expected, results, opt.Scope); err != nil {
+			return Delta{}, err
+		}
+		selected = narrowBlockSections(fam, opt.Sections)
+	}
 	byName := map[string]devconf.SectionResult{}
 	for _, r := range results {
 		byName[r.Name] = r
 	}
 
 	d := Delta{Vendor: fam, Scope: opt.Scope, InheritanceChecked: len(plain.Sections) > 0, BreakglassHeld: opt.BreakglassHeld,
-		origins: originsBySection(expected)}
+		origins: originsBySection(expected), BlocksOnly: opt.Blocks, OtherDifferences: other}
+	if permitSNMPTerm {
+		d.Warnings = appendNew(d.Warnings, permitSNMPWarning)
+	}
 	if fam == devconf.FamilyIOS {
 		d.Syntax = opt.Syntax
 		if opt.RestorePoint != nil {
@@ -417,7 +448,7 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 			d.Warnings = appendNew(d.Warnings, UnreadFiltersWhy(opt.Device, r.UnreadFilters))
 		}
 		switch {
-		case len(opt.Sections) > 0 && !slices.Contains(opt.Sections, name):
+		case (len(opt.Sections) > 0 || opt.Blocks) && !slices.Contains(selected, name):
 			sp.State = StateNotSelected
 		case fam == devconf.FamilyIOS && opt.Syntax == "":
 			// M9: the dialect is a fact the caller must give; without it
@@ -470,6 +501,11 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 	// what can be said only of the lines the guards left
 	p.settleReplaced(&d)
 	p.settleLastClients(&d)
+	if opt.Blocks {
+		// a client the plan adds to a community and a filter of the device's
+		// own that may turn the poller away (D342): a warning, nothing held
+		d.Warnings = appendNew(d.Warnings, p.pollerWarnings(&d)...)
+	}
 	// The system block's NTP key lines have not been run on a device (its
 	// other lines and the SNMP block's were pasted and read back on IOS 12.4,
 	// 15.6 and IOS-XE 16.7): the report says so where the block has them.

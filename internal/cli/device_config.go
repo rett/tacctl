@@ -68,11 +68,11 @@ var deviceConfigSpecs = func() map[string]Spec {
 		"diff": {MaxArgs: -1, Args: []string{KindDevices + KindList},
 			Flags: join(selectors, read, []Flag{{Names: []string{"--pull"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(devconf.SectionNames, "|") + KindList},
-				flagJSON, {Names: []string{"--exit-code"}}})},
+				{Names: []string{"--blocks"}}, flagJSON, {Names: []string{"--exit-code"}}})},
 		"plan": {MaxArgs: -1, Args: []string{KindDevices + KindList},
 			Flags: join(selectors, read, []Flag{{Names: []string{"--pull"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(planSections, "|") + KindList},
-				{Names: []string{"--converge"}}, {Names: []string{"--secrets"}}, {Names: []string{"--no-secrets"}},
+				{Names: []string{"--blocks"}}, {Names: []string{"--converge"}}, {Names: []string{"--secrets"}}, {Names: []string{"--no-secrets"}},
 				{Names: []string{"--plain"}}, {Names: []string{"--backout"}}, flagJSON,
 				{Names: []string{"--out"}, Value: true, Kind: KindFile}, {Names: []string{"--out-dir"}, Value: true, Kind: KindFile},
 				{Names: []string{"--force"}}, {Names: []string{"--from"}, Value: true}, {Names: []string{"--exit-code"}},
@@ -97,6 +97,7 @@ var deviceConfigSpecs = func() map[string]Spec {
 				{Names: []string{"--max"}, Value: true}, {Names: []string{"--pause"}, Value: true},
 				{Names: []string{"--hold"}}, {Names: []string{"--no-canary"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(planSections, "|") + KindList},
+				{Names: []string{"--blocks"}},
 				// 0.2.17 D268: pull the devices first (the pull's --diff is
 				// not offered)
 				{Names: []string{"--pull"}},

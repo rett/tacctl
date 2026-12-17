@@ -1,6 +1,6 @@
 package plan
 
-// The lock-out guard (D342), case by case: what it must hold back, what it must
+// The lock-out guard (D343), case by case: what it must hold back, what it must
 // type, and the reasons it gives. The random filters are in
 // lockout_random_test.go, the same cases through the real apply command in
 // internal/cli.

@@ -41,6 +41,9 @@ type selection struct {
 	// CIDR or a text the address contains), any of which matches (D267).
 	differs                bool
 	nameFilter, addrFilter []string
+	// blocks is --blocks (D342): --differs keeps the devices whose blocks
+	// differ, not those whose whole rendering does.
+	blocks bool
 }
 
 // anyFilter says whether a filter was given: the selectors that combine.
@@ -99,6 +102,7 @@ func (inv *invocation) parseSelection(p Parsed, verb string) (selection, error) 
 		}
 	}
 	s.all, s.stale, s.differs = p.Has("--all"), p.Has("--stale"), p.Has("--differs")
+	s.blocks = p.Has("--blocks")
 	s.scope, s.vendor = p.Value("--scope"), p.Value("--vendor")
 	if p.Has("--scope") && s.scope == "" {
 		return s, inv.argErr("--scope takes a scope name.", usage)
@@ -148,6 +152,9 @@ type skippedDevices struct {
 	// left out: their fresh record is not one --stale or --differs keeps
 	// (0.2.17 D268).
 	afterPull []string
+	// blocksOnly says that the run compares the blocks (--blocks): the devices
+	// of afterPull then match in their blocks, not as a whole.
+	blocksOnly bool
 	// notCompared are the devices 'apply --pull' read and could not compare
 	// with what tacctl renders: --differs leaves them out, and they are not
 	// applied.
@@ -176,7 +183,11 @@ func (s skippedDevices) linesFor(string) []string {
 	add(s.other, "the vendor is 'other'; set it with: tacctl device vendor <name> cisco|juniper|wti")
 	add(s.notYours, "in a scope you are not a member of: the device login is your own account")
 	add(s.notJunos, "apply writes to Junos devices only in this release")
-	add(s.afterPull, "pulled, and the fresh pull matches what tacctl renders (not --stale or --differs)")
+	if s.blocksOnly {
+		add(s.afterPull, "pulled, and the blocks of the fresh pull match what tacctl renders (not --stale or --differs)")
+	} else {
+		add(s.afterPull, "pulled, and the fresh pull matches what tacctl renders (not --stale or --differs)")
+	}
 	add(s.notCompared, "pulled, and could not be compared with what tacctl renders after the pull (not applied; see: tacctl device config diff <name>)")
 	for _, n := range s.held {
 		out = append(out, "skipped "+n+": "+holdRefusal(n))
@@ -363,6 +374,12 @@ func (inv *invocation) applyStaleFilters(sel selection, c *chosenDevices) {
 	var keep []devreg.Entry
 	for _, e := range c.entries {
 		st, err := inv.staleness(store, recs, c.render, e)
+		if sel.blocks && err == nil && sel.differs {
+			// --differs says whether the blocks differ (--stale stays whole:
+			// it is about the pull)
+			rec, _ := recs.Of(e.Name)
+			st = inv.stalenessBlocks(st, rec, store, c.render, e)
+		}
 		if sel.stale && err == nil && !st.IsStale() {
 			continue
 		}

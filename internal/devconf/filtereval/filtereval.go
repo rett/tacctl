@@ -1,6 +1,6 @@
 // Package filtereval says what a Junos firewall filter does with a packet
 // (D337), and whether a change of a filter and of the prefix lists it reads is
-// proved harmless for one (D342). It is a pure function of the filter's
+// proved harmless for one (D343). It is a pure function of the filter's
 // statements, the lists and the packet, and it answers Accepted, NotAccepted or
 // CannotTell, never a guess.
 //

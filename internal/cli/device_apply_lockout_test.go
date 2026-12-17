@@ -1,6 +1,6 @@
 package cli
 
-// The lock-out guard through the real command (D342): every case is a device
+// The lock-out guard through the real command (D343): every case is a device
 // whose filter accepts the apply's own login (127.0.0.1, the address the fake
 // device is reached from) or the answers of its authentication server, and a
 // block that would take that away. The apply types nothing of it, says why, and

@@ -1,6 +1,6 @@
 package plan
 
-// The lock-out guard (D342, 0.2.31): a change of a firewall filter, or of a
+// The lock-out guard (D343, 0.2.31): a change of a firewall filter, or of a
 // prefix list a filter reads, is typed only when it is proved not to stop the
 // traffic that must keep passing. Two sections can change what a filter does,
 // the policy-options section (an entry of a list) and the firewall section (a

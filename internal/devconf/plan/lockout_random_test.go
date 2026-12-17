@@ -1,6 +1,6 @@
 package plan
 
-// The rule of the lock-out guard (D342) against an evaluator that shares
+// The rule of the lock-out guard (D343) against an evaluator that shares
 // nothing with it: random filters (except, destination conditions, next term,
 // ports, tcp flags, lists), applied alone, in an input-list, nested in another
 // filter and on an output, with random changes of terms and lists. No plan

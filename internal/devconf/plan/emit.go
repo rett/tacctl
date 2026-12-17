@@ -816,6 +816,10 @@ type jsonDelta struct {
 	// RestorePoint is the restore block of an IOS plan made with
 	// --restore-point (nil otherwise, and when the plan has nothing to paste).
 	RestorePoint *jsonRestorePoint `json:"restore_point,omitempty"`
+	// BlocksOnly is present with --blocks (D342), with the number of
+	// differences of what the blocks do not state, which the plan leaves.
+	BlocksOnly       bool `json:"blocks_only,omitempty"`
+	OtherDifferences int  `json:"other_differences,omitempty"`
 	// Converge, Cleanup and the two after it are present with --converge
 	// only (D99): the cleanup region's lines, why it is refused as a whole,
 	// and the extras it leaves.
@@ -850,7 +854,7 @@ func JSON(d Delta, h Header, w Wrapper) ([]byte, error) {
 			AgeS: int64(h.Now.Sub(h.Pulled).Seconds()), SecretsVisible: h.SecretsVisible},
 		Status: statusOf(d), Left: leftOf(d), Irregularities: []jsonItem{}, Region: []string{}, After: []string{}, Backout: []string{},
 		Extras: []jsonExtra{}, Skipped: nonNilSkip(d.Skipped), Withheld: nonNil(d.Withheld), HeldBack: d.Held, Warnings: headlineWarnings(d), ByHand: d.ByHand,
-		HoldsSecret: d.HoldsSecret(), Kept: d.Own}
+		HoldsSecret: d.HoldsSecret(), Kept: d.Own, BlocksOnly: d.BlocksOnly, OtherDifferences: d.OtherDifferences}
 	if out.Status == StatusCannotPlan {
 		out.Reason = d.Refusal()
 	}

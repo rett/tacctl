@@ -14,6 +14,7 @@ import (
 
 	"github.com/rett/tacctl/internal/devconf"
 	"github.com/rett/tacctl/internal/devconf/batch"
+	"github.com/rett/tacctl/internal/devconf/plan"
 	"github.com/rett/tacctl/internal/devreg"
 )
 
@@ -23,22 +24,31 @@ type deviceDiffMeta struct {
 	By        string
 	Transport string
 	Netconf   string
+	// BlocksOnly is set for a --blocks diff, and Other counts the differences
+	// it leaves out.
+	BlocksOnly bool
+	Other      int
 }
 
 // diffDeviceJSON is one device of 'device config diff --json'.
 type diffDeviceJSON struct {
-	Name           string            `json:"name"`
-	Scope          string            `json:"scope"`
-	Vendor         string            `json:"vendor"`
-	Status         string            `json:"status"`
-	Reason         string            `json:"reason,omitempty"`
-	Pulled         string            `json:"pulled,omitempty"`
-	By             string            `json:"by,omitempty"`
-	Transport      string            `json:"transport,omitempty"`
-	Netconf        string            `json:"netconf,omitempty"`
-	SecretsVisible *bool             `json:"secrets_visible,omitempty"`
-	DiffersIn      []string          `json:"differs_in,omitempty"`
-	Sections       []pullSectionJSON `json:"sections,omitempty"`
+	Name           string   `json:"name"`
+	Scope          string   `json:"scope"`
+	Vendor         string   `json:"vendor"`
+	Status         string   `json:"status"`
+	Reason         string   `json:"reason,omitempty"`
+	Pulled         string   `json:"pulled,omitempty"`
+	By             string   `json:"by,omitempty"`
+	Transport      string   `json:"transport,omitempty"`
+	Netconf        string   `json:"netconf,omitempty"`
+	SecretsVisible *bool    `json:"secrets_visible,omitempty"`
+	DiffersIn      []string `json:"differs_in,omitempty"`
+	// BlocksOnly is present with --blocks (D342): the diff is of the
+	// statements of the blocks, and OtherDifferences counts the differences it
+	// leaves out.
+	BlocksOnly       bool              `json:"blocks_only,omitempty"`
+	OtherDifferences int               `json:"other_differences,omitempty"`
+	Sections         []pullSectionJSON `json:"sections,omitempty"`
 	// Timings is the time of each phase of the pull of the device (--timing).
 	Timings *timingsJSON `json:"timings,omitempty"`
 }
@@ -84,6 +94,13 @@ func (inv *invocation) printDeviceDiff(name, scope, vendor string, rs []devconf.
 	}
 	inv.echo("")
 	inv.write(head + "\n")
+	if meta.BlocksOnly {
+		line := "  blocks only (--blocks): the statements of the blocks"
+		if w := blocksOnlyWords(true, meta.Other); w != "" {
+			line += "; " + w
+		}
+		inv.write(line + "\n")
+	}
 	if !secretsVisible {
 		inv.write("  (the login could not see the device's secrets: a masked one is present, an omitted one is not visible)\n")
 	}
@@ -133,6 +150,10 @@ func (inv *invocation) deviceConfigDiff(args []string) error {
 			}
 		}
 	}
+	blocks := p.Has("--blocks")
+	if blocks && len(only) > 0 && !sectionsHaveBlock(only) {
+		return inv.argErr(blocksSectionsWhy(), "Usage: tacctl device config "+deviceConfigUse("diff"))
+	}
 	pull := p.Has("--pull")
 	if !pull {
 		for _, f := range []string{"--transport", "--concurrency", "--timeout", "--max-failures", "--timing"} {
@@ -172,6 +193,11 @@ func (inv *invocation) deviceConfigDiff(args []string) error {
 		return inv.nothingSelected(chosen, p.Has("--json"), true)
 	}
 	asJSON := p.Has("--json")
+	if blocks {
+		if err := inv.refuseBlocksForUnits(chosen.entries, "Usage: tacctl device config "+deviceConfigUse("diff")); err != nil {
+			return err
+		}
+	}
 	if pull {
 		if err := inv.refuseNetconfForCisco(chosen.entries, pa.transport); err != nil {
 			return err
@@ -251,6 +277,25 @@ func (inv *invocation) deviceConfigDiff(args []string) error {
 				}
 			}
 			continue
+		}
+		if blocks && results != nil {
+			// the statements of the blocks, and the count of the others
+			expected, eerr := chosen.render.Expected(e)
+			if eerr == nil {
+				results, meta.Other, eerr = plan.SelectBlocks(e.Vendor, expected, results, e.Scope)
+			}
+			if eerr != nil {
+				failed++
+				d.Status, d.Reason = "failed", "cannot build the expected configuration: "+eerr.Error()
+				js = append(js, d)
+				if !asJSON {
+					inv.echo("")
+					inv.write("Device " + e.Name + " (" + dash(e.Scope) + ", " + e.Vendor + "): " + cleanLine(d.Reason) + "\n")
+				}
+				continue
+			}
+			meta.BlocksOnly = true
+			d.BlocksOnly, d.OtherDifferences = true, meta.Other
 		}
 		differs := differingSections(results)
 		if len(only) > 0 {

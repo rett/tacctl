@@ -402,6 +402,47 @@ current behaviour; this file is where history lives.
     'activate snmp' yourself`). No line is typed for it, the shapes are the same,
     and a device whose scope renders no SNMP reads as before.
     `docs/devices/configuration.md` and the manual page say so.
+14. **`--blocks` of `device config diff`, `plan` and `apply` syncs only the
+    statements of the configuration blocks.** A device that differs from what
+    tacctl renders in its AAA, its roles or its structured SNMP settings, and
+    lacks a statement of a scope's or a device's block, gets the block
+    statement alone: `--blocks` compares, plans, guards and proves only what a
+    block states, in every section that has one (`snmp`, `system`,
+    `policy-options`, `firewall` for Junos; `snmp` and `system` for Cisco),
+    including the entries a block requires `absent`, the clients its `add`
+    lines state and the inserts of a `firewall` block. What else tacctl
+    renders (`aaa`, `roles`, `mgmt-acl`, tacctl's own SNMP community, client
+    list, v3 users, location, contact and description) is neither planned nor
+    proved. The selection is made on the comparison, before the lock-out
+    guards, the allow-list, the shape and the back-out, so they see exactly
+    the statements that are typed, and what a guard holds back is said as
+    without `--blocks`. A device that differs elsewhere stays different: the
+    reports, the read-back after an apply's commit and its proofs judge the
+    block statements alone, and the lines say `blocks only: N other
+    differences left` (`no change; blocks only: N other differences left` for
+    a device whose blocks are right; the JSON has `blocks_only` and
+    `other_differences`). `--section` narrows the selection and must name a
+    section with a block (exit 2 otherwise); `--differs` with it selects the
+    devices whose blocks differ, and keeps a device whose block the pull has
+    not read whole (a block set, a list or a filter added after the pull, a
+    hierarchy its login could not see: the plan says to pull), and with
+    `apply --pull` a device left out says `pulled, and the blocks of the fresh
+    pull match what tacctl renders`; it is refused with `--converge` and
+    `--backout` and for a WTI unit. A community a block owns whole still loses
+    what the block does not state, with the same warning. The management
+    filter's `permit-snmp` term carries the clients of an SNMP block too and
+    is not a block statement: when it would change, the plan warns and names
+    `--section mgmt-acl`; a client the plan adds that a filter of the device
+    on `lo0` or a management port may turn away is a warning that names that
+    filter (found by the device's own attachments, never by a name). The shape
+    of a blocks-only change is the hash of its own lines, and the back-out kept
+    from the plan says it covers the blocks only (`blocks: yes` in the kept
+    file, a line 0.2.30 reads past: the rollback to 0.2.30 converts nothing).
+    Cisco: `diff` and `plan` work, `apply` stays refused. The line that says
+    what the devices need after a block is set, edited, adopted or removed now
+    names `apply --check --blocks` (Junos) or `plan --blocks` (Cisco). The
+    manual page, `docs/cli/device.md` and `docs/devices/planning.md` ("Roll
+    out only the blocks") say so.
 
 ## 0.2.30 (2026-11-10)
 

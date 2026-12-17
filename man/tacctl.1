@@ -9616,6 +9616,69 @@ action it replaces. An
 line, the move of a term that stands on the device and
 .B "block adopt"
 of the block are not part of this release.
+.PP
+.B \-\-blocks
+of
+.BR "device config diff" ,
+.B plan
+and
+.B apply
+compares, plans and proves only the statements a scope's or a device's blocks
+state, in every section that has a block
+.RB ( snmp ,
+.BR system ,
+.BR policy\-options ,
+.BR firewall ;
+for Cisco
+.B snmp
+and
+.BR system ).
+What else tacctl renders (the
+.BR aaa ,
+.B roles
+and
+.B mgmt\-acl
+sections, tacctl's own SNMP community, client list, v3 users, location, contact
+and description) is neither planned nor proved, and is counted: a device that
+differs elsewhere stays different, and its line says
+.BR "blocks only: N other differences left" ;
+a device whose blocks are right prints
+.BR "no change; blocks only: N other differences left" .
+The selection is made before any guard, so the lock\-out guards, the allow\-list,
+the shape, the back\-out and an apply's read\-back see exactly the statements
+that are typed. A community a block owns whole still loses what the block does
+not state, with the same warning. The management filter's
+.B permit\-snmp
+term carries the clients of an SNMP block too and is not a block statement: when
+it would change,
+.B \-\-blocks
+leaves it and warns, naming
+.BR "\-\-section mgmt\-acl" ,
+and a client the plan adds that a filter of the device on
+.B lo0
+or a management port may turn away (the filter reads a prefix list and does not
+certainly accept udp port 161 from the address) is a warning that names that
+filter. The shape of a blocks\-only change is the hash of its own lines; the
+back\-out kept from it says it covers the blocks only, and
+.B "plan \-\-backout"
+prints it as such.
+.B \-\-section
+narrows the selection and must name a section with a block;
+.B \-\-differs
+with it selects the devices whose blocks differ, and keeps one whose block the
+pull has not read whole (a block set, or a list or a filter added, after the
+pull: the plan says to pull). It is refused with
+.BR \-\-converge ,
+with
+.B \-\-backout
+and for a WTI unit; Cisco devices are planned and compared, and
+.B apply
+stays refused for them. After a block is set, edited, adopted or removed, the
+line that says what the devices need names this form of the check
+.RB ( "apply \-\-check \-\-blocks"
+for Junos,
+.B "plan \-\-blocks"
+for Cisco).
 .TP
 .BI "scope block " scope " cisco|juniper list"
 The blocks of the scope: for each, whether it is in force, has no file, or is a
@@ -13020,7 +13083,7 @@ Print the differences after the summary.
 .RE
 .\" END GENERATED: command device config pull
 .TP
-.BI "device config diff " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-exit\-code ] [ \-\-json ]"
+.BI "device config diff " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-blocks ] [ \-\-exit\-code ] [ \-\-json ]"
 Compare the managed sections of the last pull of each device with the
 statements tacctl renders for it now. The sections are
 .BR aaa ,
@@ -13403,6 +13466,9 @@ Read the devices first (takes the pull options).
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system, policy\-options, firewall, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
 .TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
+.TP
 \fB\-\-json\fR
 (pull, diff, plan, list) Print JSON (a pull: one line per device, then the summary).
 .TP
@@ -13411,7 +13477,7 @@ Exit 2 when a device differs (and none failed).
 .RE
 .\" END GENERATED: command device config diff
 .TP
-.BI "device config plan " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-converge ] [ \-\-secrets | \-\-no\-secrets ] [ \-\-plain | \-\-json | \-\-backout ] [ \-\-out " file " | \-\-out\-dir " dir " ] [ \-\-force ] [ \-\-from " address " ] [ \-\-restore\-point[=" fs "] ] [ \-\-exit\-code ]"
+.BI "device config plan " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-blocks ] [ \-\-converge ] [ \-\-secrets | \-\-no\-secrets ] [ \-\-plain | \-\-json | \-\-backout ] [ \-\-out " file " | \-\-out\-dir " dir " ] [ \-\-force ] [ \-\-from " address " ] [ \-\-restore\-point[=" fs "] ] [ \-\-exit\-code ]"
 Print, for each device, what to paste to make it match what tacctl renders,
 from its last pull. It reads no device unless
 .B \-\-pull
@@ -14103,6 +14169,9 @@ Read the devices first (takes the pull options); the plan is made from that pull
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system (the report still names the others).
 .TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
+.TP
 \fB\-\-converge\fR
 Add the cleanup of a device with nothing else to paste: the region that removes the old servers and the like (a device with a first region gets that and a line to plan again after the paste; a WTI unit: the read/write community and the other protocol's switch).
 .TP
@@ -14141,7 +14210,7 @@ Exit 2 when a device needs a change (and none could not be planned).
 .RE
 .\" END GENERATED: command device config plan
 .TP
-.BI "device config apply " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor juniper | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-check ] [ \-\-confirmed ] [ \-\-max " n " ] [ \-\-pause " seconds " ] [ \-\-hold ] [ \-\-no\-canary ] [ \-\-section " list " ] [ \-\-pull ] [ \-\-transport " auto | cli | netconf " ] [ \-\-concurrency " n " ] [ \-\-timeout " seconds " ] [ \-\-max\-failures " n " ] [ \-\-server " address " ] [ \-\-source " address " ] [ \-\-exit\-code ] [ \-\-json ] [ \-\-yes ]"
+.BI "device config apply " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor juniper | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-check ] [ \-\-confirmed ] [ \-\-max " n " ] [ \-\-pause " seconds " ] [ \-\-hold ] [ \-\-no\-canary ] [ \-\-section " list " ] [ \-\-blocks ] [ \-\-pull ] [ \-\-transport " auto | cli | netconf " ] [ \-\-concurrency " n " ] [ \-\-timeout " seconds " ] [ \-\-max\-failures " n " ] [ \-\-server " address " ] [ \-\-source " address " ] [ \-\-exit\-code ] [ \-\-json ] [ \-\-yes ]"
 Write the plan to Junos devices: what
 .B "device config plan"
 would have a person paste, typed by tacctl, under a confirmed commit and
@@ -14477,7 +14546,10 @@ ends the run with nothing checked. Then
 and
 .B \-\-differs
 select from the records the pull has just written
-.RB ( "skipped <n> (<names>): pulled, and the fresh pull matches what tacctl renders" ;
+.RB ( "skipped <n> (<names>): pulled, and the fresh pull matches what tacctl renders"
+(with
+.BR \-\-blocks :
+.IR "the blocks of the fresh pull match what tacctl renders" ) ;
 JSON
 .BR left_out.match_after_pull ;
 a device that cannot be compared is
@@ -14658,6 +14730,9 @@ Start a shape's devices together, not its first one (the canary) alone.
 .TP
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system.
+.TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
 .TP
 \fB\-\-pull\fR
 Read the devices first, as 'device config pull' does (over device.config.transport), with the same password; a device whose pull fails is not checked, and \-\-stale and \-\-differs select from the fresh records.

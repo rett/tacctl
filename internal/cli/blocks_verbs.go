@@ -1390,12 +1390,20 @@ func (c *blockCtx) install(block string, text []byte, bc *blockCheck, cur blockF
 	return nil
 }
 
-// pullHint is how the devices this block reaches are brought up to date.
+// pullHint is how the devices this block reaches are brought up to date: the
+// pull, then the check that compares the statements of the blocks alone (D342,
+// --blocks): the apply's check for Junos, which apply writes to, the plan for
+// Cisco.
 func (c *blockCtx) pullHint() string {
+	target, check := "--scope "+c.level.Scope, ""
 	if c.isDevice() {
-		return "tacctl device config pull " + shellWord(c.dev.Name) + ", then tacctl device config plan " + shellWord(c.dev.Name) + "."
+		target = shellWord(c.dev.Name)
 	}
-	return "tacctl device config pull --scope " + c.level.Scope + ", then tacctl device config plan --scope " + c.level.Scope + "."
+	verb := "plan"
+	if c.vendor == "juniper" {
+		verb, check = "apply", " --check"
+	}
+	return "tacctl device config pull " + target + ", then tacctl device config " + verb + " " + target + check + " --blocks."
 }
 
 // --- remove -----------------------------------------------------------------------

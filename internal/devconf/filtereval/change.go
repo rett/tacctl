@@ -1,6 +1,6 @@
 package filtereval
 
-// The rule of the lock-out guard (D342): a change of a filter, or of a prefix
+// The rule of the lock-out guard (D343): a change of a filter, or of a prefix
 // list it reads, is proved harmless or it is not. For a packet that must keep
 // passing it is when one of these holds:
 //

@@ -1,6 +1,6 @@
 package plan
 
-// The traffic that must keep passing whatever a plan changes (D342): the
+// The traffic that must keep passing whatever a plan changes (D343): the
 // person's login, and what the device's authentication servers answer it.
 // Both are read from the rendering and from the device's own statements: a
 // device may use a server, or listen on a port, that tacctl's configuration
