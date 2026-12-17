@@ -413,6 +413,8 @@ type lockCtx struct {
 	// apply is set for the plan of an apply, which knows the address it
 	// connects from and never goes on without it.
 	apply bool
+	// after names the change judged ("the removal" when empty).
+	after string
 	// names are the filters' names, in the order of their statements.
 	names []filtereval.Key
 	// uses are the lists each filter names.
@@ -659,6 +661,14 @@ func (p *planner) lockContext(r devconf.SectionResult, held []jl, have map[strin
 	return c
 }
 
+// changeWords names the change a lock-out reason speaks of.
+func (c *lockCtx) changeWords() string {
+	if c.after == "" {
+		return "the removal"
+	}
+	return c.after
+}
+
 var listRefWords = []string{"source-prefix-list", "destination-prefix-list", "prefix-list"}
 
 // attachments are the places the filter is applied: the statements that apply
@@ -731,8 +741,8 @@ func (c *lockCtx) lockout(it *remItem, cur, next filtereval.Lists, out *removalO
 					if !hit.Sure {
 						verb = "may accept"
 					}
-					msg := fmt.Sprintf("the firewall filter %s (applied on %s) %s %s by its term %s and would not after the removal: %s could be cut off",
-						k.Name, where, verb, describe(pk), hit.Term, fl.what)
+					msg := fmt.Sprintf("the firewall filter %s (applied on %s) %s %s by its term %s and would not after %s: %s could be cut off",
+						k.Name, where, verb, describe(pk), hit.Term, c.changeWords(), fl.what)
 					if at.Shared {
 						msg += " (the unit applies other filters in the same direction, which may accept it, and tacctl does not combine them)"
 					}

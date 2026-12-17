@@ -739,7 +739,7 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 	ext := Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got), PolicyLists: lists,
 		Removals: removalStems(expected, lb)}
 	if c.policy {
-		ext.Refs = collectRefs(got, removalLists(expected))
+		ext.Refs = collectRefs(got, refLists(expected))
 	}
 	if c.fw {
 		ext.FWRefs = collectFirewallRefs(got, firewallFiltersOf(expected))

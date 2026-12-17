@@ -76,12 +76,23 @@ func TestRemovalsAreRecordedWithTheirLists(t *testing.T) {
 func TestRemovalNeedsNoUsesWithoutRemovals(t *testing.T) {
 	rendering := removalRendering()
 	rendering.Removals = nil
+	// the lists the rendering adds entries to are looked for too (an entry
+	// added to a list a filter reads may cut a login off: the plan judges it)
 	ex, err := Extract("junos", poDevice+removalDevice, rendering)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ex.Refs != nil || len(ex.Removals) != 0 {
-		t.Errorf("a rendering without removals records none: %+v %q", ex.Refs, ex.Removals)
+	if ex.Refs == nil || len(ex.Removals) != 0 || !ex.Refs.Reads("mgmt-hosts") {
+		t.Errorf("a rendering that adds to a list records its uses: %+v %q", ex.Refs, ex.Removals)
+	}
+	// with neither a removal nor an entry, none
+	rendering.Lines, rendering.Secret, rendering.Block = nil, nil, nil
+	ex, err = Extract("junos", poDevice+removalDevice, rendering)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.Refs != nil {
+		t.Errorf("a rendering with neither records none: %+v", ex.Refs)
 	}
 }
 
