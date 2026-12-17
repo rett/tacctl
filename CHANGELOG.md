@@ -6,9 +6,9 @@ current behaviour; this file is where history lives.
 ## 0.2.31 (unreleased)
 
 1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**
-   So far this release changes no stored file 0.2.30 reads strictly, so 0.2.30
-   reads everything it writes: the rollback converts no file, removes no key
-   and no field, takes no snapshot and needs no `--yes`. The file transfer
+   This release changes no stored file 0.2.30 reads strictly but the two forms
+   of a Junos block (see item 5), so 0.2.30 reads everything else it writes:
+   the rollback converts no other file, removes no key and no field. The file transfer
    settings of `console.yaml` (`settings.file_transfer`) stay, 0.2.30 has them,
    and so do the limits of the stored reports, the chassis `members` of the
    pull records and every report in the users' homes, the PDF ones included,
@@ -67,6 +67,112 @@ current behaviour; this file is where history lives.
    the stored pulls only and plans the scope's devices once each, stopping at
    the first Junos device that would change. `docs/cli/scope.md` and the
    manual page (`scope`) say so.
+
+4. **A Junos `snmp` block can add one client to a community it does not own.**
+   `add snmp community <string> clients <prefix> [restrict]` in a scope's or a
+   device's Junos `snmp` block states ONE client: the plan types `set snmp
+   community <string> clients <prefix>` where the device lacks it and deletes
+   nothing of the community, `--converge` removes nothing of it, and the
+   management filter's `permit-snmp` term permits an added unrestricted IPv4
+   client as it does a `set` one. `set` keeps its meaning (the community is
+   owned whole) and a block without an `add` line renders, plans and backs out
+   byte for byte as before. `add` takes `clients` only (anything else is an
+   error that says what it takes), refuses `/0` as the `policy-options` block
+   does, and an `add` and a `set` of one community in one file are an error
+   that names both lines. In the layers an `add` over a scope's `set` adds the
+   client to the owned set, an `add` over an `add` is the union, and a device's
+   `set` replaces the scope's object whole, its `add` lines included. The plan
+   holds a line back, names it with the reason and the way out, and goes on
+   with the other devices, where the community has no client and no
+   `client-list-name` on the device (it is open to every address and the first
+   client would shut the other pollers out: state it with `set`, or add the
+   client by hand), where it uses a `client-list-name` (add the address to that
+   list; a `policy-options` block does it for a prefix list), where the device
+   holds the same prefix with the other `restrict` setting or only `restrict`
+   clients, where the community has no statement under it or only deactivated
+   permit clients (it answers every address, so it is open, not absent), where a
+   configuration group supplies the community or a statement of it, where the
+   community or the client is deactivated, and where the
+   pull was read with a login that sees secrets masked. A device that lacks the
+   community gets it from the line, read-only by the Junos default, with a
+   warning in the plan and the review. The back-out deletes exactly the client
+   entries the plan added from a community the device had (a comment says to
+   look at the remaining clients first) and the whole community when the plan
+   created it. Community strings stay secret everywhere (marks in `show`,
+   `--effective`, `check`, the plans and the golden files; `--reveal` is
+   logged), `adopt` says which communities it leaves because the block only
+   adds to them, and `list` and `check` count the owned communities and the ones
+   added to apart. The management address recipe in `docs/devices/planning.md`,
+   `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`
+   and the manual page say so.
+
+5. **The rollback converts the Junos blocks 0.2.31 added.** An `add snmp
+   community` line of an `snmp` block and the `policy-options` block are forms
+   `tacctl rollback 0.2.30` (and every older target but 0.2.3) cannot leave
+   as they are: the older release refuses the name `policy-options` in the
+   lists of `tacctl.yaml` (`config validate` reports an error) and the whole
+   `snmp` block that holds an `add` line. After the snapshot, the rollback
+   takes `policy-options` out of every list (a list left empty is removed),
+   moves the `policy-options` files out of the block store, writes each `add`
+   line as a `#` comment (never as a `set` line, which would own the community
+   and delete its other clients) and moves an `snmp` block that states
+   nothing else, with `snmp` out of its list. The original of every converted
+   block is kept whole in `/etc/tacctl/blocks-rolled-back` (0600), which no
+   release reads; nothing is deleted from a device. The dry run names what stops
+   being managed (community strings elided as `<secret:N>`), `--apply` needs
+   `--yes`, names the command that puts each block back after the next upgrade
+   (`tacctl scope block <scope> juniper set <block> --file <original>`) and is
+   idempotent. An `add` line over a community another block states with `set`
+   is named in a warning of its own: the older plan would list the client as an
+   extra of the community. Tested against the real 0.2.30 build: its `config
+   validate` refuses the state before and reads it after. `docs/install/upgrading.md`
+   (Rolling back, To 0.2.30) and the manual page (`rollback`) say so.
+
+6. **A Junos `policy-options` block keeps the entries of the device's own
+   prefix lists.** `tacctl scope block <scope> juniper ... policy-options` and
+   `tacctl device block <name> ... policy-options` (`list`, `show`, `check`,
+   `set`, `remove`, `edit`, `adopt`) hold, for Junos devices only, `set
+   policy-options prefix-list <name> <prefix>` lines, so that one address can be
+   added to a list on every device of a scope. A name is 1 to 64 letters,
+   digits, `-`, `_` and `.`; a prefix is an IPv4 or IPv6 network with its
+   length, written the way the device prints it (no host bits set, `/0`
+   refused); any other `policy-options` statement is an error that says what
+   the block takes, each with its line. `delete policy-options prefix-list
+   <name> [<prefix>]` in a device's block says the list or the entry is not
+   managed on that device. The device's entries are added to the scope's (an
+   exact duplicate is a note). The list names are the owner's own: a block
+   holds any number of lists, and no name has a meaning in tacctl. Nothing in
+   the block is secret, so `show --reveal` logs no secret read. `adopt` reads
+   `show configuration policy-options | display set` (over ssh or NETCONF) and
+   takes the prefix-list entries of the device under their own names, naming
+   every other statement in one comment line; a login the device refuses the
+   hierarchy to is a failed read, not an empty one. An IOS scope or device
+   refuses the name before a file or `tacctl.yaml` is touched, and Tab and `?`
+   offer it for Junos only. The block is rendered in the walkthrough under a
+   comment that names it, with the verify commands that read each list back.
+   `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`,
+   `docs/cli/tunables.md` and the manual page say so.
+
+7. **`device config plan` and `apply` add the entries of a `policy-options`
+   block and never remove one.** A Junos device whose scope has the block has a
+   `policy-options` section (`--section policy-options` of `plan`, `diff`,
+   `apply` and `onboard`; a WTI unit refuses it). Only the lists the block
+   names are read: the device's other entries of them are its own (listed, never
+   a difference), and its other lists and statements are not in the section. A
+   prefix is compared by its canonical text. The plan types each entry the
+   device lacks (`set policy-options prefix-list <name> <prefix>`) and
+   deletes nothing: `--converge` removes nothing of the section, and `apply`'s
+   allow-list holds a `set` of the rendering's own lines (an entry the block
+   does not state, a `delete` and any other statement are refused before a
+   session opens, on the command line and over NETCONF alike). An entry the
+   device holds deactivated is not typed and is named, with the way out; a
+   login class that cannot see the hierarchy has the section withheld. The
+   back-out deletes exactly what the plan added, the whole list when the plan
+   created it. Two devices that lack the same entry have one shape. A list that
+   a firewall term with a discard action reads blocks the address added to
+   it, so the recipe "Add a management address to every Junos device" in
+   `docs/devices/planning.md` starts with the term's action; tacctl attaches no
+   filter. The manual page and `docs/devices/planning.md` say so.
 
 ## 0.2.30 (2026-11-10)
 

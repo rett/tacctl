@@ -98,6 +98,9 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 		}
 		w = strings.TrimPrefix(w, cmdAuthWithheldPrefix)
 		w = strings.TrimPrefix(w, deactivatedWithheldPrefix)
+		for _, pre := range addedPrefixes {
+			w = strings.TrimPrefix(w, pre)
+		}
 		w = strings.TrimPrefix(w, "the access-class binding: ")
 		w = strings.TrimPrefix(w, "the login method of lines the record does not show: ")
 		withheld[strings.TrimSuffix(w, " "+secretMark)] = true

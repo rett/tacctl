@@ -1,4 +1,4 @@
-# tacctl device config plan: 31 devices
+# tacctl device config plan: 33 devices
 #   dev-juniper-synthetic-lab                 needs change: 1 irregularity fixed by the paste, 1 left (1 ACCESS), 1 extra
 #   dev-juniper-synthetic-lab                 needs change: 1 irregularity fixed by the paste, 1 left (1 ACCESS), 1 extra [break-glass held]
 #   dev-juniper-synthetic-lab-engineer        NOT consistent, nothing to paste: 3 irregularities left (2 ACCESS, 1 COSMETIC)
@@ -29,5 +29,7 @@
 #   dev-juniper-synthetic-inherit-retired     needs change: 2 irregularities fixed by the paste, 2 left (2 ACCESS), 2 extras
 #   dev-juniper-synthetic-policy-options      needs change: 3 irregularities fixed by the paste, 1 left (1 ACCESS), 1 extra
 #   dev-juniper-synthetic-policy-options-new  needs change: 4 irregularities fixed by the paste, 1 left (1 ACCESS), 1 extra
+#   dev-juniper-synthetic-snmp-add            needs change: 1 irregularity fixed by the paste, 4 left (1 ACCESS, 3 MONITORING), 1 extra
+#   dev-juniper-synthetic-snmp-add-new        needs change: 2 irregularities fixed by the paste, 2 left (1 ACCESS, 1 MONITORING), 1 extra
 #   dev-not-pulled                            cannot be planned: not pulled
-# 0 consistent, 28 need a change, 2 not consistent with nothing to paste, 1 cannot be planned
+# 0 consistent, 30 need a change, 2 not consistent with nothing to paste, 1 cannot be planned

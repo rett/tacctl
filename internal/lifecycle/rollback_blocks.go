@@ -1,0 +1,535 @@
+package lifecycle
+
+// The two forms of a Junos configuration block 0.2.31 added (D338), in a
+// rollback. Every older release refuses both:
+//
+//   - the policy-options block: 'config validate' reports an error for the
+//     name in blocks.<scope>.juniper and blocks_device.<device>.juniper, and
+//     the block is no block there;
+//   - the 'add snmp community <string> clients <prefix> [restrict]' line of an
+//     snmp block, which the older grammar refuses ("a block holds 'set' and
+//     'delete' statements only").
+//
+// What the older release does with a block it reads is the owner's text, so
+// the rollback converts it without widening or removing anything a device
+// has, and without ever turning an add line into a set line (a set owns the
+// community whole and its plan deletes the clients it does not state):
+//
+//   - the policy-options file of every scope and device moves to
+//     <state>/blocks-rolled-back[-N] (the same tree, 0600, directories
+//     0700), where the older release neither reads nor reports it, and the
+//     name leaves every list in tacctl.yaml (a list left empty is removed);
+//   - an snmp block with add lines is written again with those lines turned
+//     into '# ' comments, the original, whole, going to the same directory.
+//     A block that states nothing else is moved whole and leaves its list.
+//
+// Nothing is deleted from a device: the older release does not type the
+// moved entries and clients again, and deletes none of them (an add line
+// owned nothing). What the plan typed for an add line over a community the
+// older release owns whole through a set line of another block is named in a
+// warning, because the older plan lists such a client as an extra of the
+// community.
+//
+// --apply takes the snapshot first (the files are converted), and the plan
+// is idempotent: once the files are converted the next dry run has nothing.
+// To get the blocks back after installing 0.2.31 again, 'set <block> --file'
+// of the moved copy (the plan and the apply print each command).
+
+import (
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/rett/tacctl/internal/blocks"
+	"github.com/rett/tacctl/internal/conf"
+)
+
+// blocksRelease is the release that added the two forms (its entry in
+// rollbackAdditions).
+const blocksRelease = "0.2.31"
+
+// blocksKeptName is the directory, beside the blocks, the converted
+// originals go to.
+const blocksKeptName = "blocks-rolled-back"
+
+// blockFileConv is one block file the rollback converts.
+type blockFileConv struct {
+	level blocks.Level
+	label string // "scope lab" or "device jsw1.lab.example.net"
+	block string
+	orig  []byte
+	// conv is the text written back in place; nil: the file leaves the store.
+	conv []byte
+	// lines say what stops being managed, elided; adds is how many add lines
+	// (snmp only).
+	lines []string
+	adds  int
+}
+
+// blockListEdit is one list of tacctl.yaml that changes: keep is the list
+// afterwards, empty for a list that goes.
+type blockListEdit struct {
+	key  string
+	keep []string
+	gone []string
+}
+
+// planBlocksSince0231 reads the blocks of the store and the lists of
+// tacctl.yaml. It writes nothing. A file that cannot be read is a refusal: a
+// form the older release refuses must not stay unseen.
+func (p *RollbackPlan) planBlocksSince0231() error {
+	if p.target() == RollbackTarget {
+		// 0.2.3 has no blocks: every blocks key goes with the key list and
+		// the files stay, unused.
+		return nil
+	}
+	st := blocks.NewStore(p.in.Paths.BlocksDir)
+	type lv struct {
+		level blocks.Level
+		label string
+	}
+	var levels []lv
+	if scopes, err := st.Scopes(); err == nil {
+		for _, s := range scopes {
+			levels = append(levels, lv{blocks.ScopeLevel(s), "scope " + s})
+		}
+	}
+	if devs, err := st.Devices(); err == nil {
+		for _, d := range devs {
+			levels = append(levels, lv{blocks.DeviceLevel(d), "device " + d})
+		}
+	}
+	var snmpText = map[string]string{}
+	for _, l := range levels {
+		for _, b := range []string{blocks.BlockPolicyOptions, blocks.BlockSNMP} {
+			data, err := st.Read(l.level, blocks.VendorJuniper, b)
+			if err != nil {
+				if err == blocks.ErrNotFound {
+					continue
+				}
+				return &RollbackRefusal{Lines: []string{
+					"A configuration block cannot be read, so a statement " + p.target() + " refuses cannot be ruled out (" + strings.TrimSuffix(strings.Join(strings.Fields(err.Error()), " "), ".") + "); fix it first (tacctl config validate)."}}
+			}
+			text := string(data)
+			if b == blocks.BlockSNMP {
+				snmpText[l.label] = text
+			}
+			c := blockFileConv{level: l.level, label: l.label, block: b, orig: data}
+			switch b {
+			case blocks.BlockPolicyOptions:
+				c.lines = describePolicyOptions(text)
+			case blocks.BlockSNMP:
+				conv, adds, lines, whole := commentOutAdds(text)
+				if adds == 0 {
+					continue
+				}
+				c.adds, c.lines = adds, lines
+				if !whole {
+					c.conv = []byte(conv)
+				}
+			}
+			p.blockFiles = append(p.blockFiles, c)
+		}
+	}
+	// A client an add line states, of a community another block owns with
+	// set: named in a warning.
+	p.blockOwned = ownedAddedCommunities(snmpText, p.blockFiles)
+
+	// The lists of tacctl.yaml: policy-options everywhere, and snmp where the
+	// file leaves the store.
+	moved := map[string]bool{}
+	for _, c := range p.blockFiles {
+		if c.block == blocks.BlockSNMP && c.conv == nil {
+			moved[c.label] = true
+		}
+	}
+	cf := p.in.Conf
+	edit := func(key, label string) {
+		cur := cf.GetList(key)
+		if len(cur) == 0 {
+			return
+		}
+		var keep, gone []string
+		for _, b := range cur {
+			if b == blocks.BlockPolicyOptions || (b == blocks.BlockSNMP && moved[label]) {
+				gone = append(gone, b)
+				continue
+			}
+			keep = append(keep, b)
+		}
+		if len(gone) > 0 {
+			p.blockLists = append(p.blockLists, blockListEdit{key: key, keep: keep, gone: gone})
+		}
+	}
+	for _, s := range cf.GetKeys("blocks") {
+		edit(conf.BlocksPath(s, blocks.VendorJuniper), "scope "+s)
+	}
+	for _, k := range cf.GetKeys(conf.BlocksDeviceTop) {
+		edit(conf.BlocksDevicePrefix+k+"."+blocks.VendorJuniper, "device "+strings.ToLower(conf.HoldDevice(k)))
+	}
+	if len(p.blockFiles) > 0 {
+		p.blockKept = p.blocksKeptRoot()
+	}
+	return nil
+}
+
+// blocksKeptRoot is the first directory beside the blocks, from
+// blocks-rolled-back on, that does not exist yet.
+func (p *RollbackPlan) blocksKeptRoot() string {
+	base := filepath.Join(filepath.Dir(p.in.Paths.BlocksDir), blocksKeptName)
+	dir := base
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(dir); err != nil {
+			return dir
+		}
+		dir = base + "-" + strconv.Itoa(i)
+	}
+}
+
+// BlocksConverted is how many block files the rollback converts (moved or
+// written again) and how many lists of tacctl.yaml it edits.
+func (p *RollbackPlan) BlocksConverted() (files, lists int) {
+	return len(p.blockFiles), len(p.blockLists)
+}
+
+// BlocksKeptDir is where the originals go ("" when there are none).
+func (p *RollbackPlan) BlocksKeptDir() string { return p.blockKept }
+
+// BlocksRestoreCommands are the commands that put each converted block back
+// once 0.2.31 is installed again, one per file.
+func (p *RollbackPlan) BlocksRestoreCommands() []string {
+	var out []string
+	kept := blocks.NewStore(p.blockKept)
+	for _, c := range p.blockFiles {
+		path, err := kept.Path(c.level, blocks.VendorJuniper, c.block)
+		if err != nil {
+			continue
+		}
+		out = append(out, restoreCommand(c, path))
+	}
+	return out
+}
+
+func restoreCommand(c blockFileConv, path string) string {
+	if c.level.IsDevice() {
+		return "tacctl device block " + c.level.Device + " set " + c.block + " --file " + path
+	}
+	return "tacctl scope block " + c.level.Scope + " " + blocks.VendorJuniper + " set " + c.block + " --file " + path
+}
+
+// addBlocksSince0231 adds the steps and the warnings to the plan of any
+// target that reads blocks.
+func (p *RollbackPlan) addBlocksSince0231() {
+	if len(p.blockFiles) == 0 && len(p.blockLists) == 0 {
+		return
+	}
+	target := p.target()
+	if len(p.blockLists) > 0 {
+		s := RollbackStep{Title: p.in.Paths.Overrides + ": take the blocks " + target + " does not know out of the lists in force", Todo: true}
+		for _, l := range p.blockLists {
+			s.Lines = append(s.Lines, "remove "+strings.Join(l.gone, ", ")+" from "+l.key+blockListTail(l))
+		}
+		s.Lines = append(s.Lines, "("+target+"'s 'config validate' reports a block it does not know in a list as an error)")
+		p.insertBefore("leave every other file untouched", s)
+	}
+	if len(p.blockFiles) > 0 {
+		s := RollbackStep{Title: p.in.Paths.BlocksDir + ": convert the blocks " + target + " does not read", Todo: true}
+		for _, c := range p.blockFiles {
+			s.Lines = append(s.Lines, c.stepLine(target))
+		}
+		s.Lines = append(s.Lines, "the originals, whole, go to "+p.blockKept+" (the same tree, 0600), which "+target+" neither reads nor reports")
+		p.insertBefore("leave every other file untouched", s)
+		for i := range p.Steps {
+			if p.Steps[i].Title == "leave every other file untouched" && len(p.Steps[i].Lines) > 0 {
+				p.Steps[i].Lines[0] = strings.Replace(p.Steps[i].Lines[0], "the blocks,", "the other blocks,", 1)
+			}
+		}
+	}
+
+	var lines []string
+	lines = append(lines, target+" refuses what these blocks state (an add line of an snmp block, the policy-options block), so it is taken out of what tacctl manages:")
+	for _, c := range p.blockFiles {
+		lines = append(lines, "  "+c.label+", "+c.block+": "+c.summary())
+		for _, l := range c.lines {
+			lines = append(lines, "      "+l)
+		}
+	}
+	lines = append(lines,
+		"Nothing is deleted from a device, and no add line becomes a set line: "+target+" types none of these entries and clients again and removes none of them, and the converted files are ones it reads.",
+		"After 0.2.31 is installed again, put each block back with its original (the commands are printed after --apply and listed here), then check it with 'tacctl scope block <scope> juniper check <block>':")
+	for _, cmd := range p.BlocksRestoreCommands() {
+		lines = append(lines, "  "+cmd)
+	}
+	p.Warnings = append(p.Warnings, RollbackWarning{Title: "Blocks " + target + " does not read stop being managed", Lines: lines})
+
+	if len(p.blockOwned) > 0 {
+		w := []string{"These add lines state a client of a community that another block states with set; its owner is that block, so " + target + "'s plan lists the client the add line typed as an extra of the community and deletes it when the plan is applied:"}
+		for _, o := range p.blockOwned {
+			w = append(w, "  "+o)
+		}
+		w = append(w, "State the client with set in the block that owns the community (tacctl scope block <scope> juniper edit snmp, or tacctl device block <device> edit snmp) before the next plan on "+target+"; the rollback changes no device.")
+		p.Warnings = append(p.Warnings, RollbackWarning{Title: "A community owned by one block has clients another adds", Lines: w})
+	}
+}
+
+func blockListTail(l blockListEdit) string {
+	if len(l.keep) == 0 {
+		return " (nothing is left in the list, so the key goes)"
+	}
+	return " (" + strings.Join(l.keep, ", ") + " stays)"
+}
+
+func (c blockFileConv) summary() string {
+	switch {
+	case c.block == blocks.BlockPolicyOptions:
+		return "moved out of the store"
+	case c.conv == nil:
+		return strconv.Itoa(c.adds) + " add " + plural(c.adds, "line", "lines") + ", the block states nothing else: moved out of the store"
+	}
+	return strconv.Itoa(c.adds) + " add " + plural(c.adds, "line", "lines") + " written as comments"
+}
+
+func (c blockFileConv) stepLine(target string) string {
+	return c.label + ", " + c.block + ": " + c.summary()
+}
+
+// insertBefore puts a step before the one titled before, or last.
+func (p *RollbackPlan) insertBefore(before string, s RollbackStep) {
+	at := len(p.Steps)
+	for i := range p.Steps {
+		if p.Steps[i].Title == before {
+			at = i
+			break
+		}
+	}
+	p.Steps = slices.Insert(p.Steps, at, s)
+}
+
+// applyBlocksSince0231 writes the conversion: the originals first, then the
+// lists, then the files, so that a run that stops half way is finished by the
+// next one (the dry run reads the files again).
+func (p *RollbackPlan) applyBlocksSince0231() ([]string, error) {
+	var done []string
+	if len(p.blockFiles) == 0 && len(p.blockLists) == 0 {
+		return nil, nil
+	}
+	pt := p.in.Paths
+	if len(p.blockFiles) > 0 {
+		kept := blocks.NewStore(p.blockKept)
+		for _, c := range p.blockFiles {
+			if err := kept.Write(c.level, blocks.VendorJuniper, c.block, c.orig); err != nil {
+				return done, fmt.Errorf("%s: %s", p.blockKept, strings.Join(strings.Fields(err.Error()), " "))
+			}
+		}
+		if err := os.Chmod(p.blockKept, 0o700); err != nil {
+			return done, err
+		}
+		done = append(done, fmt.Sprintf("%s: kept the original of %d %s", p.blockKept, len(p.blockFiles), plural(len(p.blockFiles), "block", "blocks")))
+	}
+	for _, l := range p.blockLists {
+		var err error
+		if len(l.keep) == 0 {
+			err = p.in.Conf.Unset(l.key)
+		} else {
+			err = p.in.Conf.SetList(l.key, l.keep)
+		}
+		if err != nil {
+			return done, fmt.Errorf("%s: %w", pt.Overrides, err)
+		}
+	}
+	if len(p.blockLists) > 0 {
+		done = append(done, fmt.Sprintf("%s: took a block out of %d %s", pt.Overrides, len(p.blockLists), plural(len(p.blockLists), "list", "lists")))
+	}
+	st := blocks.NewStore(pt.BlocksDir)
+	moved, written := 0, 0
+	for _, c := range p.blockFiles {
+		if c.conv == nil {
+			if err := st.Remove(c.level, blocks.VendorJuniper, c.block); err != nil {
+				return done, fmt.Errorf("%s: %s", pt.BlocksDir, strings.Join(strings.Fields(err.Error()), " "))
+			}
+			moved++
+			continue
+		}
+		if err := st.Write(c.level, blocks.VendorJuniper, c.block, c.conv); err != nil {
+			return done, fmt.Errorf("%s: %s", pt.BlocksDir, strings.Join(strings.Fields(err.Error()), " "))
+		}
+		written++
+	}
+	if moved > 0 {
+		done = append(done, fmt.Sprintf("%s: moved %d %s out of the store", pt.BlocksDir, moved, plural(moved, "block", "blocks")))
+	}
+	if written > 0 {
+		done = append(done, fmt.Sprintf("%s: wrote %d %s with the add lines as comments", pt.BlocksDir, written, plural(written, "block", "blocks")))
+	}
+	return done, nil
+}
+
+// communityLine reads one line of an snmp block with the grammar's own word
+// splitter (a quoted community string with a blank is one word): the verb,
+// the community string and the words after it, for a line that states
+// 'snmp community <string>'. ok is false for any other line, and for one the
+// grammar cannot split.
+func communityLine(raw string) (verb, name string, rest []string, ok bool) {
+	w, split := blocks.SplitLine(raw)
+	if !split || len(w) < 4 || w[1] != "snmp" || w[2] != "community" {
+		return "", "", nil, false
+	}
+	switch w[0] {
+	case "set", "add", "delete":
+		return w[0], w[3], w[4:], true
+	}
+	return "", "", nil, false
+}
+
+// isAddLine is whether a line starts with the word add, split or not.
+func isAddLine(raw string) bool {
+	f := strings.Fields(raw)
+	return len(f) > 0 && f[0] == "add"
+}
+
+// communityMarks numbers the communities of a block in the order it first
+// states them, as 'show' does, and says them as marks: nothing of a string.
+type communityMarks map[string]int
+
+func (m communityMarks) of(name string) string {
+	n, ok := m[name]
+	if !ok {
+		n = len(m) + 1
+		m[name] = n
+	}
+	return "<secret:" + strconv.Itoa(n) + ">"
+}
+
+// addLineShown is an add line as the plan names it: the community as a mark
+// and the rest of a well formed line; a line that does not parse as an add
+// line of a community is named by its number alone, with nothing of its text.
+func addLineShown(marks communityMarks, raw string, n int) string {
+	verb, name, rest, ok := communityLine(raw)
+	tail, shown := addTail(rest)
+	if !ok || verb != "add" || !shown {
+		return "line " + strconv.Itoa(n) + ": an add line that does not parse (not shown)"
+	}
+	return "add snmp community " + marks.of(name) + " " + tail
+}
+
+// addTail is the words after the string of an add line when they are what
+// the grammar takes, 'clients <prefix> [restrict]': nothing else is ever
+// shown, since a word of a line that does not parse could be a secret.
+func addTail(rest []string) (string, bool) {
+	if len(rest) < 2 || len(rest) > 3 || rest[0] != "clients" || (len(rest) == 3 && rest[2] != "restrict") {
+		return "", false
+	}
+	if _, err := netip.ParsePrefix(rest[1]); err != nil {
+		return "", false
+	}
+	return strings.Join(rest, " "), true
+}
+
+// commentOutAdds turns every add line of an snmp block into a comment. It
+// returns the text, the number of lines, the lines as the plan names them
+// (the community string elided as <secret:N>, numbered in the order the block
+// first states a community) and whether the block states nothing else. The
+// words of a line are the grammar's own: a string with a blank is one word.
+func commentOutAdds(text string) (out string, adds int, lines []string, whole bool) {
+	marks := communityMarks{}
+	stated := 0
+	var b strings.Builder
+	for i, raw := range strings.SplitAfter(text, "\n") {
+		line := strings.TrimSpace(raw)
+		switch {
+		case isAddLine(line):
+			adds++
+			lines = append(lines, addLineShown(marks, line, i+1))
+			b.WriteString("# " + line + "\n")
+			continue
+		case line == "" || strings.HasPrefix(line, "#"):
+		default:
+			if _, name, _, ok := communityLine(line); ok {
+				marks.of(name)
+			}
+			stated++
+		}
+		b.WriteString(raw)
+	}
+	return b.String(), adds, lines, stated == 0
+}
+
+// describePolicyOptions names the lists a policy-options block holds and the
+// entries, never more (no entry is a secret, but a block can hold many).
+func describePolicyOptions(text string) []string {
+	var order []string
+	count := map[string]int{}
+	var dels int
+	for _, raw := range strings.Split(text, "\n") {
+		f := strings.Fields(raw)
+		if len(f) >= 4 && f[1] == "policy-options" && f[2] == "prefix-list" {
+			switch f[0] {
+			case "set":
+				if _, ok := count[f[3]]; !ok {
+					order = append(order, f[3])
+				}
+				count[f[3]]++
+			case "delete":
+				dels++
+			}
+		}
+	}
+	var out []string
+	for _, n := range order {
+		out = append(out, "prefix list "+n+": "+strconv.Itoa(count[n])+" "+plural(count[n], "entry", "entries"))
+	}
+	if dels > 0 {
+		out = append(out, strconv.Itoa(dels)+" delete "+plural(dels, "line", "lines")+" (not managed on the device)")
+	}
+	return out
+}
+
+// ownedAddedCommunities names the add lines, elided, of a community that a
+// set line of another block states. Communities are told apart by the whole
+// string as the grammar reads it ("a b" quoted is one string, and x and "x"
+// are the same one); a line that does not parse is named by nothing here.
+func ownedAddedCommunities(snmp map[string]string, files []blockFileConv) []string {
+	owner := map[string][]string{}
+	for label, text := range snmp {
+		for _, raw := range strings.Split(text, "\n") {
+			if verb, name, _, ok := communityLine(raw); ok && verb == "set" && !slices.Contains(owner[name], label) {
+				owner[name] = append(owner[name], label)
+			}
+		}
+	}
+	var out []string
+	for _, c := range files {
+		if c.block != blocks.BlockSNMP {
+			continue
+		}
+		marks := communityMarks{}
+		for _, raw := range strings.Split(snmp[c.label], "\n") {
+			verb, name, rest, ok := communityLine(raw)
+			if !ok {
+				continue
+			}
+			mark := marks.of(name)
+			tail, shown := addTail(rest)
+			if verb != "add" {
+				continue
+			}
+			if !shown {
+				tail = "(not shown)"
+			}
+			var others []string
+			for _, l := range owner[name] {
+				if l != c.label {
+					others = append(others, l)
+				}
+			}
+			if len(others) > 0 {
+				out = append(out, c.label+": add snmp community "+mark+" "+tail+" (set in the block of "+strings.Join(others, ", ")+")")
+			}
+		}
+	}
+	return out
+}

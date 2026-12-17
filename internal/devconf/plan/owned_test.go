@@ -302,6 +302,16 @@ var junosRowCases = map[string]rowCase{
 		noLine(t, d, "snmp", "<other:")
 		wantKept(t, d, "snmp", "snmp community <other:1> clients 203.0.113.9/32")
 	},
+	"junos.snmp.added-client": func(t *testing.T) {
+		// a client an add line states is set where the device lacks it; the
+		// community's other clients and statements are the device's own and
+		// nothing is deleted (more in snmpadd_test.go)
+		d := addPlan(t, nil, Options{})
+		wantLine(t, d, "snmp", "set snmp community <secret:2> clients 203.0.113.9/32")
+		noLine(t, d, "snmp", "delete")
+		wantKept(t, d, "snmp", "snmp community <secret:2> clients 192.0.2.10/32")
+		wantKept(t, d, "snmp", "snmp community <secret:2> authorization read-only")
+	},
 	"junos.snmp.trap-group": func(t *testing.T) {
 		// a trap group the block names is owned whole, another is the
 		// device's own

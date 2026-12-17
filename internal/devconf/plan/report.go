@@ -311,6 +311,11 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 			return "Not typed: it is deactivated on the device, and a set does not make it live: activate it by hand (the warning names the line)."
 		}
 	}
+	for _, pre := range addedPrefixes {
+		if slices.Contains(d.Withheld, pre+stem) {
+			return addedActions[pre]
+		}
+	}
 	for _, w := range d.Withheld {
 		if strings.HasSuffix(w, stem) || strings.HasPrefix(w, stem) {
 			switch {
@@ -646,6 +651,8 @@ func (p *planner) buildExtras(d *Delta) {
 			switch {
 			case k.Note == communityNotVisible:
 				e.Guard = communityNotVisible
+			case k.Note == addedCommunityKept:
+				e.Guard = addedCommunityKept
 			case k.Note == retiredFromGroup:
 				e.Guard = retiredFromGroup
 			case slices.ContainsFunc(t, isMark):

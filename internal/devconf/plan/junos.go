@@ -52,8 +52,9 @@ func junosRows(section string, exp devices.Section) []*jrow {
 		// A statement of a configuration block is for the rows of blocks, one
 		// of the structured settings for the others.
 		fromBlock := i < len(exp.Block) && exp.Block[i]
+		added := i < len(exp.Added) && exp.Added[i]
 		for _, r := range rows {
-			if r.Block != fromBlock {
+			if r.Block != fromBlock || r.Added != added {
 				continue
 			}
 			name, at, ok := matchPrefix(r.pat, t)
@@ -98,6 +99,7 @@ func rowOf(rows []*jrow, path []string) (*jrow, string) {
 const (
 	rowCommunity      = "junos.snmp.community"
 	rowBlockCommunity = "junos.snmp.block-community"
+	rowAddedClient    = "junos.snmp.added-client"
 	rowTrapGroup      = "junos.snmp.trap-group"
 )
 
@@ -108,6 +110,9 @@ const (
 func rowFor(rows []*jrow, path []string, byLabel map[string]string) (*jrow, string) {
 	r, name := rowOf(rows, path)
 	if r != nil && r.ID == rowCommunity {
+		if a := findRowByID(rows, rowAddedClient); a != nil && a.names[byLabel[name]] {
+			return a, name
+		}
 		if b := findRowByID(rows, rowBlockCommunity); b != nil && b.names[byLabel[name]] {
 			return b, name
 		}
@@ -298,6 +303,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 	// sets, whether the set carries the restrict flag.
 	entryRestrict := map[string]bool{}
 	var kept []Kept
+	warnedAdd := map[string]bool{}
 	var deacts []jl
 	keepStem := func(stem, note string) {
 		kept = append(kept, Kept{Section: name, Text: stem, Note: note})
@@ -338,6 +344,19 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 				continue
 			}
 			row, _ := rowFor(rows, x.path, communityOf)
+			if row != nil && row.ID == rowAddedClient {
+				// a client an add line states: typed where the device has the community
+				// and can take it, or creates it, else held back and said so
+				prefix, why := p.addedClient(live, x)
+				if why != "" && !warnedAdd[x.path[2]+prefix] {
+					warnedAdd[x.path[2]+prefix] = true
+					o.warnings = append(o.warnings, why)
+				}
+				if prefix != "" {
+					o.withheld = append(o.withheld, prefix+x.stem)
+					continue
+				}
+			}
 			fire(row)
 			if isBareNTPServer(x.path) && missingOptionOf(live, x.path) {
 				// the server is created by the statement of its option: its
@@ -382,8 +401,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			if !x.secret {
 				continue
 			}
-			if p.opt.Secrets && (!inOrder || !orderTouched) {
-				row, _ := rowFor(rows, x.path, communityOf)
+			if row, _ := rowFor(rows, x.path, communityOf); p.opt.Secrets && (!inOrder || !orderTouched) && (row == nil || row.ID != rowAddedClient) {
 				fire(row)
 				sets = append(sets, p.junosSetLine(x, rawFor[i]))
 				setKeyOf = append(setKeyOf, "")
@@ -616,6 +634,10 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			}
 			keepStem(x.stem, "")
 		case ModeList, ModeAdditive:
+			if row.ID == rowAddedClient {
+				keepStem(x.stem, addedCommunityKept)
+				continue
+			}
 			keepStem(x.stem, "")
 		}
 	}
@@ -635,7 +657,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		if covered {
 			continue
 		}
-		if p.renderedPrefix(exp, x.path) {
+		if p.renderedPrefix(exp, x.path) || len(x.path) >= 3 && x.path[0] == "snmp" && x.path[1] == "community" && p.addedLabel(x.path[2]) {
 			act := "activate " + joinTokens(x.path)
 			o.warnings = append(o.warnings, "'"+strings.TrimPrefix(x.stem, "deactivate ")+"' is deactivated on the device, so tacctl's statement is not live: type '"+act+"' yourself, it is never part of the block")
 			keepStem(x.stem, "deactivated; to make it live type: "+act)

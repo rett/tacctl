@@ -445,7 +445,16 @@ func blockCounts(doc blocks.Doc) string {
 				parts = append(parts, fmt.Sprintf("%d %s", n, plural(n, one, many)))
 			}
 		}
-		add(len(b.Communities), "community", "communities")
+		var owned, added int
+		for _, c := range b.Communities {
+			if c.Added {
+				added++
+			} else {
+				owned++
+			}
+		}
+		add(owned, "community", "communities")
+		add(added, "community added to (not owned)", "communities added to (not owned)")
 		add(len(b.TrapGroups), "trap group", "trap groups")
 		add(len(b.TrapOptions), "trap-options leaf", "trap-options leaves")
 		add(len(b.NotManaged), "delete line", "delete lines")
@@ -978,7 +987,12 @@ func (c *blockCtx) printCheck(block string, bc *blockCheck, withVerdict bool) {
 		return
 	}
 	inv.echo("")
-	inv.echo("  Owned by tacctl once in force: " + blockCounts(bc.doc))
+	lead := "Owned by tacctl once in force: "
+	if j, ok := bc.doc.(*blocks.SNMPBlock); ok && slices.ContainsFunc(j.Communities, func(c *blocks.Community) bool { return c.Added }) {
+		// an add line states a client and owns nothing
+		lead = "Stated once in force (a community added to is not owned): "
+	}
+	inv.echo("  " + lead + blockCounts(bc.doc))
 	if n := secretStatements(bc.doc); n > 0 {
 		inv.echo("  Statements that carry a secret: " + strconv.Itoa(n) + " (shown elided; 'show --reveal' prints them)")
 	} else {

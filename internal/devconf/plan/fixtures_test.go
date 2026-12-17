@@ -56,17 +56,24 @@ func expectedSections(t testing.TB, rel string) []devices.Section {
 			}
 			out = append(out, devices.Section{Name: name})
 			cur = &out[len(out)-1]
-		case (strings.HasPrefix(l, "| ") || strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "& ") || strings.HasPrefix(l, "+ ")) && cur != nil:
+		case (strings.HasPrefix(l, "| ") || strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "& ") || strings.HasPrefix(l, "+ ") || strings.HasPrefix(l, "@ ")) && cur != nil:
 			cur.Lines = append(cur.Lines, l[2:])
-			cur.Secret = append(cur.Secret, l[0] == '*' || l[0] == '&')
-			// '&' and '+' are statements of a configuration block (the
-			// first one that carries a secret)
-			fromBlock := l[0] == '&' || l[0] == '+'
+			cur.Secret = append(cur.Secret, l[0] == '*' || l[0] == '&' || l[0] == '@')
+			// '&', '+' and '@' are statements of a configuration block (the
+			// first one that carries a secret, the second none, the third a
+			// secret and only adds to a community)
+			fromBlock := l[0] == '&' || l[0] == '+' || l[0] == '@'
 			if fromBlock && cur.Block == nil {
 				cur.Block = make([]bool, len(cur.Lines)-1)
 			}
 			if cur.Block != nil {
 				cur.Block = append(cur.Block, fromBlock)
+			}
+			if l[0] == '@' && cur.Added == nil {
+				cur.Added = make([]bool, len(cur.Lines)-1)
+			}
+			if cur.Added != nil {
+				cur.Added = append(cur.Added, l[0] == '@')
 			}
 		}
 	}
@@ -193,6 +200,13 @@ func fixtures(t testing.TB) []fixture {
 		// that holds none of it
 		{name: "juniper.synthetic-policy-options", vendor: "juniper", raw: "juniper/synthetic-policy-options/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
 		{name: "juniper.synthetic-policy-options-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
+		// 0.2.31: the lab's rendering with a scope's snmp block of add lines
+		// (clients of communities tacctl does not own): the device that has
+		// communities of its own (with clients, with none, with a client
+		// list, with a restricted client only), and the one that holds none
+		// of it
+		{name: "juniper.synthetic-snmp-add", vendor: "juniper", raw: "juniper/synthetic-snmp-add/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
+		{name: "juniper.synthetic-snmp-add-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
 	}
 }
 

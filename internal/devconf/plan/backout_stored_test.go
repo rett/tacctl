@@ -25,6 +25,11 @@ func TestStoredBackoutIsThePrintedBackout(t *testing.T) {
 			h, w := f.header(), Wrapper{ConfirmMinutes: 5}
 			printed, perr := Backout(d, h, w)
 			kept, kerr := StoredBackout(d, h, w)
+			if perr == nil && errors.Is(kerr, ErrNoBackout) && !d.backoutKept() {
+				// every line of the back-out holds a secret (an add line's
+				// community string): printed, never kept
+				continue
+			}
 			if (perr == nil) != (kerr == nil) || errors.Is(perr, ErrNoBackout) != errors.Is(kerr, ErrNoBackout) {
 				t.Errorf("%s %+v: printed err %v, kept err %v", f.name, v, perr, kerr)
 				continue

@@ -80,6 +80,11 @@ type OwnedRow struct {
 	// that it does not state, is never typed (the policy-options block's
 	// prefix lists: the device's other entries are its own).
 	Exact bool
+	// Added marks a row for the statements of a block that only add to an
+	// object the device owns (devices.Section.Added: a client an 'add snmp
+	// community' line states): they are for this row and for no other, and
+	// the row owns nothing but the statements the rendering states.
+	Added bool
 }
 
 // retiredLeaves are, by ModeRenderedLeaves row, the leaves of tacctl's TACACS+
@@ -127,6 +132,13 @@ var junosOwned = []OwnedRow{
 	{ID: "junos.snmp.block-community", Section: "snmp", Pattern: "snmp community $", Mode: ModeWhole, Block: true,
 		Why:  "the communities of the SNMP block of scope <scope> (their statements set when missing, a leaf the block does not state removed)",
 		Kept: ""},
+	// The clients of the add lines of the snmp block (D336): added where the
+	// device lacks them, and nothing of the community is ever deleted. The
+	// community is the device's own: its other clients, its authorization, its
+	// client list and the rest are kept.
+	{ID: "junos.snmp.added-client", Section: "snmp", Pattern: "snmp community $", Mode: ModeAdditive, Block: true, Added: true, Exact: true,
+		Why:  "the clients the add lines of the SNMP block of scope <scope> state (set where the device lacks them; nothing else of the community is touched)",
+		Kept: "every other client and statement of those communities"},
 	{ID: "junos.snmp.trap-group", Section: "snmp", Pattern: "snmp trap-group $", Mode: ModeWhole, Block: true,
 		Why:  "the trap groups of the SNMP block of scope <scope> (their statements set when missing, a leaf the block does not state removed)",
 		Kept: "trap groups the SNMP block does not name"},

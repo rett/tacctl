@@ -711,7 +711,8 @@ that sets something, which writes the key again (run the rollback again if one
 was run), and the snapshot may be restored with this release only.
 .IP
 .B "rollback 0.2.30"
-converts nothing: this release so far changed no stored file 0.2.30 reads strictly
+converts the two forms of a Junos block this release added (see below) and
+nothing else: this release changed no other stored file 0.2.30 reads strictly
 (the list of the targets, the note of
 .B "device config plan"
 that says a back\-out is not kept, the command a scope's nudge suggests and the
@@ -735,7 +736,8 @@ pull records, every report in the users' homes, the PDF ones included, and the m
 and
 .B fonts\-dejavu\-core
 stay installed), takes no snapshot and needs no
-.BR \-\-yes .
+.B \-\-yes
+unless a block has one of those forms.
 It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
@@ -745,6 +747,58 @@ After the upgrade the note of
 .B "device config plan"
 and the nudge of a scope are those of 0.2.30; every user keeps the name it has,
 whatever it is.
+.IP
+The Junos blocks of this release, which every older release refuses: the
+.B policy\-options
+block (its name in
+.B blocks.<scope>.juniper
+and
+.B blocks_device.<device>.juniper
+is not a block there) and an
+.B "add snmp community <string> clients <prefix> [restrict]"
+line of an
+.B snmp
+block. Every target but 0.2.3 converts them after the snapshot, with a warning
+(\c
+.B \-\-apply
+needs
+.BR \-\-yes ):
+the name
+.B policy\-options
+leaves every list of
+.I tacctl.yaml
+(a list left empty is removed) and its file moves out of the block store, each
+.B add
+line of an
+.B snmp
+block is written as a
+.B #
+comment (never as a
+.B set
+line, which would own the community and delete its other clients), and a block
+that states nothing else moves whole, with
+.B snmp
+out of its list. The original of each, whole, is kept in
+.I /etc/tacctl/blocks\-rolled\-back
+(0600; the next rollback uses
+.IR blocks\-rolled\-back\-2 ),
+which no release reads. Nothing is deleted from a device. The dry run names what
+stops being managed with each community string as
+.BR <secret:N> ,
+and names an
+.B add
+line over a community that another block states with
+.B set
+(the older plan lists that client as an extra of the community). After the
+upgrade to this release again,
+.B "tacctl scope block <scope> juniper set <block> \-\-file <original>"
+(or
+.BR "tacctl device block <device> set <block> \-\-file <original>" )
+puts a block back; the command is printed for each. The audit line names the
+counts
+.B block\-files=
+and
+.BR block\-lists= .
 .IP
 .B "rollback 0.2.29"
 converts nothing: 0.2.30 and this release changed no stored file 0.2.29 reads strictly
@@ -9150,7 +9204,74 @@ scope's others stay; in the system block a single value is the device's and a
 list entry is added or, when it has the same value, replaced. The
 management filter's
 .B permit\-snmp
-term permits the resolved block's unrestricted IPv4 clients.
+term permits the resolved block's unrestricted IPv4 clients, those an
+.B add
+line states too.
+.PP
+A Junos
+.B snmp
+block, at the scope and at the device, may also hold
+.B "add snmp community <string> clients <prefix> [restrict]"
+lines (an IOS block does not take them). An
+.B add
+line states one client and does not own the community: the plan types
+.B "set snmp community <string> clients <prefix>"
+where the device lacks that client and deletes nothing of the community, and
+.B \-\-converge
+removes nothing of it.
+.B set
+keeps its meaning (the community is owned whole), and
+.B add
+and
+.B set
+of the same community in one file are an error that names both lines.
+.B add
+takes
+.B clients
+only, refuses
+.B /0
+and treats host bits as
+.B set
+does. An
+.B add
+over a scope's
+.B set
+adds the client to the owned set, an
+.B add
+over an
+.B add
+is the union, and a device's
+.B set
+replaces the scope's object whole, its
+.B add
+lines included. The plan holds a line back, with the reason and the way out,
+where the community has no client and no client list on the device (it is open
+to every address, and the first client would shut the other pollers out: state
+it with
+.BR set ,
+or add the client by hand), where it uses a
+.B client\-list\-name
+(add the address to that list; a
+.B policy\-options
+block does it when the list is a prefix list), where the device holds the same
+prefix with the other
+.B restrict
+setting, where the community has only
+.B restrict
+clients, where the community has no statement under it or only deactivated
+permit clients (open to every address), where a configuration group supplies
+the community or a statement of it, where the community or the client is
+deactivated, and where the pull
+was read with a login that sees secrets masked; other devices go on. A device
+that lacks the community gets it from the line, read\-only by the Junos
+default, with a warning in the plan. The back\-out deletes exactly the client
+entries the plan added from a community the device had, and the whole community
+when the plan created it. Community strings are marks everywhere, as for
+.BR set ;
+.B list
+and
+.B check
+count the communities the block owns and the ones it only adds to apart.
 .PP
 The Junos
 .B policy\-options

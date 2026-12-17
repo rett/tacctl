@@ -194,3 +194,20 @@ set policy-options prefix-list mgmt-hosts 192.0.2.50/32
 set policy-options prefix-list mgmt-hosts 198.51.100.0/24
 set policy-options prefix-list snmp-pollers 2001:db8:a::/48
 
+# juniper.synthetic-snmp-add
+shape 381f557bd6db algo 1
+[snmp]
+set snmp community <secret:2> clients 203.0.113.9/32
+set snmp community <secret:3> clients 192.0.2.50/32
+set snmp community <secret:3> clients 2001:db8::50/128
+
+# juniper.synthetic-snmp-add-new
+shape 6e13a7a340ac algo 1
+[snmp]
+set snmp community <secret:3> clients 192.0.2.50/32
+set snmp community <secret:3> clients 2001:db8::50/128
+set snmp community <secret:4> clients 192.0.2.60/32
+set snmp community <secret:5> clients 192.0.2.61/32
+set snmp community <secret:6> clients 198.51.100.7/32
+set snmp description <v>
+

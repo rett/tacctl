@@ -307,6 +307,7 @@ func (d Data) snmpInputFor(scope, vendor string) SNMPInput {
 		in.Block, head = d.Blocks.ciscoSNMPStatements(), d.Blocks.ciscoSNMPHead
 	default:
 		in.Block = d.Blocks.snmpStatements()
+		in.BlockAdds = len(d.Blocks.snmpAdded()) > 0
 	}
 	if len(in.Block) > 0 {
 		in.BlockScope = d.Blocks.Scope

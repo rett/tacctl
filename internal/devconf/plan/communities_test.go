@@ -223,6 +223,9 @@ var keptExamples = map[string]struct {
 	// whose scope uses RADIUS, with TACACS+ turned off) and not the lab
 	// unit's TACACS+ one
 	radius bool
+	// fixture is the Junos fixture the device is read from, when not the
+	// section's usual one
+	fixture string
 }{
 	"junos.roles.class":      {stmt: "set system login class OTHER-CLASS permissions view", unmanaged: false},
 	"junos.roles.user-class": {stmt: "set system login user OTHER-CLASS class OTHER-CLASS", unmanaged: false},
@@ -232,8 +235,10 @@ var keptExamples = map[string]struct {
 	"junos.aaa.radius": {stmt: "set system radius-server 10.0.0.42 source-address 192.0.2.1", unmanaged: true,
 		finding: "set system radius-server 192.0.2.98 source-address 192.0.2.1", golden: "managed.juniper-radius.lab.txt",
 		more: ownMore("set system radius-options revert-interval 60", true, "set system radius-options password-protocol mschap-v2", false)},
-	"junos.snmp.client-list":  {stmt: "set snmp client-list OTHER-LIST 192.0.2.7/32", unmanaged: true},
-	"junos.snmp.community":    {stmt: "set snmp community <other:2> authorization read-only", unmanaged: true},
+	"junos.snmp.client-list": {stmt: "set snmp client-list OTHER-LIST 192.0.2.7/32", unmanaged: true},
+	"junos.snmp.community":   {stmt: "set snmp community <other:2> authorization read-only", unmanaged: true},
+	"junos.snmp.added-client": {stmt: "set snmp community <secret:2> authorization read-write", unmanaged: true, fixture: "juniper.synthetic-snmp-add",
+		more: ownMore("set snmp community <secret:2> clients 198.51.100.77/32", true, "set snmp community <secret:2> view all", true)},
 	"junos.snmp.trap-group":   {stmt: "set snmp trap-group <other:2> targets 192.0.2.7", unmanaged: true},
 	"junos.snmp.trap-options": {stmt: "set snmp trap-options agent-address outgoing-interface", unmanaged: true},
 	"junos.snmp.v3-user":      {stmt: "set snmp v3 usm local-engine user other-user authentication-none", unmanaged: true},
@@ -439,6 +444,9 @@ func TestKeptShapesFollowTheOwnedRows(t *testing.T) {
 				}
 				if r.Section == devconf.SectionPolicyOptions {
 					fixture = "juniper.synthetic-policy-options"
+				}
+				if ex.fixture != "" {
+					fixture = ex.fixture
 				}
 				f := fixtureNamed(t, fixture)
 				e, cur, _ := f.load(t)

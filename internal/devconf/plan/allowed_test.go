@@ -66,6 +66,13 @@ var allowedRowCases = map[string]allowedCase{
 		ok:  []string{`set snmp community pubstr clients 192.0.2.0/24 restrict`, `delete snmp community pubstr clients 10.0.0.0/8`},
 		bad: []string{`delete snmp community pubstr`, `delete snmp community`},
 	},
+	"junos.snmp.added-client": {
+		// a client only, set; whatever the community's other statements are,
+		// the plan never deletes them (the rendering's lines are held in
+		// TestAddedClientAllowList)
+		ok:  []string{`set snmp community pubstr clients 192.0.2.10/32`},
+		bad: []string{`delete snmp`},
+	},
 	"junos.snmp.trap-group": {
 		ok:  []string{`set snmp trap-group TG version v2`, `set snmp trap-group TG targets 192.0.2.9`, `delete snmp trap-group TG categories link`},
 		bad: []string{`delete snmp trap-group TG`},
