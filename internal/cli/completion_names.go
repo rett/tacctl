@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rett/tacctl/internal/audit"
+	"github.com/rett/tacctl/internal/blocks"
 	"github.com/rett/tacctl/internal/devreg"
 	"github.com/rett/tacctl/internal/hosts"
 	"github.com/rett/tacctl/internal/model"
@@ -34,6 +35,8 @@ var completionArgKinds = map[string]func(inv *invocation, args []string) []strin
 	KindListeners: (*invocation).listenerNames,
 	// The break-glass users recorded for a scope ('scope breakglass <scope> remove').
 	KindBreakGlass: (*invocation).breakGlassNames,
+	// The blocks of the vendor of a device ('device block <name> show <block>').
+	KindDeviceBlocks: (*invocation).deviceBlockNames,
 	// backup_names | head -50: snapshots newest first, then old-style ids.
 	KindBackups: (*invocation).backupNames,
 	// BACKEND_IDS, and backends_enabled 2>/dev/null || true.
@@ -173,6 +176,21 @@ func (inv *invocation) vendorEntries(vendor string) []devreg.Entry {
 	}
 	slices.SortFunc(out, func(a, b devreg.Entry) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// deviceBlockNames are the block names of the vendor of the device the first
+// argument names: policy-options is for Junos only. A device the caller may
+// not see, or that is not in the registry, has every block named (the verb
+// refuses what does not fit).
+func (inv *invocation) deviceBlockNames(args []string) []string {
+	if _, res, err := inv.deviceLoad(); err == nil && len(args) > 0 {
+		if e, ok := res.Lookup(args[0], inv.deviceFilter()); ok && e.Source == devreg.SourceDevice {
+			if e.Vendor == blocks.VendorCisco || e.Vendor == blocks.VendorJuniper {
+				return blocks.KnownBlocksFor(e.Vendor)
+			}
+		}
+	}
+	return slices.Clone(blocks.KnownBlocks)
 }
 
 // vendorNames answers a vendor's devices kind: the names of vendorEntries.

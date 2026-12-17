@@ -12885,7 +12885,7 @@ The address this server reaches the devices from (with \-\-pull; not stored).
 Read the devices first (takes the pull options).
 .TP
 \fB\-\-section\fR \fI<list>\fR
-Only these sections: aaa, roles, mgmt\-acl, snmp, system, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
+Only these sections: aaa, roles, mgmt\-acl, snmp, system, policy\-options, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
 .TP
 \fB\-\-json\fR
 (pull, diff, plan, list) Print JSON (a pull: one line per device, then the summary).
@@ -18723,11 +18723,11 @@ list of name:role entries, role one of admin, operator, readonly, at most 16. De
 The break-glass local users the scope's device configurations create. Only the names and roles are kept; no credential is stored. Set with \fBtacctl scope breakglass\fR.
 .TP
 .B blocks.<scope>.<vendor>
-non\-empty list of block names (snmp, system). Default: none (unset).
+non\-empty list of block names (snmp, system, policy\-options). Default: none (unset).
 The configuration blocks in force for the scope and vendor (cisco or juniper), a list of snmp and system; a file under the blocks directory that this list does not name is ignored. Set with \fBtacctl scope block\fR.
 .TP
 .B blocks_device.<device>.<vendor>
-non\-empty list of block names (snmp, system). Default: none (unset).
+non\-empty list of block names (snmp, system, policy\-options). Default: none (unset).
 The configuration blocks in force for one device and vendor (cisco or juniper), a list of snmp and system; the device's lower case name is written with every '.' as '~' (jsw1~lab~example~net), and a file under the blocks directory that this list does not name is ignored. Set with \fBtacctl device block\fR.
 .TP
 .B snmp_scope.<scope>.version
