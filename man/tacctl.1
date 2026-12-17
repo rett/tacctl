@@ -8804,9 +8804,10 @@ its structured settings, kept as a text file of its own and held to a grammar.
 The vendors with blocks are
 .B juniper
 (the blocks
-.B snmp
+.BR snmp ,
+.B system
 and
-.BR system )
+.BR policy\-options )
 and
 .B cisco
 (IOS and IOS\-XE: the blocks
@@ -9110,6 +9111,60 @@ list entry is added or, when it has the same value, replaced. The
 management filter's
 .B permit\-snmp
 term permits the resolved block's unrestricted IPv4 clients.
+.PP
+The Junos
+.B policy\-options
+block holds the entries of the device's own prefix lists, so that one address
+can be added to a list on every Junos device of a scope: one statement,
+.BR "set policy\-options prefix\-list <name> <prefix>" ,
+per line, with
+.B #
+comment lines.
+A name is 1 to 64 letters, digits,
+.BR \- ,
+.B _
+and
+.BR . ;
+a prefix is an IPv4 or IPv6 address with its length and no host bit set.
+The check refuses, each with its line, a prefix with host bits, one with no
+length, the default routes
+.B 0.0.0.0/0
+and
+.BR ::/0 ,
+and any other
+.B policy\-options
+statement (a policy statement, a community, an as\-path), saying what the block
+takes. A
+.B "delete policy\-options prefix\-list <name> [<prefix>]"
+line of a device's block says the list or the entry is not managed on that
+device; the device's entries are added to the scope's, an exact duplicate being
+a note. Nothing in the block is secret. The block is additive and never removes:
+.B "device config plan"
+types the entries a device lacks and keeps, and lists, what the device holds
+beside; its back-out deletes exactly what the plan added (the whole list when
+the plan created it);
+.B \-\-converge
+deletes nothing of it; an entry deactivated on the device does not count as
+present, is not typed and is named in the plan.
+.B "\-\-section policy\-options"
+takes the section alone in
+.BR "device config plan" ,
+.B diff
+and
+.BR apply ,
+and
+.B apply
+types only the
+.B set
+lines the rendering states. A prefix list that a firewall term with a discard
+action reads blocks the address added to it: read the term's action first. The
+recipe is in the planning page, "Add a management address to every Junos
+device". An IOS scope or device has no such block: every verb that names it is
+refused before a file or
+.I tacctl.yaml
+is touched, and Tab and
+.B ?
+do not offer it for Cisco.
 .TP
 .BI "scope block " scope " cisco|juniper list"
 The blocks of the scope: for each, whether it is in force, has no file, or is a
@@ -9271,8 +9326,10 @@ Read the registered
 of the scope (of the vendor of the block) live, with the caller's login, for its
 statements of the hierarchy the block is for
 .RB ( "show configuration snmp | display set" ,
-or
-.BR system ;
+.BR system ,
+or, taking the prefix\-list entries only and naming every other statement as
+left out,
+.BR "policy\-options" ;
 for an IOS device
 .BR "show running\-config | include ^snmp\-server" ,
 then
@@ -11420,7 +11477,10 @@ and
 .B check \-\-against
 plans this device itself. A device in no scope, an enrolled host and a device
 that is neither a Junos nor an IOS device have no blocks; a device that has left
-every scope can still have its blocks removed.
+every scope can still have its blocks removed. The
+.B policy\-options
+block is a Junos block: an IOS device refuses the name before anything is
+written, and its entries are added to the scope's.
 .B "show \-\-effective"
 prints the block as it is rendered for the device, the scope's with the
 device's laid over it, with a comment for each object saying which block it is

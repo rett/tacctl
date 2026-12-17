@@ -94,6 +94,25 @@ What each step does to a device:
 
 Only `apply` without `--check` writes to a device. `shapes` is the superuser's; an engineer sees the same facts in the check lines and the review (`new`, or `confirmed on <device>`).
 
+### Add a management address to every Junos device
+
+The task: put one more manager address, `192.0.2.50/32`, into the prefix list `manager-ip` of every Junos device of the scope `lab`, where each device's own firewall filter already reads the list (`set firewall family inet filter MGMT-ACL term permit-mgmt from source-prefix-list manager-ip`). The entries and the other lists a device holds stay as they are: the `policy-options` block only adds.
+
+1. **Look at the term first.** The list is read by terms of the device's own filters, and a new entry takes the action of those terms. On one device: `show configuration firewall | display set | match manager-ip`. If the term is `then accept` the address is let in; if it is `then discard` or `then reject`, adding the address blocks it. Check the action before adding anything, and add the address to the list the permit term reads.
+2. **State the entry.** `tacctl scope block lab juniper edit policy-options` opens the block (or `set policy-options --file entries.txt`, `adopt <device> policy-options` to start from what a device holds). The text is one line per entry:
+
+       set policy-options prefix-list manager-ip 192.0.2.50/32
+
+   `tacctl scope block lab juniper check policy-options --file entries.txt` names a mistake with its line (host bits set, no prefix length, `0.0.0.0/0`, a name with a character outside letters, digits, `-`, `_`, `.`). A device that needs another entry takes it in its own block: `tacctl device block jsw1 edit policy-options`.
+3. **Pull.** `tacctl device config pull --scope lab` reads what each device holds. A record from before the block was set says `pull again`.
+4. **Plan one device.** `tacctl device config plan jsw1 --section policy-options` prints the `set` lines the device lacks and nothing else; what the device holds beside is listed as kept. `tacctl scope block lab juniper check policy-options --against jsw1` shows the section of that device from its last pull.
+5. **Check the scope.** `tacctl device config apply --scope lab --section policy-options --check` loads the change in an exclusive session, runs `commit check` and discards the candidate: no device changes. Devices with different entries of the list and the same missing one share one shape.
+6. **Apply one device, then the scope.** `tacctl device config apply jsw1 --section policy-options` reviews the shape, commits under `commit confirmed`, proves the entry is on the device and confirms it. Then `tacctl device config apply --scope lab --section policy-options --confirmed --yes --max 20` applies the confirmed shape to up to 20 devices in the run (5 is the default: run it again for the rest) and skips any device that needs something else.
+
+To undo it: `tacctl device config plan jsw1 --section policy-options --backout` prints `delete policy-options prefix-list manager-ip 192.0.2.50/32` (the whole list when the plan created it), or take the entry out of the block and remove it on the devices by hand: no plan ever deletes an entry, `--converge` included.
+
+Good practice for lists that guard management access: keep a second way in (a break-glass account, `tacctl breakglass`), add the address to a lab device before the scope, keep `--confirmed` so that a commit that locks you out rolls back by itself, and give the list one purpose (a list read by a permit term and a deny term at once is the mistake in step 1).
+
 ### What a shape is
 
 A shape is the same change on several devices. Two devices that need the same statements have one shape; two that need different ones have two. It is a 12-hex id: a hash of the statements of the change, as `plan` would type them, with two things taken out so that devices can be compared and the shape filed safely:

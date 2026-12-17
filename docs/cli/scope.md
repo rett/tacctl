@@ -208,8 +208,11 @@ scope timeout-scale <name> [<n>|clear]
 scope block <name> cisco|juniper list
 
     The scope's configuration blocks: each block's state (in force, no file, or a file `tacctl.yaml`
-    does not name), size and what it states (communities, trap groups, statements), and the
-    findings. Nothing secret. An engineer: their own scopes
+    does not name), size and what it states (communities, trap groups, prefix lists, statements),
+    and the findings. Nothing secret. An engineer: their own scopes. `<block>` is `snmp` or
+    `system`, and for `juniper` also `policy-options` (the Junos prefix lists: see "The Junos
+    `policy-options` block" in the configuration page); `cisco` takes the first two only, and any
+    verb that names `policy-options` for it is refused before a file or `tacctl.yaml` is touched
 
 scope block <name> cisco|juniper show <block> [--reveal]
 
@@ -226,7 +229,10 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     become owned, the statements that carry a secret (a count), the diff against the file in force
     (elided), and a block community that is the scope's own community (refused). `--against` plans a
     device of the scope with the text in force and prints the statements of the block's section,
-    from its last pull (nothing is written, no device is reached). Exit 1 on an error
+    from its last pull (nothing is written, no device is reached). For `policy-options` the
+    findings name a host bit, a missing prefix length, a default route (`0.0.0.0/0`, `::/0`), a name
+    outside letters, digits, `-`, `_` and `.` (64 at most) and any other `policy-options`
+    statement, each with its line. Exit 1 on an error
 
 scope block <name> cisco|juniper set <block> (--file <path>|-) [--yes]
 
@@ -260,7 +266,13 @@ scope block <name> cisco|juniper adopt <device> <block> [--yes]
     masked or as ciphertext (each named as a `# left out:` line, never a value); an existing block
     is opened first, whole. On IOS it reads `show running-config | include ^snmp-server` and, for
     each access list a community names, `show running-config | section ip access-list standard
-    <NAME>`. Logged `secret-read kind=block-adopt`
+    <NAME>`. Logged `secret-read kind=block-adopt`. For `policy-options` it reads `show
+    configuration policy-options | display set` (over NETCONF or ssh, as the pull does) and
+    takes the prefix-list entries only: every other statement (a policy statement, a community,
+    an as-path) is named in one `# outside what a policy-options block takes` line and not
+    adopted. A login that the device refuses the hierarchy to is a failed read, not an empty one;
+    a device with no prefix list has nothing to adopt and no editor opens. Nothing in the block
+    is secret, so no secret read is logged
 
 scope mgmt-acl <name> cisco-name|juniper-name [<label>]
 
@@ -325,8 +337,9 @@ scope breakglass <name> remove <user>
 **Words at the prompt.** In the shell and the console, `?` after `scope block
 <name> ` lists the vendors, after the vendor the verbs, and after `show`,
 `check`, `set`, `remove`, `edit` or `adopt <device>` the block names (`snmp`,
-`system`), each with a description; `device block <name> ` does the same for
-its verbs and block names.
+`system`, and `policy-options` after `juniper` only), each with a description;
+`device block <name> ` does the same for its verbs and for the block names of
+the device's vendor.
 
 **A secret kept off the command line.** `scope secret <name> set` with no
 value asks for the secret twice at a terminal, without echo, and

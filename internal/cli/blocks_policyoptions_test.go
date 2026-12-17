@@ -31,12 +31,6 @@ set policy-options as-path via-example ".* 64500 .*"
 `
 )
 
-// blockWrites is the files under state/blocks, none when it is not there.
-func (sb *sandbox) blockWrites() []string {
-	sb.t.Helper()
-	return sb.leftovers("blocks/*")
-}
-
 func TestScopePolicyOptionsSetShowCheckListRemove(t *testing.T) {
 	sb := newSandbox(t, true)
 	f := sb.blockFile("po.txt", poFile)
