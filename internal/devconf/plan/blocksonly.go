@@ -137,11 +137,39 @@ func selectSNMP(fam string, expected []devices.Section, scope string, r devconf.
 	kept := r
 	kept.Lines = nil
 	dropped := 0
-	for _, l := range r.Lines {
-		if block(l) {
+	chosen := make([]bool, len(r.Lines))
+	for i, l := range r.Lines {
+		chosen[i] = block(l)
+	}
+	// A fact about the device that a guard needs is no one's difference to
+	// leave out: a 'deactivate' of a statement a block states, or of a
+	// hierarchy above it, says the statement is not live, and the planner
+	// reads it from the comparison (it holds a client back, and warns).
+	var paths [][]string
+	for i, l := range r.Lines {
+		if chosen[i] && !isDeactivate(l) {
+			paths = append(paths, splitTokens(strings.TrimPrefix(stemOf(l), "set ")))
+		}
+	}
+	for i, l := range r.Lines {
+		if !chosen[i] && isDeactivate(l) {
+			over := splitTokens(strings.TrimPrefix(stemOf(l), "deactivate "))
+			chosen[i] = slices.ContainsFunc(paths, func(p []string) bool {
+				return len(over) <= len(p) && slices.Equal(over, p[:len(over)])
+			})
+		}
+	}
+	for i, l := range r.Lines {
+		if chosen[i] {
 			kept.Lines = append(kept.Lines, l)
 		} else if isDifference(l) {
 			dropped++
+		}
+	}
+	kept.NotVisible = 0
+	for _, l := range kept.Lines {
+		if l.Op == devconf.OpNotVisible {
+			kept.NotVisible++
 		}
 	}
 	kept.Unmanaged = 0
@@ -160,6 +188,12 @@ func selectSNMP(fam string, expected []devices.Section, scope string, r devconf.
 		}
 	}
 	return kept, dropped
+}
+
+// isDeactivate reports whether a line of a Junos comparison is a statement the
+// device holds deactivated.
+func isDeactivate(l devconf.DiffLine) bool {
+	return l.Op == devconf.OpExtra && strings.HasPrefix(stemOf(l), "deactivate ")
 }
 
 // junosBlockLine says whether a line of the snmp comparison of a Junos device

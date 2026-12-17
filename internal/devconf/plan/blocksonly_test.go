@@ -473,3 +473,107 @@ func TestBlocksOnlyIOSSystemBlock(t *testing.T) {
 		t.Errorf("aaa: %d lines (without --blocks %d), %d other differences", len(lines(only, "aaa")), len(lines(wide, "aaa")), only.OtherDifferences)
 	}
 }
+
+// snmpRend is a rendering of the snmp section made of the lines given (a
+// community's name is a secret) and the entries it requires absent.
+func snmpRend(lines []string, added bool, rms ...devices.Removal) devices.Section {
+	s := devices.Section{Name: devconf.SectionSNMP, Removals: rms}
+	for _, l := range lines {
+		s.Lines = append(s.Lines, l)
+		s.Secret = append(s.Secret, true)
+		s.Block = append(s.Block, true)
+		s.Added = append(s.Added, added)
+	}
+	return s
+}
+
+// guardedView is what a plan says of the block statements: the lines it types,
+// what it holds back and why, the back-out and the statements of the device it
+// names as withheld.
+func guardedView(d Delta) []string {
+	out := append([]string{}, lines(d, "snmp")...)
+	for _, h := range d.Held {
+		out = append(out, "held "+h.Subject+": "+h.Why+": "+strings.Join(h.Statements, "; "))
+	}
+	for _, w := range d.Withheld {
+		out = append(out, "withheld "+w)
+	}
+	for _, l := range d.Backout {
+		if strings.Contains(l.Text, "tacplus-server") {
+			continue // the noise section's, not a block statement's
+		}
+		out = append(out, "back-out "+l.Shown())
+	}
+	return out
+}
+
+// The guards decide the same for a block statement with and without --blocks,
+// whatever the device has around it: a deactivated hierarchy, a client list, a
+// community of its own, the last client. The device lacks the aaa the
+// rendering has, so the plans differ in what else they type, and only the
+// statements of the block are compared.
+func TestBlocksOnlyGuardsGiveTheSameAnswerForTheBlockStatements(t *testing.T) {
+	const c = "set snmp community example-ro "
+	auth := c + "authorization read-only\n"
+	for _, tc := range []struct {
+		name   string
+		device string
+		lines  []string
+		added  bool
+		rms    []devices.Removal
+		want   string // a part of the view the case must show, so it proves something
+	}{
+		{"bare community", auth, []string{c + "clients 198.51.100.7/32"}, true, nil, "withheld"},
+		{"authorization only", "", []string{c + "authorization read-only"}, false, nil, "authorization"},
+		{"restrict only", auth + c + "clients 192.0.2.10/32\n", []string{c + "clients 203.0.113.0/24 restrict"}, true, nil, "restrict"},
+		{"deactivated client", auth + c + "clients 192.0.2.10/32\ndeactivate snmp community example-ro clients 198.51.100.7/32\n", []string{c + "clients 198.51.100.7/32"}, true, nil, "deactivated on the device"},
+		{"deactivated community", auth + c + "clients 192.0.2.10/32\ndeactivate snmp community example-ro\n", []string{c + "clients 198.51.100.7/32"}, true, nil, "deactivated on the device"},
+		{"deactivated snmp", auth + c + "clients 192.0.2.10/32\ndeactivate snmp\n", []string{c + "clients 198.51.100.7/32"}, true, nil, "deactivated on the device"},
+		{"deactivated snmp, a set line", "deactivate snmp\n", []string{c + "authorization read-only"}, false, nil, "authorization"},
+		{"client-list-name", auth + c + "client-list-name pollers\nset snmp client-list pollers 192.0.2.10/32\n", []string{c + "clients 198.51.100.7/32"}, true, nil, ""},
+		{"missing community", "", []string{c + "clients 198.51.100.7/32"}, true, nil, ""},
+		{"absent, another client left", auth + c + "clients 192.0.2.10/32\n" + c + "clients 192.0.2.11/32\n", nil, false, []devices.Removal{snmpRem("example-ro", "192.0.2.10/32")}, "delete"},
+		{"absent of the last one", auth + c + "clients 192.0.2.10/32\n", nil, false, []devices.Removal{snmpRem("example-ro", "192.0.2.10/32")}, "held"},
+		{"absent of a deactivated one", auth + c + "clients 192.0.2.10/32\ndeactivate snmp community example-ro clients 192.0.2.10/32\n", nil, false, []devices.Removal{snmpRem("example-ro", "192.0.2.10/32")}, "held"},
+		{"absent under a deactivated snmp", auth + c + "clients 192.0.2.10/32\n" + c + "clients 192.0.2.11/32\ndeactivate snmp\n", nil, false, []devices.Removal{snmpRem("example-ro", "192.0.2.10/32")}, "held"},
+		{"swap", auth + c + "clients 192.0.2.10/32\n", []string{c + "clients 198.51.100.7/32"}, true, []devices.Removal{snmpRem("example-ro", "192.0.2.10/32")}, "delete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			secs := []devices.Section{aaaRendering("192.0.2.10"), snmpRend(tc.lines, tc.added, tc.rms...)}
+			wide := absPlan(t, tc.device, Options{}, secs...)
+			only := absPlan(t, tc.device, Options{Blocks: true}, secs...)
+			got, want := guardedView(only), guardedView(wide)
+			if !slices.Equal(got, want) {
+				t.Errorf("with --blocks:\n%s\nwithout:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			if tc.want != "" && !strings.Contains(strings.Join(want, "\n"), tc.want) {
+				t.Errorf("the case shows nothing of %q:\n%s", tc.want, strings.Join(want, "\n"))
+			}
+			if len(lines(only, "aaa")) != 0 {
+				t.Errorf("--blocks types aaa lines")
+			}
+		})
+	}
+}
+
+// The same for an IOS device: the snmp lines, what the plan holds back and the
+// back-out are the same for the statements of the block with and without
+// --blocks, for the devices with the block new, with a statement of the device's own
+// beside it, and with the block in place.
+func TestBlocksOnlyIOSGuardsGiveTheSameAnswerForTheBlockStatements(t *testing.T) {
+	for _, name := range []string{"cisco.synthetic-block-new", "cisco.synthetic-block-stray", "cisco.synthetic-block"} {
+		t.Run(name, func(t *testing.T) {
+			f := fixtureNamed(t, name)
+			wide := planI(t, f, nil, wideOpt)
+			only := planI(t, f, nil, blocksOpt)
+			got, want := guardedView(only), guardedView(wide)
+			if !slices.Equal(got, want) {
+				t.Errorf("with --blocks:\n%s\nwithout:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			if len(want) == 0 && name != "cisco.synthetic-block" {
+				// the last one holds the block already: both say nothing
+				t.Error("the plan says nothing of the block: the test proves nothing")
+			}
+		})
+	}
+}
