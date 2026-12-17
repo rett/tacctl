@@ -13181,7 +13181,15 @@ the same pull does not replace it; a later plan with changes does, and the
 report then says
 .BR "this plan replaces the kept back\-out of the plan from the pull of <time> (UTC); print it first with 'tacctl device config plan <name> \-\-backout'" ;
 a plan with changes and no line tacctl can type to undo them removes it and
-says so; a plan with nothing to paste leaves it. For a device whose address
+says so; a plan whose back\-out lines all hold a secret (a Junos plan whose only
+change is a client of an snmp block's community) has a back\-out and keeps
+none, since tacctl stores no secret: its text says that tacctl does not keep
+it, the report says
+.BR "the back\-out of this plan is not kept: its lines hold a secret and tacctl stores none. Print it before the next pull: tacctl device config plan <name> \-\-backout" ,
+and the one kept from an earlier plan is removed, with a warning, so that
+.B \-\-backout
+prints this plan's, computed from the pull (print it before the next pull); a
+plan with nothing to paste leaves it. For a device whose address
 changed since the plan it says
 .B "nothing to back out: the kept back\-out is for another device address"
 (exit 0); with none kept it is computed from the pull, and with no plan to

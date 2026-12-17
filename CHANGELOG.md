@@ -31,6 +31,28 @@ current behaviour; this file is where history lives.
    release, 0.2.31, as the state the snapshot holds ("Restore it with 0.2.31
    only"); the pages that said 0.2.29 there now say 0.2.31.
 
+2. **A Junos plan whose back-out is not kept no longer says there is nothing
+   to undo it with.** A plan whose only change is a client of an `snmp`
+   block's community (`set snmp community <string> clients <prefix>` in the
+   statements, `delete snmp community <string> clients <prefix>` to undo it)
+   has a real back-out, and `--backout` prints it, but the copy tacctl keeps
+   beside the device's record elides every line that holds a secret, and the
+   community string is one, so nothing was left to keep. The note said `the
+   back-out of this plan could not be kept for later: plan: there is nothing
+   tacctl can type to undo this plan`, which was untrue. It now says `the
+   back-out of this plan is not kept: its lines hold a secret and tacctl
+   stores none. Print it before the next pull: tacctl device config plan
+   <name> --backout`; the text of the plan says the same in its undo line
+   (Junos, IOS and WTI), where it used to promise a kept back-out. No secret
+   is stored: no stored file holds the community string, as before. When a
+   back-out of an earlier pull is kept, the plan removes it and warns
+   (`this plan has a back-out that is not kept (its lines hold a secret) and
+   removes the kept back-out of the plan from the pull of <time> (UTC), so that
+   --backout does not print that plan's for this one`), as it does for a plan
+   with no line to type, so that `--backout` prints this plan's and not the
+   earlier one's. `docs/devices/planning.md` and the manual page (`device
+   config plan`) say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**
