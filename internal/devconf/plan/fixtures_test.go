@@ -207,6 +207,9 @@ func fixtures(t testing.TB) []fixture {
 		// of it
 		{name: "juniper.synthetic-snmp-add", vendor: "juniper", raw: "juniper/synthetic-snmp-add/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
 		{name: "juniper.synthetic-snmp-add-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
+		// the same with community strings that hold a blank (the device
+		// prints them in double quotes): no part of one is shown or kept
+		{name: "juniper.synthetic-snmp-blank", vendor: "juniper", raw: "juniper/synthetic-snmp-blank/display-set.txt", expected: "juniper/synthetic-snmp-blank/expected.txt"},
 	}
 }
 
@@ -218,6 +221,12 @@ func (f fixture) load(t testing.TB) (exp []devices.Section, cur, plain devconf.E
 	cur, err = devconf.Extract(f.vendor, capture(t, f.raw), exp...)
 	if err != nil {
 		t.Fatalf("%s: %v", f.name, err)
+	}
+	if f.vendor == "juniper" {
+		// a pull knows what its login could see: the fixture's class says it
+		// (no class is a superuser's)
+		seen := f.class.Sees(devconf.SectionPolicyOptions)
+		cur.PolicyVisible = &seen
 	}
 	plain = cur
 	if f.plain != "" {

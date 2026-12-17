@@ -1171,6 +1171,12 @@ func (c *blockCtx) against(block string, text []byte, device string) error {
 			inv.echo("  not planned: " + s.Why)
 		}
 	}
+	if section == devconf.SectionPolicyOptions && len(d.UnreadLists) > 0 {
+		inv.echo("  not planned: " + plan.UnreadListsWhy(e.Name, d.UnreadLists))
+	}
+	if section == devconf.SectionPolicyOptions && d.HierarchyDoubt {
+		inv.echo("  warning: " + plan.HierarchyDoubtWhy(e.Name))
+	}
 	inv.echo("")
 	return nil
 }

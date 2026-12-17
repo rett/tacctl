@@ -282,6 +282,9 @@ type applyRun struct {
 	password string
 	sections []string
 	minutes  int
+	// local is set for a run that reads as the device's local account (the
+	// onboarding's): the class of the login is then not the person's.
+	local bool
 	// transport is the run's setting (--transport over
 	// device.apply.transport, D150); the zero value is not used by onboard,
 	// which writes over the command line only.
@@ -377,7 +380,7 @@ type readPlan struct {
 // a record: the sections in the form the store gives them back, the plain
 // view for the groups, from = the address tacctl connects from (D133).
 func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, plainRaw string, from net.IP) (*readPlan, error) {
-	ext, err := devconf.ExtractWith(e.Vendor, raw, devconf.Options{Expected: expected})
+	ext, err := devconf.ExtractWith(e.Vendor, raw, devconf.Options{Expected: expected, PolicyVisible: r.inv.policyVisible(e.Vendor, expected, r.local)})
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +397,7 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	if err != nil {
 		return nil, err
 	}
-	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces}
+	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces, PolicyLists: ext.PolicyLists, PolicyVisible: ext.PolicyVisible}
 	var plainView devconf.Extracted
 	if plainRaw != "" {
 		// A view that does not extract is no view (as the pull's): the plan

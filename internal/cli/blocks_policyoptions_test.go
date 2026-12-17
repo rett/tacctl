@@ -387,7 +387,8 @@ func TestPlanPolicyOptionsOnlyAdds(t *testing.T) {
 	}
 	out := b.run("device", "config", "plan", "lab-j", "--section", "policy-options", "--backout")
 	if b.sb.code != 0 || !strings.Contains(out, "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32\n") ||
-		!strings.Contains(out, "delete policy-options prefix-list monitors\n") ||
+		!strings.Contains(out, "delete policy-options prefix-list monitors 198.51.100.0/24\n") ||
+		strings.Contains(out, "delete policy-options prefix-list monitors\n") ||
 		strings.Contains(out, "delete policy-options prefix-list mgmt-hosts\n") || strings.Contains(out, "prefix-list other") {
 		t.Errorf("back-out: %d\n%s%s", b.sb.code, out, b.sb.stderr())
 	}

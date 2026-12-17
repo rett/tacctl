@@ -156,6 +156,12 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 			groupKept["delete "+strings.TrimPrefix(k.Text, "set ")] = true
 		}
 	}
+	groupHeld := map[string]bool{}
+	for _, w := range d.Withheld {
+		if r, ok := strings.CutPrefix(w, addedGroupPrefix); ok {
+			groupHeld[r] = true
+		}
+	}
 	var step2 []Line
 	for _, l := range d2.Lines {
 		if l.Op == OpDelete && groupKept[l.Text] {
@@ -163,6 +169,12 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 		}
 		if d.Vendor == devconf.FamilyJunos && l.Op == OpDelete && l.Secret && unattributed[strings.TrimPrefix(l.Elided, "delete ")] {
 			continue // a leaf of another community (the name is not compared)
+		}
+		if l.Op == OpSet && groupHeld[l.Shown()] {
+			// a client of a community a group supplied is held back from the
+			// first plan; the plan of the result reads the group's statement
+			// as the device's own, and types it
+			continue
 		}
 		if l.Late && held[l.Text] {
 			step2 = append(step2, l) // the held command authorization, now proven

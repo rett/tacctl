@@ -11,7 +11,8 @@ current behaviour; this file is where history lives.
    the rollback converts no other file, removes no key and no field. The file transfer
    settings of `console.yaml` (`settings.file_transfer`) stay, 0.2.30 has them,
    and so do the limits of the stored reports, the chassis `members` of the
-   pull records and every report in the users' homes, the PDF ones included,
+   pull records (and the `lists` of their `policy-options` entry, item 7, a key
+   0.2.30 ignores) and every report in the users' homes, the PDF ones included,
    with the marker `/var/lib/tacctl/pdf-tools-offered` and the packages
    `weasyprint` and `fonts-dejavu-core`. The per-tier sudoers drop-in is left
    too: 0.2.30 and this release write the same text. The break-glass firewall,
@@ -92,7 +93,8 @@ current behaviour; this file is where history lives.
    clients, where the community has no statement under it or only deactivated
    permit clients (it answers every address, so it is open, not absent), where a
    configuration group supplies the community or a statement of it, where the
-   community or the client is deactivated, and where the
+   community, the client or the whole snmp hierarchy is deactivated (the plan
+   names the deactivate line), and where the
    pull was read with a login that sees secrets masked. A device that lacks the
    community gets it from the line, read-only by the Junos default, with a
    warning in the plan and the review. The back-out deletes exactly the client
@@ -139,8 +141,11 @@ current behaviour; this file is where history lives.
    refused); any other `policy-options` statement is an error that says what
    the block takes, each with its line. `delete policy-options prefix-list
    <name> [<prefix>]` in a device's block says the list or the entry is not
-   managed on that device. The device's entries are added to the scope's (an
-   exact duplicate is a note). The list names are the owner's own: a block
+   managed on that device; a block that states an entry and also deletes it
+   is an error, and so is a scope's block that states a list and also deletes
+   the whole list, while a device's whole-list delete beside its own entries of
+   the list leaves the scope's entries of it out and uses these. The device's
+   entries are added to the scope's (an exact duplicate is a note). The list names are the owner's own: a block
    holds any number of lists, and no name has a meaning in tacctl. Nothing in
    the block is secret, so `show --reveal` logs no secret read. `adopt` reads
    `show configuration policy-options | display set` (over ssh or NETCONF) and
@@ -166,13 +171,42 @@ current behaviour; this file is where history lives.
    does not state, a `delete` and any other statement are refused before a
    session opens, on the command line and over NETCONF alike). An entry the
    device holds deactivated is not typed and is named, with the way out; a
-   login class that cannot see the hierarchy has the section withheld. The
-   back-out deletes exactly what the plan added, the whole list when the plan
-   created it. Two devices that lack the same entry have one shape. A list that
+   login class that cannot see the hierarchy has the section withheld, and so
+   is the section a pull read empty because its own login could not see the
+   hierarchy (the pull records whether its login could; a local account's does
+   not know, and a section read empty then is planned with a warning that
+   names the doubt). A pull
+   records which lists it read: a list added to the block after the pull is
+   named by `plan`, `diff` and `check --against` and left out of the compare,
+   the plan and the back-out until the next pull, and a record that does not
+   say counts as having read none. The
+   back-out deletes the entries the plan added, one by one and never a whole
+   list (a list the plan created may remain, empty, and a comment line of the
+   back-out says so). Two devices that lack the same entry have one shape. A list that
    a firewall term with a discard action reads blocks the address added to
    it, so the recipe "Add a management address to every Junos device" in
    `docs/devices/planning.md` starts with the term's action; tacctl attaches no
    filter. The manual page and `docs/devices/planning.md` say so.
+
+8. **A second plan from the same pull no longer prints the first plan's
+   back-out as its own.** Every plan with changes keeps its back-out beside the
+   record, and a later plan from the same pull kept the earlier one whenever
+   its sections were among the earlier plan's, even when its lines were not:
+   after a block was edited between two plans (`192.0.2.51/32` added to the
+   list the first plan had typed one address into), `--backout` printed the
+   first plan's lines for the second, and a plan whose back-out lines all hold
+   a secret said "type that command before the next pull" while the command
+   printed an earlier plan's. The kept back-out now stands for a later plan of
+   the same pull only when it holds every line of that plan's own back-out
+   (the lines are compared, not the names of the sections; a line for a
+   community or trap group, whose name tacctl does not hold, is never taken for
+   an earlier plan's); otherwise the later plan's own back-out replaces it, or,
+   when every line of it holds a secret and nothing can be kept, the kept one
+   is removed. When the replaced back-out held a line the new one lacks, or was
+   of another pull, the report says that the earlier plan's back-out is no
+   longer kept and to use the device's own rollback (the earlier wording told
+   the reader to print what the plan had just replaced). `docs/devices/planning.md`
+   and the manual page say so.
 
 ## 0.2.30 (2026-11-10)
 

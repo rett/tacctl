@@ -437,6 +437,11 @@ func (c *junosCtx) section(x stmt) string {
 		return s
 	}
 	p := x.path
+	if len(p) == 1 && p[0] == "snmp" && strings.HasPrefix(x.text, "deactivate ") {
+		// the whole hierarchy deactivated: nothing under it is in force,
+		// and the plan names the line (a set does not make it live)
+		return SectionSNMP
+	}
 	if len(p) < 2 {
 		return ""
 	}
@@ -699,5 +704,12 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 	if visible != nil {
 		vis = *visible
 	}
-	return Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got)}, nil
+	var lists []string
+	if c.policy {
+		for n := range c.poLists {
+			lists = append(lists, n)
+		}
+		slices.Sort(lists)
+	}
+	return Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got), PolicyLists: lists}, nil
 }

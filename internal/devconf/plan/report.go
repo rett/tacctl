@@ -712,10 +712,6 @@ func junosObjectDepths(t []string) []int {
 		return []int{4}
 	case len(t) >= 7 && t[0] == "firewall" && t[1] == "family" && t[3] == "filter" && t[5] == "term":
 		return []int{5, 7}
-	case len(t) >= 4 && t[0] == "policy-options" && t[1] == "prefix-list":
-		// a prefix list with its entries: the back-out of a list the plan
-		// created takes the list, not its entries one by one
-		return []int{3}
 	case len(t) >= 5 && t[0] == "system" && t[1] == "ntp" && (t[2] == "server" || t[2] == "authentication-key"):
 		// an NTP server with its options, a key with its type and value
 		return []int{4}

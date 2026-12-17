@@ -23,6 +23,9 @@ package devconf
 import (
 	"net/netip"
 	"slices"
+	"strings"
+
+	"github.com/rett/tacctl/internal/devices"
 )
 
 // canonPolicyPrefix puts the prefix of a 'policy-options prefix-list <name>
@@ -86,6 +89,53 @@ func activePolicyOptions(got, section []stmt) []stmt {
 	for _, b := range broad {
 		if !slices.ContainsFunc(out, func(x stmt) bool { return x.stem == b.stem }) {
 			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// policyListsOf are the names of the prefix lists the rendering's statements
+// state, in the order of their first statement.
+func policyListsOf(sec devices.Section) []string {
+	var out []string
+	for _, l := range sec.Lines {
+		f := strings.Fields(l)
+		if len(f) >= 4 && f[0] == "set" && f[1] == "policy-options" && f[2] == "prefix-list" && !slices.Contains(out, f[3]) {
+			out = append(out, f[3])
+		}
+	}
+	return out
+}
+
+// withoutPolicyLists is the rendering's section without the statements of the
+// named lists (every per-line slice follows the lines).
+func withoutPolicyLists(sec devices.Section, drop []string) devices.Section {
+	if len(drop) == 0 {
+		return sec
+	}
+	out := sec
+	out.Lines, out.Secret, out.Block, out.Added, out.Origin = nil, nil, nil, nil, nil
+	for i, l := range sec.Lines {
+		f := strings.Fields(l)
+		if len(f) >= 4 && f[0] == "set" && f[1] == "policy-options" && f[2] == "prefix-list" && slices.Contains(drop, f[3]) {
+			continue
+		}
+		out.Lines = append(out.Lines, l)
+		if sec.Secret != nil {
+			out.Secret = append(out.Secret, markAt(sec.Secret, i))
+		}
+		if sec.Block != nil {
+			out.Block = append(out.Block, markAt(sec.Block, i))
+		}
+		if sec.Added != nil {
+			out.Added = append(out.Added, markAt(sec.Added, i))
+		}
+		if sec.Origin != nil {
+			o := ""
+			if i < len(sec.Origin) {
+				o = sec.Origin[i]
+			}
+			out.Origin = append(out.Origin, o)
 		}
 	}
 	return out

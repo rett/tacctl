@@ -346,12 +346,20 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 		}
 	case !d.Empty() && plan.HasBackout(d):
 		sections := d.Planned()
+		// What the one kept undoes is compared with this plan's own back-out
+		// line by line: a block edited between two plans of one pull changes
+		// the lines of a section that keeps its name.
+		var rel plan.KeptBackout
+		samePull := sameDevice && kept.Pulled.Equal(rec.Pulled) && len(kept.Sections) > 0
+		if samePull {
+			rel = plan.CompareKeptBackout(kept.Text, d, out.h, r.wrap)
+		}
 		switch {
-		case sameDevice && kept.Pulled.Equal(rec.Pulled) && len(kept.Sections) > 0 && subsetOf(sections, kept.Sections):
-			// a narrower plan from the same pull: the back-out kept covers
-			// what was pasted, this plan's sections included
-			out.backoutNote = "the back-out kept from this pull covers " + strings.Join(kept.Sections, ", ") +
-				" and is kept: this plan covers " + strings.Join(sections, ", ") + " only"
+		case samePull && rel.Undoes:
+			// a narrower plan from the same pull: the back-out kept holds every
+			// line of this plan's own, and stands for it
+			out.backoutNote = "the back-out kept from this pull (" + strings.Join(kept.Sections, ", ") +
+				") undoes every line of this plan and is kept"
 			if rn := plan.RestoreName(d, out.h); rn != "" && rn != kept.RestorePoint {
 				out.backoutNote += "; it does not name this plan's restore point (" + rn + "): type 'configure replace' with that file yourself if you need it"
 			}
@@ -370,11 +378,14 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 			} else if berr != nil {
 				out.backoutNote = "the back-out of this plan could not be kept for later: " + strings.Join(msgs(berr), " ") +
 					" Print it now: tacctl device config plan " + name + " --backout"
-			} else if kept != nil && !kept.Pulled.Equal(rec.Pulled) {
-				// the one kept is of an earlier pull: a plan that was pasted and
-				// not undone loses its back-out here, so the report says so
-				out.d.Warnings = append(slices.Clone(out.d.Warnings), "this plan replaces the kept back-out of the plan from the pull of "+
-					kept.Pulled.UTC().Format("2006-01-02 15:04")+" (UTC); print it first with 'tacctl device config plan "+name+" --backout'")
+				if kept != nil {
+					out.backoutNote += " (the back-out kept from an earlier plan is still there: --backout prints that one until this one is kept)"
+				}
+			} else if kept != nil && (!kept.Pulled.Equal(rec.Pulled) || samePull && rel.Loses) {
+				// the one kept was replaced and held an undo this plan's own does
+				// not: a plan that was pasted and not undone loses its back-out
+				// here, so the report says so
+				out.d.Warnings = append(slices.Clone(out.d.Warnings), replacedBackoutWarning(kept))
 			}
 		}
 	case !d.Empty() && kept != nil:
@@ -388,6 +399,19 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 		}
 	}
 	return out
+}
+
+// replacedBackoutWarning says that the back-out kept from an earlier plan was
+// replaced by this plan's, and that this plan's does not undo all of its lines
+// (or is of another pull): it is gone, so the way back from that plan, if it
+// was pasted and not undone, is the device's own.
+func replacedBackoutWarning(kept *devconf.StoredBackout) string {
+	what := "the plan from the pull of " + kept.Pulled.UTC().Format("2006-01-02 15:04") + " (UTC)"
+	if len(kept.Sections) > 0 {
+		what += ", of " + strings.Join(kept.Sections, ", ")
+	}
+	return "this plan replaced the kept back-out of " + what + ": if that plan was pasted and not undone, " +
+		"its back-out is no longer kept; use the device's own rollback"
 }
 
 // noKeptBackout is the note of a plan whose back-out exists and is not kept
@@ -419,16 +443,6 @@ func (r *planRun) keptBackout(out *planDevice, e devreg.Entry, b *devconf.Stored
 		return
 	}
 	out.backout = b
-}
-
-// subsetOf reports whether every section of a is in b.
-func subsetOf(a, b []string) bool {
-	for _, s := range a {
-		if !slices.Contains(b, s) {
-			return false
-		}
-	}
-	return true
 }
 
 // planSnapshot is what one device's plan reads of the store, in one read.
@@ -573,6 +587,23 @@ func (inv *invocation) callerClass(expected []devices.Section) *plan.Class {
 		return nil
 	}
 	return &plan.Class{Name: g.JuniperClass, Permissions: perms}
+}
+
+// policyVisible is whether the login a pull reads under could see the
+// policy-options hierarchy of a Junos device: the class of the person's own
+// login has the routing bit or has not. nil when it cannot be told (a local
+// account, a class the rendering does not name, another vendor): the record
+// then does not know, and an empty section is planned with a warning.
+func (inv *invocation) policyVisible(vendor string, expected []devices.Section, local bool) *bool {
+	if vendor != "juniper" || local {
+		return nil
+	}
+	c := inv.callerClass(expected)
+	if c == nil {
+		return nil
+	}
+	v := c.Sees(devconf.SectionPolicyOptions)
+	return &v
 }
 
 // --- the output ----------------------------------------------------------------------

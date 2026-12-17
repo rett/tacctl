@@ -8,6 +8,7 @@ package plan
 // and none of nms-ro.
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -356,6 +357,169 @@ func TestAddedClientHeldBackHasNoBackoutLine(t *testing.T) {
 	for _, l := range d.Backout {
 		if strings.Contains(l.Shown(), "<secret:4>") {
 			t.Errorf("the back-out names a community the plan did not touch: %q", l.Shown())
+		}
+	}
+}
+
+// The whole snmp hierarchy deactivated on the device: nothing under it is in
+// force, so a client typed under it is not either. The plan holds the clients
+// of the add lines back the way it does a deactivated community and names the
+// deactivate line; the set lines of the block are typed as before, with a
+// warning (a set does not make the hierarchy live).
+func TestAddedClientUnderADeactivatedSNMPHierarchyIsNamedNotTyped(t *testing.T) {
+	d := addPlan(t, func(c *JunosConfig) { c.Add("deactivate snmp") }, Options{})
+	for _, got := range lines(d, "snmp") {
+		if strings.Contains(got, "clients") {
+			t.Errorf("a client is typed under a deactivated snmp: %q", got)
+		}
+	}
+	for _, stem := range []string{
+		"set snmp community <secret:2> clients 203.0.113.9/32",
+		"set snmp community <secret:3> clients 192.0.2.50/32",
+		"set snmp community <secret:3> clients 2001:db8::50/128",
+	} {
+		if !slices.Contains(d.Withheld, deactivatedWithheldPrefix+stem) {
+			t.Errorf("%s is not held back with the deactivate reason: %v", stem, d.Withheld)
+		}
+	}
+	if !slices.ContainsFunc(d.Warnings, func(w string) bool {
+		return strings.Contains(w, "'snmp' is deactivated on the device") && strings.Contains(w, "type 'activate snmp'")
+	}) {
+		t.Errorf("no warning that names the deactivate line: %v", d.Warnings)
+	}
+	for _, l := range d.Lines {
+		if strings.HasPrefix(l.Text, "activate") || strings.HasPrefix(l.Text, "deactivate") {
+			t.Errorf("the plan types %q", l.Text)
+		}
+	}
+}
+
+// A set line of the block the device lacks, under a snmp the device holds
+// deactivated, is typed as it was before (the plan owns the statement and a
+// person activates the hierarchy), and the warning names the deactivate line.
+func TestSetLinesUnderADeactivatedSNMPHierarchyAreTypedWithAWarning(t *testing.T) {
+	dropLocation := func(c *JunosConfig) {
+		c.stmts = slices.DeleteFunc(c.stmts, func(s jstmt) bool { return len(s.path) >= 2 && s.path[0] == "snmp" && s.path[1] == "location" })
+	}
+	before := addPlan(t, dropLocation, Options{})
+	after := addPlan(t, func(c *JunosConfig) { dropLocation(c); c.Add("deactivate snmp") }, Options{})
+	want := lines(before, "snmp")
+	typed := lines(after, "snmp")
+	if !slices.Contains(typed, `set snmp location "Rack 4, DC1"`) {
+		t.Fatalf("the location is not typed: %q", typed)
+	}
+	for _, l := range want {
+		if !strings.Contains(l, "clients") && !slices.Contains(typed, l) {
+			t.Errorf("%q was typed before and is not now", l)
+		}
+	}
+	if !slices.ContainsFunc(after.Warnings, func(w string) bool {
+		return strings.Contains(w, "'snmp' is deactivated on the device") && strings.Contains(w, "type 'activate snmp'")
+	}) {
+		t.Errorf("no warning that names the deactivate line: %v", after.Warnings)
+	}
+}
+
+// Community strings that hold a blank (the device prints them in double
+// quotes) are secrets like any other: through the plan, its report, its JSON,
+// its back-out and the back-out tacctl keeps, no part of a string is shown
+// outside the regions a person pastes, and none is stored. The first of the two
+// is the device's own community that the block adds a client to, the second is
+// created by the line that adds its client.
+func TestQuotedCommunityStringsWithABlankAreNeverShownOrStored(t *testing.T) {
+	f := fixtureNamed(t, "juniper.synthetic-snmp-blank")
+	exp, cur, plain := f.load(t)
+	d, err := Plan(f.vendor, exp, cur, plain, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snmp := lines(d, "snmp")
+	wantLines := []string{
+		`set snmp community "example ro" clients 203.0.113.9/32`,
+		`set snmp community "example nms" clients 192.0.2.50/32`,
+		`set snmp community "example nms" clients 2001:db8::50/128`,
+	}
+	// the planned lines are the ones to type: the strings are in them, as the
+	// device takes them (the report is told by the marks)
+	for _, w := range wantLines {
+		if !slices.Contains(snmp, w) && !slices.Contains(snmp, strings.NewReplacer(`"example ro"`, "<secret:2>", `"example nms"`, "<secret:3>").Replace(w)) {
+			t.Errorf("no line %q in %q", w, snmp)
+		}
+	}
+	// the strings and their words, outside the lines that are pasted
+	leaks := func(name, text string) {
+		t.Helper()
+		var seen []string
+		in := false
+		for _, l := range strings.Split(text, "\n") {
+			switch {
+			case strings.Contains(l, "PASTE FROM HERE") || strings.Contains(l, "BACK-OUT FROM HERE"):
+				in = true
+			case strings.Contains(l, "PASTE TO HERE") || strings.Contains(l, "BACK-OUT TO HERE"):
+				in = false
+			case !in:
+				seen = append(seen, l)
+			}
+		}
+		out := strings.Join(seen, "\n")
+		for _, bad := range []string{"example ro", "example nms", `"example`, `ro"`, `nms"`} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s shows %q outside the region:\n%s", name, bad, out)
+			}
+		}
+		for _, w := range strings.Fields(out) {
+			if w == "example" || w == "ro" || w == "nms" {
+				t.Errorf("%s shows the word %q outside the region:\n%s", name, w, out)
+			}
+		}
+	}
+	h, w := f.header(), Wrapper{ConfirmMinutes: 5}
+	leaks("the plan", Block(d, h, w))
+	bo, err := Backout(d, h, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaks("the back-out", bo)
+	js, err := JSON(d, h, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"example ro", "example nms"} {
+		if strings.Contains(string(js), bad) {
+			t.Errorf("the JSON shows %q", bad)
+		}
+	}
+	// the back-out that is stored holds a mark where the line holds a string,
+	// and nothing derived from it
+	// (a plan of the clients alone has nothing that holds no string to keep,
+	// and keeps nothing; with the authentication order missing too, it keeps
+	// that line and the marks of the others)
+	if _, err := StoredBackout(d, h, w); !errors.Is(err, ErrNoBackout) {
+		t.Errorf("the plan of the clients alone keeps a back-out: %v", err)
+	}
+	withOrder := planJ(t, f, func(c *JunosConfig) {
+		c.stmts = slices.DeleteFunc(c.stmts, func(s jstmt) bool {
+			return len(s.path) >= 2 && s.path[0] == "system" && s.path[1] == "authentication-order"
+		})
+	}, f.options())
+	kept, err := StoredBackout(withOrder, h, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"example ro", "example nms", `"example`, `ro"`, `nms"`} {
+		if strings.Contains(kept, bad) {
+			t.Errorf("the stored back-out holds %q:\n%s", bad, kept)
+		}
+	}
+	for _, w := range strings.Fields(kept) {
+		if w == "example" || w == "ro" || w == "nms" {
+			t.Errorf("the stored back-out holds the word %q:\n%s", w, kept)
+		}
+	}
+	for _, want := range []string{"delete system authentication-order", "type yourself, with its own value: delete snmp community <secret:3>",
+		"type yourself, with its own value: delete snmp community <secret:2> clients 203.0.113.9/32"} {
+		if !strings.Contains(kept, want) {
+			t.Errorf("the stored back-out lacks %q:\n%s", want, kept)
 		}
 	}
 }

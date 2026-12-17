@@ -945,7 +945,7 @@ func Check(b *SNMPBlock, layer Layer) []Finding {
 		add(first(o.Lines), SevNote, "trap-options %s becomes owned by tacctl: the plan sets that leaf", o.Leaf)
 	}
 	for _, d := range b.NotManaged {
-		add(d.Line, SevNote, "a delete line: what it names is not managed on this device; it is kept and never rendered")
+		add(d.Line, SevNote, "a delete line: what it names is not managed on this device, and the layers below this block lose it; the line is kept and never rendered, and a statement of this block that states the same object is rendered all the same")
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out

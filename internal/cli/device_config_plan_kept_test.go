@@ -70,7 +70,7 @@ func TestPlanKeptBackoutCoversWhatWasPasted(t *testing.T) {
 	if again := readKept(t, b, "lab-c"); again != kept {
 		t.Errorf("a narrower plan replaced the kept back-out:\n%s", again)
 	}
-	if !strings.Contains(b.sb.stderr(), "lab-c: the back-out kept from this pull covers aaa, roles and is kept: this plan covers roles only") {
+	if !strings.Contains(b.sb.stderr(), "lab-c: the back-out kept from this pull (aaa, roles) undoes every line of this plan and is kept") {
 		t.Errorf("stderr: %q", b.sb.stderr())
 	}
 	// --backout names what it undoes, and holds the server's removal
@@ -89,15 +89,15 @@ func TestPlanKeptBackoutCoversWhatWasPasted(t *testing.T) {
 	// kept for the earlier pull
 	b.run("device", "config", "pull", "lab-c")
 	out = b.run("device", "config", "plan", "lab-c")
-	if !strings.Contains(unwrapPlan(out), "WARNING: this plan replaces the kept back-out of the plan from the pull of ") ||
-		!strings.Contains(unwrapPlan(out), "(UTC); print it first with 'tacctl device config plan lab-c --backout'") {
+	if !strings.Contains(unwrapPlan(out), "WARNING: this plan replaced the kept back-out of the plan from the pull of ") ||
+		!strings.Contains(unwrapPlan(out), "(UTC), of aaa, roles: if that plan was pasted and not undone, its back-out is no longer kept; use the device's own rollback") {
 		t.Errorf("no word of the replaced back-out:\n%s", out)
 	}
 	if !strings.Contains(unwrapPlan(out), "says which pull it undoes, until the next plan with changes") {
 		t.Errorf("the after-steps do not say how long it is kept:\n%s", out)
 	}
 	js := b.run("device", "config", "plan", "lab-c", "--json")
-	if strings.Contains(js, "replaces the kept back-out") {
+	if strings.Contains(js, "replaced the kept back-out") {
 		t.Errorf("a plan from the same pull says it replaces the kept back-out:\n%s", js)
 	}
 }

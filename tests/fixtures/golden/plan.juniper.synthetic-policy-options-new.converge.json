@@ -120,8 +120,11 @@
   "backout": [
     "configure exclusive",
     "# back-out: the statements as the pull showed them",
-    "delete policy-options prefix-list snmp-pollers",
-    "delete policy-options prefix-list mgmt-hosts",
+    "# the list snmp-pollers was created by this plan and may remain, empty, after its entries are deleted",
+    "delete policy-options prefix-list snmp-pollers 2001:db8:a::/48",
+    "# the list mgmt-hosts was created by this plan and may remain, empty, after its entries are deleted",
+    "delete policy-options prefix-list mgmt-hosts 198.51.100.0/24",
+    "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32",
     "delete snmp description",
     "show | compare | no-more",
     "commit check",

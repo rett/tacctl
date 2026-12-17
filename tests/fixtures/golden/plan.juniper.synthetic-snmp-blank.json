@@ -1,0 +1,262 @@
+{
+  "name": "dev-juniper-synthetic-snmp-blank",
+  "address": "192.0.2.21",
+  "scope": "lab",
+  "vendor": "juniper",
+  "based_on": {
+    "pulled": "2026-10-10T14:02:00Z",
+    "by": "alice",
+    "transport": "netconf",
+    "age_s": 1080,
+    "secrets_visible": true
+  },
+  "status": "needs-change",
+  "irregularities": [
+    {
+      "n": 1,
+      "kind": "extra",
+      "severity": "ACCESS",
+      "section": "aaa",
+      "what": "a TACACS+ server 192.0.2.99",
+      "statement": "set system tacplus-server 192.0.2.99 secret \u003csecret\u003e",
+      "action": "Left alone. To remove it later: delete system tacplus-server 192.0.2.99",
+      "fixed": false
+    },
+    {
+      "n": 2,
+      "kind": "missing",
+      "severity": "MONITORING",
+      "section": "snmp",
+      "what": "a community of the SNMP block of scope 'lab': 3 statements",
+      "statement": "e.g. set snmp community \u003csecret:2\u003e clients 203.0.113.9/32",
+      "action": "Fixed by region lines 3-5.",
+      "fixed": true,
+      "region_lines": [
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "missing",
+      "severity": "MONITORING",
+      "section": "snmp",
+      "what": "a community of the SNMP block of scope 'lab': clients 192.0.2.60/32",
+      "statement": "set snmp community \u003csecret:4\u003e clients 192.0.2.60/32",
+      "action": "Not typed: the community has no client on the device, so it answers every address, and this first client would shut out every other poller. State the community with set in the block (tacctl then owns it whole), or add the client by hand.",
+      "fixed": false
+    },
+    {
+      "n": 4,
+      "kind": "missing",
+      "severity": "MONITORING",
+      "section": "snmp",
+      "what": "a community of the SNMP block of scope 'lab': clients 192.0.2.61/32",
+      "statement": "set snmp community \u003csecret:5\u003e clients 192.0.2.61/32",
+      "action": "Not typed: the community uses a client list on the device: add the address to that list by hand (a policy-options block adds it when the list is a prefix list).",
+      "fixed": false
+    },
+    {
+      "n": 5,
+      "kind": "missing",
+      "severity": "MONITORING",
+      "section": "snmp",
+      "what": "a community of the SNMP block of scope 'lab': clients 198.51.100.7/32",
+      "statement": "set snmp community \u003csecret:6\u003e clients 198.51.100.7/32",
+      "action": "Not typed: the device holds this client with another flag (restrict), and tacctl removes nothing: change it by hand.",
+      "fixed": false
+    }
+  ],
+  "region": [
+    "configure exclusive",
+    "# snmp: the clients the add lines of the SNMP block of scope 'lab' state (set where the device lacks them",
+    "set snmp community \u003csecret:2\u003e clients 203.0.113.9/32",
+    "set snmp community \u003csecret:3\u003e clients 192.0.2.50/32",
+    "set snmp community \u003csecret:3\u003e clients 2001:db8::50/128",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl plan dev-juniper-synthetic-snmp-blank 2026-10-10T14:20Z by alice\""
+  ],
+  "after": [
+    "#",
+    "# If the first line printed \"error: configuration database modified\" or \"error: configuration",
+    "# database locked by\": nothing happened (see the note above the region); paste again once it is",
+    "# cleared. If any line printed \"error:\": do not type commit; the switch undoes this by itself in 5",
+    "# minutes.",
+    "#",
+    "# Check now. In 5 minutes the switch undoes this by itself unless you type one word.",
+    "#   From the tacctl server:   tacctl device config pull dev-juniper-synthetic-snmp-blank --diff     (snmp: ok)",
+    "#   In a second terminal:     ssh dev-juniper-synthetic-snmp-blank, then: show cli authorization | no-more",
+    "#                             show configuration snmp | no-more",
+    "# When both checks are fine, type this one word yourself:  commit     (before the 5 minutes end)",
+    "# Then type exit: the session holds the configuration lock until you do.",
+    "#",
+    "# If your session drops before that, the switch still rolls back when the time runs out (a dropped",
+    "# CLI session does not roll back at once): log in again and paste again.",
+    "# To undo it after the commit: tacctl device config plan dev-juniper-synthetic-snmp-blank",
+    "# --backout (its own region to paste; tacctl keeps this plan's back-out: after the check pull has",
+    "# replaced the picture, the command still prints this plan's, and says which pull it undoes, until",
+    "# the next plan with changes). Without tacctl: show system commit, then rollback \u003cn\u003e of the entry",
+    "# just before the one commented \"tacctl plan dev-juniper-synthetic-snmp-blank\" (the newest entry",
+    "# is that commit itself), then commit.",
+    "# Do not: type commit before the check; paste anything outside the banners; paste this into",
+    "# another device; keep this output in a file after the paste when it holds a secret.",
+    "# Locked out (the paste cut your session and no login works)? A superuser runs: tacctl breakglass hold dev-juniper-synthetic-snmp-blank --reason \"...\"",
+    "# then log in as the device's local user (ssh or console),",
+    "# fix or back out, and the superuser runs: tacctl breakglass release dev-juniper-synthetic-snmp-blank"
+  ],
+  "backout": [
+    "configure exclusive",
+    "# back-out: the statements as the pull showed them",
+    "delete snmp community \u003csecret:3\u003e",
+    "# look at the community's remaining clients first: if this is the last one, deleting it leaves a community with no client, which answers every address",
+    "delete snmp community \u003csecret:2\u003e clients 203.0.113.9/32",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl backout dev-juniper-synthetic-snmp-blank 2026-10-10T14:20Z by alice\""
+  ],
+  "left": {
+    "access": 1,
+    "monitoring": 3,
+    "cosmetic": 0
+  },
+  "extras": [
+    {
+      "section": "aaa",
+      "text": "set system tacplus-server 192.0.2.99 secret",
+      "remove": [
+        "delete system tacplus-server 192.0.2.99"
+      ]
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp name jsw1.lab.example.net",
+      "guard": "the device's own identity: never removed",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:2\u003e authorization read-only",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:2\u003e clients 192.0.2.10/32",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:2\u003e clients 198.51.100.7/32",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:2\u003e clients 198.51.100.8/32",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:2\u003e clients 0.0.0.0/0 restrict",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-options source-address 192.0.2.250",
+      "guard": "the device's own identity: never removed",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:4\u003e authorization read-only",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:5\u003e authorization read-only",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:5\u003e client-list-name TACCTL-SNMP",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:6\u003e clients 198.51.100.7/32 restrict",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003csecret:2\u003e version v2",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003csecret:2\u003e categories authentication",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003csecret:2\u003e categories chassis",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003csecret:2\u003e categories link",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003csecret:2\u003e targets 198.51.100.7",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    }
+  ],
+  "kept": [
+    {
+      "section": "snmp",
+      "count": 16,
+      "kinds": [
+        "name",
+        "communities",
+        "trap options",
+        "trap groups"
+      ]
+    }
+  ],
+  "secrets": {
+    "present": 3,
+    "kinds": [
+      "the TACACS+ server key",
+      "the SNMP community"
+    ]
+  },
+  "skipped": [],
+  "withheld": [
+    "community with no client, not typed (its first client would shut out every other address): set snmp community \u003csecret:4\u003e clients 192.0.2.60/32",
+    "community that uses a client list, not typed (the address belongs in that list): set snmp community \u003csecret:5\u003e clients 192.0.2.61/32",
+    "client the device holds with another flag, not typed (tacctl removes nothing): set snmp community \u003csecret:6\u003e clients 198.51.100.7/32"
+  ],
+  "warnings": [
+    "community \u003csecret:3\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more",
+    "community \u003csecret:4\u003e has no client on this device, so it answers every address, and its first client would shut out every other poller: not typed. State the community with set in the block (tacctl then owns it whole), or add the client by hand",
+    "community \u003csecret:5\u003e uses a client list on this device: its client is not typed, the address belongs in that list (add it by hand; a policy-options block adds it when the list is a prefix list)",
+    "the device holds a client of community \u003csecret:6\u003e with another flag (restrict) than the block states: tacctl removes nothing, so it is not typed; change it by hand"
+  ],
+  "confirm_timeout": 5,
+  "holds_secret": true
+}

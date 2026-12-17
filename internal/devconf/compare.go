@@ -50,6 +50,19 @@ type Extracted struct {
 	// 0.2.23 and for a WTI unit. They are no section and never compared as
 	// statements; the check of the source of the AAA client reads them.
 	Interfaces *InterfaceFacts
+	// PolicyLists are the prefix lists of the policy-options section the text
+	// was read for, sorted: the lists the rendering named at the time (a
+	// section holds the entries of those lists only, so a list the rendering
+	// names later is no list that is empty here: it was not read). Nil for a
+	// text read with no policy-options block and for a record that does not
+	// say (made before the field, or by a tacctl without the block): none read.
+	PolicyLists []string
+	// PolicyVisible is whether the login that read the text could see the
+	// policy-options hierarchy: false when its class lacks the routing bit
+	// (the device shows it nothing of the hierarchy, so an empty section says
+	// nothing), nil when that is not known (a local account, a class that
+	// cannot be told). Junos only.
+	PolicyVisible *bool
 }
 
 // Options are the optional inputs of ExtractWith.
@@ -59,6 +72,9 @@ type Options struct {
 	Expected []devices.Section
 	// SecretsVisible overrides what the text suggests (nil: derive it).
 	SecretsVisible *bool
+	// PolicyVisible is Extracted.PolicyVisible, from the caller: the text
+	// cannot say what the login could see.
+	PolicyVisible *bool
 }
 
 // Extract returns the managed sections of a device's configuration
@@ -103,6 +119,7 @@ func ExtractWith(vendor, raw string, opt Options) (Extracted, error) {
 		ext, err := junosExtract(raw, opt.Expected, opt.SecretsVisible)
 		if err == nil {
 			ext.Hostname = JunosHostName(raw)
+			ext.PolicyVisible = opt.PolicyVisible
 		}
 		return ext, err
 	case FamilyWTI:
@@ -234,6 +251,20 @@ type SectionResult struct {
 	// kept by rule (another community, a trap group, the SNMP name): with
 	// nothing else different the section is ok all the same.
 	Unmanaged int
+	// UnreadLists are the lists of the policy-options block the record did not
+	// read (the block names them, the pull that made the record did not): they
+	// are left out of the comparison, and the plan says to pull. Empty for any
+	// other section and when every list was read.
+	UnreadLists []string
+	// Hidden is a policy-options section the login of the pull could not see
+	// (its class lacks the routing bit) and that was read empty: nothing of it
+	// is compared, the device may hold lists that login was not shown.
+	Hidden bool
+	// Doubt is a policy-options section that was read empty and compared as
+	// empty although the pull could not say whether its login could see the
+	// hierarchy (a local account): the lists the device holds, if any, were
+	// perhaps not shown.
+	Doubt bool
 }
 
 // StateText is the state as the text output shows it: 'ok (+N unmanaged)'
@@ -789,6 +820,35 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 				continue
 			}
 		}
+		var unreadLists []string
+		doubt := false
+		if n == SectionPolicyOptions && got.Vendor == FamilyJunos {
+			// The section holds the entries of the lists the rendering named
+			// at the pull, and no others: a list the rendering names now and
+			// the record did not read is not an empty list. Nothing of it is
+			// compared; a record that says nothing read no list.
+			rendered := policyListsOf(e)
+			unreadLists = slices.DeleteFunc(slices.Clone(rendered), func(l string) bool { return slices.Contains(got.PolicyLists, l) })
+			if len(unreadLists) == len(rendered) {
+				out = append(out, SectionResult{Name: n, State: StateNA, Notes: []string{NoteUnread(n)}})
+				continue
+			}
+			e = withoutPolicyLists(e, unreadLists)
+			// An empty section is what a login that cannot see the
+			// hierarchy reads of a device that holds lists: the device shows
+			// it nothing. Where the pull says its login could not see it,
+			// nothing is compared; where it cannot say, the section is
+			// compared and the doubt goes with it.
+			if len(got.Sections[n].Lines) == 0 && len(e.Lines) > 0 {
+				switch {
+				case got.PolicyVisible == nil:
+					doubt = true
+				case !*got.PolicyVisible:
+					out = append(out, SectionResult{Name: n, State: StateNA, Hidden: true, Notes: []string{NoteHidden}})
+					continue
+				}
+			}
+		}
 		if got.Vendor == FamilyWTI && n == SectionBreakGlass && renders(expected, n) {
 			if _, ok := got.Sections[n]; !ok {
 				// the user directory was not read in this pull
@@ -803,6 +863,14 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 			return nil, err
 		}
 		r.Name = n
+		if doubt {
+			r.Doubt = true
+			r.Notes = append(r.Notes, NoteHiddenDoubt)
+		}
+		if len(unreadLists) > 0 {
+			r.UnreadLists = unreadLists
+			r.Notes = append(r.Notes, NoteUnreadLists(unreadLists))
+		}
 		out = append(out, r)
 	}
 	return out, nil
@@ -818,6 +886,44 @@ const noteNoSystem = "the system block of this scope is newer than the pull of t
 // block, did not read the prefix lists.
 const notePolicyOptionsUnread = "the policy-options block of this scope is newer than the pull of this record: " +
 	"the prefix lists are not compared until the next pull"
+
+// NoteHidden is the note of a policy-options section the pull's login could
+// not see: it was read empty, which says nothing of the device.
+const NoteHidden = "the login of the pull could not see the policy-options hierarchy (its class lacks routing-control), so the section was read empty: " +
+	"it is not compared until a pull by a login that can see it"
+
+// NoteHiddenDoubt is the note of a policy-options section read empty by a pull
+// that cannot say whether its login could see the hierarchy.
+const NoteHiddenDoubt = "the policy-options section was read empty, and the pull cannot say whether its login could see the hierarchy " +
+	"(a local account, or a class tacctl does not know): the device may hold lists it was not shown"
+
+// NoteUnreadLists is the note of a policy-options section whose record did
+// not read some of the lists the block names now: the others are compared.
+func NoteUnreadLists(lists []string) string {
+	return "the prefix " + listWord(lists) + " " + strings.Join(lists, ", ") + " of the policy-options block " +
+		isAre(lists) + " newer than the pull of this record: " + itThey(lists) + " not compared until the next pull"
+}
+
+func listWord(l []string) string {
+	if len(l) == 1 {
+		return "list"
+	}
+	return "lists"
+}
+
+func isAre(l []string) string {
+	if len(l) == 1 {
+		return "is"
+	}
+	return "are"
+}
+
+func itThey(l []string) string {
+	if len(l) == 1 {
+		return "it is"
+	}
+	return "they are"
+}
 
 // NoteUnread is the note of an optional section (system, policy-options) that
 // the rendering has and the record, which was made before it, does not: it

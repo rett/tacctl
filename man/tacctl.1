@@ -9260,8 +9260,8 @@ setting, where the community has only
 .B restrict
 clients, where the community has no statement under it or only deactivated
 permit clients (open to every address), where a configuration group supplies
-the community or a statement of it, where the community or the client is
-deactivated, and where the pull
+the community or a statement of it, where the community, the client or the
+whole snmp hierarchy is deactivated, and where the pull
 was read with a login that sees secrets masked; other devices go on. A device
 that lacks the community gets it from the line, read\-only by the Junos
 default, with a warning in the plan. The back\-out deletes exactly the client
@@ -9299,15 +9299,45 @@ takes. A
 .B "delete policy\-options prefix\-list <name> [<prefix>]"
 line of a device's block says the list or the entry is not managed on that
 device; the device's entries are added to the scope's, an exact duplicate being
-a note. The list names are the owner's own and a block holds any number of lists:
+a note. A block that states an entry and deletes the same entry is an error, as
+is a scope's block that states a list and deletes the whole list; a device's
+whole\-list delete beside its own entries of that list leaves the scope's
+entries of it out and uses these. The list names are the owner's own and a block holds any number of lists:
 tacctl gives no name a meaning. Nothing in the block is secret. The block is additive and never removes:
 .B "device config plan"
 types the entries a device lacks and keeps, and lists, what the device holds
-beside; its back-out deletes exactly what the plan added (the whole list when
-the plan created it);
+beside; its back-out deletes the entries the plan added, one by one and never a
+whole list (a list the plan created may remain, empty, which a comment line
+says);
 .B \-\-converge
 deletes nothing of it; an entry deactivated on the device does not count as
-present, is not typed and is named in the plan.
+present, is not typed and is named in the plan. A pull records which lists it read: a list
+added to the block after it is named by
+.BR "device config plan" ,
+.B diff
+and
+.B "block check \-\-against"
+and left out of the compare, the plan and the back-out until the next pull, the
+lists that were read being planned as usual. It also records whether its login
+could see the hierarchy (its class has routing\-control; a local account of
+.B \-\-login
+is not known): a section read empty by a login that could not see it is
+withheld with that reason, nothing of it being compared, planned or backed out
+until a pull by a login that can, and one read empty by a pull that does not
+know is planned with a warning that names the doubt. A back\-out undoes the
+lines its plan typed and nothing else: a list not read or withheld is not in
+it, and a later plan from the same pull may have replaced it. Only
+.B "device config plan"
+keeps a back\-out: a device that
+.B "device config apply"
+changed and that was never planned has none; undo it with the device's own
+.B "show system commit"
+and
+.BR rollback ,
+or by typing the
+.B delete
+lines (a confirmed commit still pending is undone by the device when its window
+ends).
 .B "\-\-section policy\-options"
 takes the section alone in
 .BR "device config plan" ,
@@ -13361,10 +13391,16 @@ and
 .B \-\-backout
 prints the kept one whenever one exists, with a first comment line that names
 the sections and the pull, and prints it even when the plan itself cannot be
-made (a stale record), with one line on standard error. A narrower plan from
-the same pull does not replace it; a later plan with changes does, and the
-report then says
-.BR "this plan replaces the kept back\-out of the plan from the pull of <time> (UTC); print it first with 'tacctl device config plan <name> \-\-backout'" ;
+made (a stale record), with one line on standard error. A later plan from the
+same pull whose back\-out lines the kept one all holds (a narrower plan:
+.B plan <name>
+then
+.BR "plan <name> \-\-section snmp" )
+does not replace it; the lines are compared, never the names of the sections,
+so a block edited between two plans gets its own back\-out. Any other later
+plan with changes replaces it, and the report then says
+.BR "this plan replaced the kept back\-out of the plan from the pull of <time> (UTC), of <sections>: if that plan was pasted and not undone, its back\-out is no longer kept; use the device's own rollback"
+when the kept one was of another pull or holds a line the new one lacks;
 a plan with changes and no line tacctl can type to undo them removes it and
 says so; a plan whose back\-out lines all hold a secret (a Junos plan whose only
 change is a client of an snmp block's community) has a back\-out and keeps
