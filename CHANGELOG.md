@@ -382,7 +382,7 @@ current behaviour; this file is where history lives.
     and one `deactivate snmp` over them, nothing of it is in force, but `device
     config pull`, `diff` and `list` said `ok` and `plan` said `CONSISTENT`: only a
     deactivated community or leaf was seen. The section now `differs` (also in
-    `--differs`, `--exit-code` and the JSON), and the plan names the line (`'snmp'
+    `list --differs`, `diff --exit-code` and the JSON), and the plan names the line (`'snmp'
     is deactivated on the device, so tacctl's statement is not live: type
     'activate snmp' yourself`). No line is typed for it, the shapes are the same,
     and a device whose scope renders no SNMP reads as before.
