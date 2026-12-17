@@ -295,8 +295,8 @@ func TestRollbackBlocksNamesAnAbsentLineOverAScopesSet(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := planText(p)
-			if strings.Contains(text, title) != (c.want != nil) {
-				t.Errorf("the warning is there: %v, want %v:\n%s", !(c.want != nil), c.want != nil, text)
+			if got, want := strings.Contains(text, title), c.want != nil; got != want {
+				t.Errorf("the warning is there: %v, want %v:\n%s", got, want, text)
 			}
 			var got int
 			for _, w := range p.Warnings {

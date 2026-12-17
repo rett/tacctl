@@ -291,16 +291,6 @@ func (p *planner) removalLine(name string, it *remItem) Line {
 
 // --- the guards: prefix lists -------------------------------------------------------------
 
-// entryOf is the prefix of a 'set policy-options prefix-list <list> <prefix>'
-// statement of the list ("" for any other).
-func entryOf(stmt, list string) string {
-	t := splitTokens(stmt)
-	if len(t) == 5 && t[0] == "set" && t[1] == "policy-options" && t[2] == "prefix-list" && t[3] == list {
-		return t[4]
-	}
-	return ""
-}
-
 // usesOf are the recorded statements that use the list.
 func usesOf(refs *devconf.PolicyRefs, list string) []string {
 	var out []string
@@ -945,8 +935,10 @@ func (p *planner) settleLastClients(d *Delta) {
 // entry with nothing after it.
 func listInForce(stmts []jl, list string) bool {
 	return slices.ContainsFunc(stmts, func(x jl) bool {
-		if x.deact || len(x.path) != 4 || x.path[2] != list || deactivatedOver(stmts, x.path) ||
-			!(x.path[0] == "policy-options" && x.path[1] == "prefix-list" || x.path[0] == "snmp" && x.path[1] == "client-list") {
+		if x.deact || len(x.path) != 4 || x.path[2] != list || deactivatedOver(stmts, x.path) {
+			return false
+		}
+		if kind := x.path[0] + " " + x.path[1]; kind != "policy-options prefix-list" && kind != "snmp client-list" {
 			return false
 		}
 		_, err := netip.ParsePrefix(x.path[3])
