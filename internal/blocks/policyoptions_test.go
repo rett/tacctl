@@ -65,7 +65,7 @@ func TestParsePolicyOptionsRefusals(t *testing.T) {
 		{"other hierarchy", "set system host-name a", "only 'set policy-options ...' statements"},
 		{"apply-path", "set policy-options prefix-list m apply-path \"x\"", "a quote is not accepted"},
 		{"apply-path bare", "set policy-options prefix-list m apply-path", "the prefix"},
-		{"verb", "activate policy-options prefix-list m", "'set' and 'delete' statements only"},
+		{"verb", "activate policy-options prefix-list m", "'set', 'absent' and 'delete' statements only"},
 		{"placeholder", "set policy-options prefix-list m <192.0.2.1/32>", "placeholder"},
 		{"tab", "set policy-options prefix-list m\t192.0.2.1/32", "a tab at column"},
 		{"delete other", "delete policy-options policy-statement P", "takes 'set policy-options prefix-list"},

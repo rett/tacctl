@@ -523,11 +523,13 @@ JSON
     [[ "$(cat "$BATS_TEST_TMPDIR/var-lib/pdf-tools-offered")" == "offered" ]]
 }
 
-@test "rollback 0.2.30: the Junos blocks of 0.2.31 (an add line, policy-options) are converted after a snapshot, the originals are kept, a second run has nothing to do" {
+@test "rollback 0.2.30: the Junos blocks of 0.2.31 (add and absent lines, policy-options) are converted after a snapshot, the originals are kept, a second run has nothing to do" {
     _state_024
     printf '%s\n' 'set snmp community nms-ro-secret clients 192.0.2.50/32' \
-        'add snmp community poller-ro-secret clients 192.0.2.60/32' > "$BATS_TEST_TMPDIR/snmp.txt"
-    printf '%s\n' 'set policy-options prefix-list list-a 192.0.2.50/32' > "$BATS_TEST_TMPDIR/po.txt"
+        'add snmp community poller-ro-secret clients 192.0.2.60/32' \
+        'absent snmp community nms-ro-secret clients 192.0.2.51/32' > "$BATS_TEST_TMPDIR/snmp.txt"
+    printf '%s\n' 'set policy-options prefix-list list-a 192.0.2.50/32' \
+        'absent policy-options prefix-list list-a 192.0.2.51/32' > "$BATS_TEST_TMPDIR/po.txt"
     "$TACCTL_BIN_SCRIPT" scope block lab juniper set snmp --file "$BATS_TEST_TMPDIR/snmp.txt" --yes > /dev/null
     "$TACCTL_BIN_SCRIPT" scope block lab juniper set policy-options --file "$BATS_TEST_TMPDIR/po.txt" --yes > /dev/null
     before=$(_sums)
@@ -535,9 +537,11 @@ JSON
     run "$TACCTL_BIN_SCRIPT" rollback 0.2.30
     assert_success
     assert_output --partial "Blocks 0.2.30 does not read stop being managed"
-    assert_output --partial "scope lab, snmp: 1 add line written as comments"
+    assert_output --partial "scope lab, snmp: 1 add line and 1 absent line written as comments"
     assert_output --partial "scope lab, policy-options: moved out of the store"
     assert_output --partial "add snmp community <secret:2> clients 192.0.2.60/32"
+    assert_output --partial "absent snmp community <secret:1> clients 192.0.2.51/32"
+    assert_output --partial "An absent line is kept back like an add line"
     assert_output --partial "To convert the state: tacctl rollback 0.2.30 --apply --yes"
     refute_output --partial "ro-secret"
     [[ "$(_sums)" == "$before" ]]
@@ -551,13 +555,17 @@ JSON
     assert_output --partial "tacctl scope block lab juniper set snmp --file"
     refute_output --partial "ro-secret"
     [[ "$(_snapshots)" == "$((n + 1))" ]]
-    run grep -c '^add ' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    run grep -c '^add \|^absent ' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
     assert_output "0"
     run grep -c '^# add snmp community' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    assert_output "1"
+    run grep -c '^# absent snmp community' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
     assert_output "1"
     [[ ! -e "${TACCTL_STATE_DIR}/blocks/lab/juniper/policy-options" ]]
     [[ -f "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/policy-options" ]]
     run grep -c '^add snmp community' "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/snmp"
+    assert_output "1"
+    run grep -c '^absent snmp community' "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/snmp"
     assert_output "1"
     run "$TACCTL_BIN_SCRIPT" config validate
     refute_output --partial "is not a block"

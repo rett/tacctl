@@ -217,6 +217,23 @@ Still open from the proposal of 2026-10-29, nothing decided:
 - **Completion single source, phase 2.** Move the flags and words family by
   family into `Spec`/`Flag` and generate the usage rows; after the feature
   work of a release so it conflicts with nothing.
+- **Sections that extract only what the rendering names do not record what they
+  read (filed 2026-12-17, found while building the `absent` lines of 0.2.31).**
+  The extraction of the login classes and users, the management filter names
+  and the system rule groups (Junos) and of the access lists, the vty and snmp
+  references, the rule groups and the banners (IOS) keeps only the objects the
+  rendering names, and the record does not say which it read. An object added
+  to the rendering after the pull is planned as missing, and its back-out
+  deletes the whole object (confirmed for a login class by a scratch test, the
+  others by reading the code). The `policy-options` section already records
+  the lists it read; these sections need the same, with the same rule (an
+  object the record does not say it read is left out of the compare, the plan
+  and the back-out, and the report names it).
+- **A one-word `deactivate system` is probably dropped by the extraction (filed
+  2026-12-17, not checked).** `deactivate snmp` was dropped by the extraction
+  until 0.2.31 handled it; the same may hold for a `deactivate system` line
+  that names no leaf, so a deactivated `system` hierarchy could read as live.
+  To check with a scratch pull before any plan relies on it.
 
 ## 4. Linux hosts: considered, not pursued
 

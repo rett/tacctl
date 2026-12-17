@@ -84,6 +84,11 @@ type Line struct {
 	// block types after roles, snmp and mgmt-acl and before the command
 	// authorization (D118 (9)).
 	Leaf bool `json:"-"`
+	// Removal marks a delete that takes one entry away because a block's
+	// 'absent' line says so (D337): the review lists these under a heading of
+	// their own, and the allow-list admits such a delete only for exactly
+	// that entry.
+	Removal bool `json:"-"`
 }
 
 // String is the line as Shown: a secret's value never reaches a %v or %s.

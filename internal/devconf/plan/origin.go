@@ -25,6 +25,16 @@ func originsOfSections(expected []devices.Section) map[string]string {
 			}
 			out[strings.TrimSpace(sec.Lines[i])] = o
 		}
+		// an entry the block requires to be absent (D337)
+		for _, r := range sec.Removals {
+			if r.Origin == "" {
+				continue
+			}
+			if out == nil {
+				out = map[string]string{}
+			}
+			out["delete "+r.Text()] = r.Origin
+		}
 		// a service the block requires to be absent: the delete (Junos) or no
 		// (IOS) that takes it away comes from the block that states it
 		for i, o := range sec.ForbidOrigin {

@@ -170,6 +170,12 @@ func (o *applyOutcome) line() string {
 			s = ui.Red + s + ui.NC
 		}
 	}
+	if o.Out != nil && o.Out.Exit == devapply.ExitNoChange && o.HasDelta {
+		// a removal the plan held back is no "nothing to do": say so
+		for _, h := range o.Delta.HeldRemovals() {
+			s += "; " + cleanLine(h)
+		}
+	}
 	if w := o.viaWords(); w != "" {
 		s += " [" + w + "]"
 	}
@@ -764,16 +770,31 @@ func (c *applyCtl) reviewStatements(pf func(string, ...any), g *shapeGroup) {
 		} else {
 			pf("  %s\n", sec)
 		}
-		for _, l := range d.Lines {
-			if l.Section == sec && common(l) {
-				pf("    %s\n", cleanLine(l.Shown()))
+		// the entries a block requires to be absent are listed apart, after the
+		// statements, under a heading that counts them (D337)
+		for _, removals := range []bool{false, true} {
+			var shown []string
+			indent := "    "
+			if removals {
+				indent = "      "
 			}
-		}
-		for _, o := range g.devices {
-			for _, l := range o.Delta.Lines {
-				if l.Section == sec && !common(l) {
-					pf("    %s: %s\n", o.Name, cleanLine(l.Shown()))
+			for _, l := range d.Lines {
+				if l.Section == sec && l.Removal == removals && common(l) {
+					shown = append(shown, indent+cleanLine(l.Shown()))
 				}
+			}
+			for _, o := range g.devices {
+				for _, l := range o.Delta.Lines {
+					if l.Section == sec && l.Removal == removals && !common(l) {
+						shown = append(shown, indent+o.Name+": "+cleanLine(l.Shown()))
+					}
+				}
+			}
+			if removals && len(shown) > 0 {
+				pf("    Removals (%d), each one entry a block requires absent:\n", len(shown))
+			}
+			for _, s := range shown {
+				pf("%s\n", s)
 			}
 		}
 	}

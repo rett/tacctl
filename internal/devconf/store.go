@@ -85,6 +85,14 @@ type SectionRecord struct {
 	// class the rendering does not name: absent). Ignored by a release without
 	// it; a record without it does not know.
 	Visible *bool `json:"visible,omitempty"`
+	// Removals, on the snmp section, are the clients the rendering required
+	// absent when the pull was made (Extracted.Removals), the community as its
+	// label. Refs, on the policy-options section, is what the pull recorded of
+	// the use of the lists the rendering required an entry absent from. Keys
+	// of the record's JSON that a release without them ignores; a record
+	// without them knows of no removal.
+	Removals []string    `json:"removals,omitempty"`
+	Refs     *PolicyRefs `json:"refs,omitempty"`
 }
 
 // The kinds and results of an Applied record (0.2.9, D138).

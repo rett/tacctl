@@ -607,11 +607,14 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 			return Extracted{}, fmt.Errorf("%w: the device refused the command", ErrParse)
 		}
 	}
-	var rendered []string
+	var rendered, pseudo []string
 	for _, sec := range expected {
 		rendered = append(rendered, sec.Lines...)
+		pseudo = append(pseudo, LabelLines(sec)[len(sec.Lines):]...)
 	}
-	lb := newLabels(FamilyJunos, rendered)
+	// a community string only an absent line names is labelled after every
+	// string the rendering states
+	lb := newLabels(FamilyJunos, append(rendered, pseudo...))
 	lb.fresh = true
 	got := junosCanon(lines, nil, lb)
 	lb.fresh = false
@@ -622,10 +625,14 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 	c := &junosCtx{claim: map[string]string{}, users: map[string]string{},
 		userClass: map[string]string{}, lo0Filter: map[string]bool{},
 		system: len(sectionOf(expected, SectionSystem).Lines) > 0,
-		policy: len(sectionOf(expected, SectionPolicyOptions).Lines) > 0, poLists: map[string]bool{}}
+		policy: renders(expected, SectionPolicyOptions), poLists: map[string]bool{}}
 	c.ruleGroups = ruleGroupsOf(expected, FamilyJunos)
 	c.forbid = forbidOf(expected)
 	haveExpected := false
+	for _, l := range removalLists(expected) {
+		// a list only a removal names is read too: its entries are the section's
+		c.poLists[l] = true
+	}
 	for _, sec := range expected {
 		for _, x := range junosCanon(sec.Lines, sec.Secret, lb) {
 			haveExpected = true
@@ -711,5 +718,10 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 		}
 		slices.Sort(lists)
 	}
-	return Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got), PolicyLists: lists}, nil
+	ext := Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got), PolicyLists: lists,
+		Removals: removalStems(expected, lb)}
+	if c.policy {
+		ext.Refs = collectRefs(got, removalLists(expected))
+	}
+	return ext, nil
 }

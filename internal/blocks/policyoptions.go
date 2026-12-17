@@ -4,6 +4,7 @@ package blocks
 // 'set' statement per line, '#' comment lines and blank lines:
 //
 //	set policy-options prefix-list <name> <prefix>
+//	absent policy-options prefix-list <name> <prefix>
 //	delete policy-options prefix-list <name> [<prefix>]
 //
 // The prefix is an IPv4 or IPv6 network with its prefix length written out
@@ -21,6 +22,16 @@ package blocks
 // (an error), and so does a scope's or a default's that states a list and
 // deletes the whole list; a device's whole-list delete beside its own entries
 // of the list is the way to leave the scope's entries of it out.
+//
+// An 'absent policy-options prefix-list <name> <prefix>' line asks for one
+// entry to be removed from every device that has it (D337): exactly that
+// entry, never a list (other configuration may refer to it) and never a
+// shorter or longer prefix than the one named. Nothing is removed that no
+// line names. A block that states an entry and requires the same entry
+// absent contradicts itself (an error); across layers the device's own wins
+// both ways (a device's 'set' keeps what the scope retires, a device's
+// 'absent' takes the scope's entry out for that device), and a 'delete' of a
+// less specific layer's entry takes its 'absent' line out too.
 //
 // Nothing in the block is secret: Shown and the findings print it as it is.
 //
@@ -59,6 +70,14 @@ type PrefixList struct {
 	Line int
 }
 
+// PolicyAbsent is one 'absent policy-options prefix-list <list> <prefix>'
+// line: the entry the block requires to be absent.
+type PolicyAbsent struct {
+	Line   int
+	List   string
+	Prefix netip.Prefix
+}
+
 // PolicyNotManaged is one 'delete policy-options prefix-list ...' line: the
 // list, or one entry of it (Prefix not empty), is not managed on this
 // device.
@@ -72,12 +91,13 @@ type PolicyNotManaged struct {
 // order of their first statement.
 type PolicyOptionsBlock struct {
 	Lists      []PrefixList
+	Absent     []PolicyAbsent
 	NotManaged []PolicyNotManaged
 }
 
-// Empty reports a block with no statement and no delete line.
+// Empty reports a block with no statement, no absent line and no delete line.
 func (b *PolicyOptionsBlock) Empty() bool {
-	return b == nil || len(b.Lists)+len(b.NotManaged) == 0
+	return b == nil || len(b.Lists)+len(b.Absent)+len(b.NotManaged) == 0
 }
 
 // List is the list of the name, nil when the block has none.
@@ -106,7 +126,7 @@ func (b *PolicyOptionsBlock) ListNames() []string {
 }
 
 // takes is what the block takes, for the text of a refusal.
-const policyOptionsTakes = "a policy-options block takes 'set policy-options prefix-list <name> <prefix>' and 'delete policy-options prefix-list <name> [<prefix>]' only (any other policy-options statement, a policy-statement, a community, an as-path, is the device's own)"
+const policyOptionsTakes = "a policy-options block takes 'set policy-options prefix-list <name> <prefix>', 'absent policy-options prefix-list <name> <prefix>' and 'delete policy-options prefix-list <name> [<prefix>]' only (any other policy-options statement, a policy-statement, a community, an as-path, is the device's own)"
 
 // --- parsing ----------------------------------------------------------------
 
@@ -158,10 +178,12 @@ func (p *poParser) parseLine(raw string) {
 	switch f[0] {
 	case "set":
 		p.set(f[1:])
+	case "absent":
+		p.absent(f[1:])
 	case "delete":
 		p.del(f[1:])
 	default:
-		p.errf("a block holds 'set' and 'delete' statements only (word 1)")
+		p.errf("a block holds 'set', 'absent' and 'delete' statements only (word 1)")
 	}
 }
 
@@ -246,6 +268,36 @@ func (p *poParser) set(t []string) {
 	l.Entries = append(l.Entries, PrefixEntry{Prefix: pfx, Line: p.line})
 }
 
+// absent reads 'absent policy-options prefix-list <name> <prefix>' (the words
+// after 'absent'): exactly one entry. A whole list is never removed by a line
+// of a block.
+func (p *poParser) absent(t []string) {
+	name, rest, ok := p.prefixListHead("absent", t)
+	if !ok {
+		return
+	}
+	switch len(rest) {
+	case 0:
+		p.errf("'absent policy-options prefix-list %s' needs the prefix of the entry (word 5): an absent line removes one entry, never a whole list "+
+			"(other configuration may refer to the list: delete it by hand)", name)
+		return
+	case 1:
+	default:
+		p.errf("an absent line takes one prefix: one line for each entry (word 6)")
+		return
+	}
+	pfx, why := prefixEntryProblem(rest[0])
+	if why != "" {
+		p.errf("the prefix %s (word 5)", why)
+		return
+	}
+	if i := slices.IndexFunc(p.b.Absent, func(a PolicyAbsent) bool { return a.List == name && a.Prefix == pfx }); i >= 0 {
+		p.errf("'absent policy-options prefix-list %s %s' is stated twice (line %d)", name, pfx, p.b.Absent[i].Line)
+		return
+	}
+	p.b.Absent = append(p.b.Absent, PolicyAbsent{Line: p.line, List: name, Prefix: pfx})
+}
+
 func (p *poParser) del(t []string) {
 	name, rest, ok := p.prefixListHead("delete", t)
 	if !ok {
@@ -308,6 +360,24 @@ func CheckPolicyOptions(b *PolicyOptionsBlock, layer Layer) []Finding {
 			add(d.Line, "a delete line: %s is not managed on this device; it is kept and never rendered", what)
 		}
 	}
+	for _, a := range b.Absent {
+		what := a.Prefix.String() + " of list " + a.List
+		l := b.List(a.List)
+		switch {
+		case l != nil && slices.ContainsFunc(l.Entries, func(e PrefixEntry) bool { return e.Prefix == a.Prefix }):
+			out = append(out, Finding{a.Line, SevError, "the block states " + what + " and requires it absent: " +
+				"drop the set line to remove the entry, or the absent line to keep it"})
+		case slices.ContainsFunc(b.NotManaged, func(d PolicyNotManaged) bool {
+			return d.List == a.List && (d.Prefix == "" || d.Prefix == a.Prefix.String())
+		}):
+			out = append(out, Finding{a.Line, SevError, "the block requires " + what + " absent and also un-manages it with a delete line: " +
+				"drop one of them (a delete line says the plan leaves the device's own entry alone)"})
+		default:
+			add(a.Line, "an absent line: the plan deletes %s from each device that has it, with guards (it is not removed from a list that would be left empty while the device refers to it, "+
+				"nor where an attached filter would stop accepting the address tacctl reaches the device from); "+
+				"drop the line once no device has the entry (tacctl scope block <name> <vendor> check --against <device>, tacctl device config diff --scope <scope>)", what)
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
 }
@@ -367,6 +437,15 @@ func ResolvePolicyOptions(def, scope, dev *PolicyOptionsBlock) *PolicyOptionsBlo
 		for _, d := range l.NotManaged {
 			out.apply(d)
 		}
+		// the more specific layer wins both ways: an entry it states is not
+		// one a less specific layer requires absent, and an entry it requires
+		// absent is not one a less specific layer states
+		for _, a := range l.Absent {
+			out.dropEntry(a.List, a.Prefix)
+			if !slices.ContainsFunc(out.Absent, func(x PolicyAbsent) bool { return x.List == a.List && x.Prefix == a.Prefix }) {
+				out.Absent = append(out.Absent, a)
+			}
+		}
 		for _, pl := range l.Lists {
 			dst := out.List(pl.Name)
 			if dst == nil {
@@ -374,6 +453,7 @@ func ResolvePolicyOptions(def, scope, dev *PolicyOptionsBlock) *PolicyOptionsBlo
 				dst = &out.Lists[len(out.Lists)-1]
 			}
 			for _, e := range pl.Entries {
+				out.Absent = slices.DeleteFunc(out.Absent, func(x PolicyAbsent) bool { return x.List == pl.Name && x.Prefix == e.Prefix })
 				if !slices.ContainsFunc(dst.Entries, func(x PrefixEntry) bool { return x.Prefix == e.Prefix }) {
 					dst.Entries = append(dst.Entries, e)
 				}
@@ -388,8 +468,10 @@ func ResolvePolicyOptions(def, scope, dev *PolicyOptionsBlock) *PolicyOptionsBlo
 func (b *PolicyOptionsBlock) apply(d PolicyNotManaged) {
 	if d.Prefix == "" {
 		b.Lists = slices.DeleteFunc(b.Lists, func(l PrefixList) bool { return l.Name == d.List })
+		b.Absent = slices.DeleteFunc(b.Absent, func(a PolicyAbsent) bool { return a.List == d.List })
 		return
 	}
+	b.Absent = slices.DeleteFunc(b.Absent, func(a PolicyAbsent) bool { return a.List == d.List && a.Prefix.String() == d.Prefix })
 	l := b.List(d.List)
 	if l == nil {
 		return
@@ -397,6 +479,19 @@ func (b *PolicyOptionsBlock) apply(d PolicyNotManaged) {
 	l.Entries = slices.DeleteFunc(l.Entries, func(e PrefixEntry) bool { return e.Prefix.String() == d.Prefix })
 	if len(l.Entries) == 0 {
 		b.Lists = slices.DeleteFunc(b.Lists, func(x PrefixList) bool { return x.Name == d.List })
+	}
+}
+
+// dropEntry takes an entry out of the block's lists (a list left with no entry
+// goes).
+func (b *PolicyOptionsBlock) dropEntry(list string, pfx netip.Prefix) {
+	l := b.List(list)
+	if l == nil {
+		return
+	}
+	l.Entries = slices.DeleteFunc(l.Entries, func(e PrefixEntry) bool { return e.Prefix == pfx })
+	if len(l.Entries) == 0 {
+		b.Lists = slices.DeleteFunc(b.Lists, func(x PrefixList) bool { return x.Name == list })
 	}
 }
 
@@ -418,6 +513,20 @@ func PolicyOptionsStatements(b *PolicyOptionsBlock) []string {
 	return out
 }
 
+// PolicyOptionsAbsent are the statements the block requires to be absent, as
+// the words after the verb ('policy-options prefix-list mgmt-hosts
+// 192.0.2.50/32'), in the order of the block's lines.
+func PolicyOptionsAbsent(b *PolicyOptionsBlock) []string {
+	if b == nil {
+		return nil
+	}
+	out := make([]string, len(b.Absent))
+	for i, a := range b.Absent {
+		out[i] = "policy-options prefix-list " + a.List + " " + a.Prefix.String()
+	}
+	return out
+}
+
 func (d PolicyNotManaged) text() string {
 	s := "delete policy-options prefix-list " + d.List
 	if d.Prefix != "" {
@@ -431,7 +540,8 @@ func (d PolicyNotManaged) text() string {
 func (b *PolicyOptionsBlock) Shown() string { return b.String(false) }
 
 // String is the block as canonical text: the 'set' statements in the order
-// of PolicyOptionsStatements, then the delete lines in the order given;
+// of PolicyOptionsStatements, then the absent lines, then the delete lines in
+// the order given;
 // comments and blank lines are not kept. A block read back from it is the
 // same block. elided changes nothing: there is no secret to elide.
 func (b *PolicyOptionsBlock) String(elided bool) string {
@@ -439,6 +549,9 @@ func (b *PolicyOptionsBlock) String(elided bool) string {
 		return ""
 	}
 	lines := PolicyOptionsStatements(b)
+	for _, a := range PolicyOptionsAbsent(b) {
+		lines = append(lines, "absent "+a)
+	}
 	for _, d := range b.NotManaged {
 		lines = append(lines, d.text())
 	}
@@ -457,9 +570,12 @@ func policyOptionsTemplate(level string) string {
 		"# runs first); quit without saving to leave things as they are.",
 		"#",
 		"# What a policy-options block states (additive: an entry is set when the device",
-		"# lacks it; the device's other entries and its other lists are kept, never removed):",
+		"# lacks it; the device's other entries and its other lists are kept, never removed",
+		"# but for an entry an absent line names):",
 		"#",
 		"#   set policy-options prefix-list <name> <prefix>   (one line for each entry)",
+		"#   absent policy-options prefix-list <name> <prefix>   (the plan deletes that entry from each",
+		"#                                                device that has it, with guards; never a whole list)",
 		"#   delete policy-options prefix-list <name> [<prefix>]   (not managed on this device;",
 		"#                                                kept, never removed)",
 		"#   A block that states an entry and deletes it is an error, and so is a scope's that",
@@ -473,6 +589,12 @@ func policyOptionsTemplate(level string) string {
 		"# <name>), and an entry added to a list that a discard term reads is a source that",
 		"# term refuses: look at the term's action first.",
 		"#",
+		"# To replace an address: add the new one, roll out, check that the device answers from",
+		"# it, then add an absent line for the old one and roll out again; drop the line once no",
+		"# device has the entry. An absent line removes exactly that entry, never a list, and the",
+		"# plan refuses a device where the removal would leave a list the device refers to empty",
+		"# or would stop an attached filter accepting the address tacctl reaches it from.",
+		"#",
 		"# A block holds any number of lists, and the names are yours: tacctl gives none a",
 		"# meaning.",
 		"#",
@@ -481,6 +603,7 @@ func policyOptionsTemplate(level string) string {
 		"# set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
 		"# set policy-options prefix-list mgmt-hosts 2001:db8:10::/48",
 		"# set policy-options prefix-list snmp-pollers 198.51.100.0/24",
+		"# absent policy-options prefix-list mgmt-hosts 192.0.2.51/32",
 	}
 	return strings.Join(l, "\n") + "\n"
 }

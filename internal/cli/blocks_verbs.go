@@ -457,6 +457,7 @@ func blockCounts(doc blocks.Doc) string {
 		add(added, "community added to (not owned)", "communities added to (not owned)")
 		add(len(b.TrapGroups), "trap group", "trap groups")
 		add(len(b.TrapOptions), "trap-options leaf", "trap-options leaves")
+		add(len(b.Absent), "absent line", "absent lines")
 		add(len(b.NotManaged), "delete line", "delete lines")
 		if len(parts) == 0 {
 			return "nothing"
@@ -505,6 +506,9 @@ func blockCounts(doc blocks.Doc) string {
 		if len(b.Lists) > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s, %d %s", len(b.Lists), plural(len(b.Lists), "prefix list", "prefix lists"),
 				entries, plural(entries, "entry", "entries")))
+		}
+		if a := len(b.Absent); a > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", a, plural(a, "absent line", "absent lines")))
 		}
 		if d := len(b.NotManaged); d > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", d, plural(d, "delete line", "delete lines")))

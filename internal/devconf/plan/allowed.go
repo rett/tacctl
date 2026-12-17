@@ -204,6 +204,12 @@ func (a Allow) Check(line string) error {
 		return refuse(line, true, "the invoking login's own class is never changed beyond what the rendering sets: a change may lock the login out")
 	}
 
+	// the one entry a block's absent line names (D337): a delete of exactly
+	// that entry and of nothing shorter
+	if a.removalAllowed(verb, path) {
+		return nil
+	}
+
 	// a list ('events [ login change-log ]') and the one-line forms of an NTP
 	// server or key are as many statements as the device prints
 	for _, p := range expandBrackets(path) {
@@ -236,6 +242,41 @@ func (a Allow) absentAllowed(verb string, path []string) bool {
 	for _, s := range a.Expected {
 		if s.Name == devconf.SectionSystem {
 			return slices.Contains(s.Forbid, target)
+		}
+	}
+	return false
+}
+
+// removalAllowed reports whether a statement is the delete of the one entry a
+// block requires to be absent: 'delete policy-options prefix-list <list>
+// <prefix>' or 'delete snmp community <string> clients <prefix>', the words
+// exactly those of a removal of the rendering. It never holds without the
+// rendering, whatever the tables say (fail closed), and never for a list, a
+// community, a shorter path, or another entry.
+func (a Allow) removalAllowed(verb string, path []string) bool {
+	if verb != string(OpDelete) || a.Expected == nil {
+		return false
+	}
+	var name string
+	switch {
+	case len(path) == 4 && path[0] == "policy-options" && path[1] == "prefix-list":
+		name = devconf.SectionPolicyOptions
+	case len(path) == 5 && path[0] == "snmp" && path[1] == "community" && path[3] == "clients":
+		name = devconf.SectionSNMP
+	default:
+		return false
+	}
+	if a.Sections != nil && !slices.Contains(a.Sections, name) {
+		return false
+	}
+	for _, s := range a.Expected {
+		if s.Name != name {
+			continue
+		}
+		for _, r := range s.Removals {
+			if slices.Equal(r.Words, path) {
+				return true
+			}
 		}
 	}
 	return false

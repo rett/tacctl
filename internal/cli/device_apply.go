@@ -397,7 +397,8 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	if err != nil {
 		return nil, err
 	}
-	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces, PolicyLists: ext.PolicyLists, PolicyVisible: ext.PolicyVisible}
+	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces, PolicyLists: ext.PolicyLists, PolicyVisible: ext.PolicyVisible,
+		Removals: ext.Removals, Refs: ext.Refs}
 	var plainView devconf.Extracted
 	if plainRaw != "" {
 		// A view that does not extract is no view (as the pull's): the plan
@@ -409,7 +410,10 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 			}
 		}
 	}
-	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name}
+	// Apply: the address the transport connects from and the port it connects
+	// to (the removals' lock-out guard reads them: it holds a removal back
+	// without the address)
+	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name, Apply: true, SSHPort: e.SSHPort()}
 	if e.Vendor == "juniper" {
 		// the mode the rendering of the mgmt-acl section followed (0.2.20)
 		opt.MgmtMode = r.inv.readMgmtACLMode(e.Scope)

@@ -65,12 +65,44 @@ type Section struct {
 	// states it ("" when not known).
 	Forbid       []string
 	ForbidOrigin []string
+	// Removals are the entries the section's block requires to be absent
+	// (D337, 'absent policy-options prefix-list' and 'absent snmp community
+	// ... clients' lines): the plan deletes exactly that entry from a device
+	// that has it, under guards, and nothing else. The section may have no
+	// Lines. A removal of a community's client holds the community string,
+	// a secret, in its Words.
+	Removals []Removal
 	// Absent says the section's hierarchy is expected to hold nothing (0.2.10,
 	// D146: the NETCONF service of a scope that disables it). Lines is empty;
 	// a statement the device has under the section is a difference, and the
 	// planner deletes the hierarchy in one statement. False for every other
 	// section.
 	Absent bool
+}
+
+// Removal is one entry a block requires to be absent from a device: the
+// statement's words without the verb ('policy-options prefix-list mgmt-hosts
+// 192.0.2.50/32', 'snmp community <string> clients 198.51.100.0/24').
+type Removal struct {
+	Words []string
+	// Secret says Words holds a community string.
+	Secret bool
+	// Origin names the block that states it ("scope block lab juniper
+	// policy-options"; "" when not known).
+	Origin string
+}
+
+// Text is the removal's words as one statement path, a blank in a word quoted
+// as Junos has it.
+func (r Removal) Text() string {
+	out := make([]string, len(r.Words))
+	for i, w := range r.Words {
+		if strings.ContainsAny(w, " \t") {
+			w = `"` + w + `"`
+		}
+		out[i] = w
+	}
+	return strings.Join(out, " ")
 }
 
 // The sections, in the order Managed returns them.
@@ -227,6 +259,25 @@ func (s *sections) forbid(name string, targets []string, from map[string]string)
 	}
 }
 
+// remove sets the removals of the named section; a block with no other
+// statement still has the section.
+func (s *sections) remove(name string, rs []Removal) {
+	if len(rs) == 0 {
+		return
+	}
+	i := -1
+	for j := range s.out {
+		if s.out[j].Name == name {
+			i = j
+		}
+	}
+	if i < 0 {
+		s.out = append(s.out, Section{Name: name})
+		i = len(s.out) - 1
+	}
+	s.out[i].Removals = rs
+}
+
 // addTail is add for a section whose last n lines come from a block: the
 // marks are by position, because an access list entry of a block can be the
 // same text as one of the structured settings'.
@@ -298,6 +349,7 @@ func managedJuniper(req Request, d Data) []Section {
 	s.addFrom(sectionSNMP, junosStatements(v["SNMP_STEP"]), d.blockSNMPSet())
 	s.added(sectionSNMP, d.Blocks.snmpAdded())
 	s.origins(sectionSNMP, d.Blocks.snmpOrigins())
+	s.remove(sectionSNMP, d.Blocks.snmpRemovals())
 	// The scope's system block follows in the same step: a section of its
 	// own, present only when a block is in force (so the device's own login
 	// message, domain and NTP are no business of a scope without one).
@@ -310,6 +362,7 @@ func managedJuniper(req Request, d Data) []Section {
 	po := junosStatements(v["POLICY_OPTIONS_BLOCK"])
 	s.addFrom(sectionPolicyOptions, po, setOf(po))
 	s.origins(sectionPolicyOptions, d.Blocks.policyOptionsOrigins())
+	s.remove(sectionPolicyOptions, d.Blocks.policyOptionsRemovals())
 	switch d.Netconf.State {
 	case NetconfEnable:
 		s.add(sectionNetconf, junosStatements(v["NETCONF_BLOCK"]))
