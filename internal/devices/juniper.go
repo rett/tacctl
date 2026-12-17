@@ -230,6 +230,15 @@ func JuniperVars(req Request, d Data) map[string]string {
 			terms.WriteString("set firewall family inet filter " + acl + " term permit-mgmt from source-address " + e + "\n")
 		}
 	}
+	// A firewall block that names the management filter, once it is rendered,
+	// is not typed beside it: two sections cannot own one filter. The filter's
+	// statements are left out of the block, in the walkthrough, the managed
+	// sections and every plan (the names are in the "firewall_clash" entry).
+	var clash []string
+	if terms.Len() > 0 && d.Blocks.namesFirewallFilter(acl) {
+		clash = []string{acl}
+		d.Blocks = d.Blocks.withoutFirewallFilters(clash)
+	}
 	// An entry with services that do not include ssh is not listed (the
 	// permit-mgmt term matches the source only), with a comment that says so.
 	// The strict filter lists every entry, with its services.
@@ -360,6 +369,9 @@ func JuniperVars(req Request, d Data) map[string]string {
 	}
 	// the firewall block's filters
 	firewall := d.Blocks.firewallLines(scope)
+	if len(clash) > 0 {
+		firewall = append([]string{"# " + FirewallClashWhy(clash)}, firewall...)
+	}
 	for _, h := range firewallHierarchies(d.Blocks.Firewall) {
 		verify += "\n  show configuration " + h
 	}
@@ -441,6 +453,9 @@ func JuniperVars(req Request, d Data) map[string]string {
 			State: d.Netconf.State, ConnectionLimit: d.Netconf.ConnectionLimit, RateLimit: d.Netconf.RateLimit}),
 		// Not a template variable: the authentication-order the notes name.
 		"authn_order": order,
+		// Not a template variable either: the filters of the firewall block
+		// left out because they are the management filter.
+		firewallClashVar: strings.Join(clash, " "),
 	}
 }
 

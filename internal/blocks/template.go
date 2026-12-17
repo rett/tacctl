@@ -57,14 +57,17 @@ func Template(block string, layer Layer) string {
 			"# list, so the filter is its only restriction), and one prefix list that both the",
 			"# community's client-list-name and the filter's SNMP term read, so that they agree.",
 			"#",
+			"# Replace every change-me-... name of the example with a string of your own: a community",
+			"# string is a secret, and one copied from an example is known to everybody.",
+			"#",
 			"# Example (remove the '# ' to use it):",
 			"#",
-			"# set snmp community example-ro authorization read-only",
-			"# set snmp community example-ro client-list-name snmp-pollers",
-			"# add snmp community example-other clients 192.0.2.10/32",
-			"# set snmp trap-group example-traps version v2",
-			"# set snmp trap-group example-traps categories link",
-			"# set snmp trap-group example-traps targets 192.0.2.50",
+			"# set snmp community change-me-community authorization read-only",
+			"# set snmp community change-me-community client-list-name snmp-pollers",
+			"# add snmp community change-me-other-community clients 192.0.2.10/32",
+			"# set snmp trap-group change-me-traps version v2",
+			"# set snmp trap-group change-me-traps categories link",
+			"# set snmp trap-group change-me-traps targets 192.0.2.50",
 		)
 	case BlockSystem:
 		add(

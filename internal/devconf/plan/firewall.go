@@ -165,6 +165,23 @@ func fwReplacedBy(dt *fwTerm, l string) string {
 	return ""
 }
 
+// fwThreeColor is the device's three-color policer action of the term
+// ("three-color-policer ..." as it prints), "" when it has none.
+func fwThreeColor(dt *fwTerm) string {
+	for _, dl := range dt.lines {
+		if k, w := fwKind(dl); k == "then" && strings.HasPrefix(w, "three-color-policer ") {
+			return w
+		}
+	}
+	return ""
+}
+
+// fwTermPrefix is what every statement of a term starts with, up to the
+// keyword ('from', 'then') that follows it.
+func fwTermPrefix(wf *fwmFilter, wt *fwTerm) string {
+	return "set firewall family " + joinTokens([]string{wf.fam, "filter", wf.name, "term", wt.name}) + " "
+}
+
 // fwReplaced is the device's statement a typed line of the firewall section
 // replaces ("" for none).
 func fwReplaced(l Line) string {
@@ -510,6 +527,26 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 		for _, l := range wt.lines {
 			if slices.Contains(dt.lines, l) {
 				continue
+			}
+			// the same address with the opposite sense: a set of 'X' does not
+			// take the flag off an 'X except' the device holds (the model of a
+			// device in simulate.go: it changes nothing, and its proof would
+			// not find the statement), so nothing is typed for it
+			if dl := l + " except"; slices.Contains(dt.lines, dl) {
+				fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has '"+strings.TrimPrefix(dl, fwTermPrefix(wf, wt))+
+					"' on the device, and a set of the same match without 'except' does not take the flag off (it changes nothing): delete the statement on the device, or state the match with 'except'", l)
+				continue
+			}
+			// a term has one policer action: the block's 'policer <name>' beside
+			// the device's 'three-color-policer ...' is held back, never typed
+			// beside it or over it (a term takes one of the two; this is not
+			// confirmed against Juniper's documentation)
+			if k, w := fwKind(l); k == "then" && strings.HasPrefix(w, "policer ") {
+				if tc := fwThreeColor(dt); tc != "" {
+					fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has '"+tc+"' on the device, and the block's '"+w+
+						"' does not go beside it or over it (a term holds one policer action): replace it on the device by hand", l)
+					continue
+				}
 			}
 			sl := Line{Op: OpSet, Text: l, For: []string{l}}
 			if old := fwReplacedBy(dt, l); old != "" {

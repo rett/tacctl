@@ -343,6 +343,11 @@ func (inv *invocation) configMgmtACL(args []string) error {
 			inv.echo("")
 			return nil
 		}
+		if which == "juniper" {
+			if err := inv.refuseMgmtFilterName(value, ""); err != nil {
+				return err
+			}
+		}
 		if err := a.Conf().Set("mgmt_acl.names."+which, value); err != nil {
 			return err
 		}

@@ -2704,6 +2704,11 @@ func (inv *invocation) scopeMgmtACL(args []string) error {
 			inv.echo("")
 			return nil
 		}
+		if vendor == "juniper" {
+			if err := inv.refuseMgmtFilterName(value, scope); err != nil {
+				return err
+			}
+		}
 		if err := c.Set(key, value); err != nil {
 			return err
 		}

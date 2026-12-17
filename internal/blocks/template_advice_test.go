@@ -82,7 +82,9 @@ func TestTemplateExamplesFollowTheAdvice(t *testing.T) {
 		t.Errorf("the firewall example names the management filter:\n%s", fw)
 	}
 
-	// snmp: a client list, and the one the filter reads
+	// snmp: a client list, and the one the filter reads. The names are the
+	// template's placeholders (change-me-...), which say they are to be
+	// replaced: no example string is one someone may keep as it is.
 	sn := templateExample(t, BlockSNMP)
 	if _, fs := Parse(sn); HasErrors(fs) {
 		t.Fatalf("snmp example: %s\n%s", findingTexts(fs), sn)
@@ -90,7 +92,12 @@ func TestTemplateExamplesFollowTheAdvice(t *testing.T) {
 	if !strings.Contains(sn, "client-list-name snmp-pollers") || !strings.Contains(po, "prefix-list snmp-pollers") {
 		t.Errorf("the snmp example does not read the list the policy-options example states:\n%s", sn)
 	}
-	if strings.Contains(sn, "change-me") {
-		t.Errorf("the snmp example holds a placeholder instead of the example values:\n%s", sn)
+	for _, name := range []string{"change-me-community", "change-me-other-community", "change-me-traps"} {
+		if !strings.Contains(sn, name) {
+			t.Errorf("the snmp example lacks the placeholder %s:\n%s", name, sn)
+		}
+	}
+	if strings.Contains(sn, "example-ro") || strings.Contains(sn, "example-other") || strings.Contains(sn, "example-traps") {
+		t.Errorf("the snmp example holds a string someone may keep as it is:\n%s", sn)
 	}
 }

@@ -422,7 +422,8 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	// Apply: the address the transport connects from and the port it connects
 	// to (the removals' lock-out guard reads them: it holds a removal back
 	// without the address)
-	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name, Apply: true, SSHPort: e.SSHPort(), Blocks: r.blocks}
+	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name, Apply: true, SSHPort: e.SSHPort(), Blocks: r.blocks,
+		RenderWarnings: r.render.renderWarnings(e)}
 	if e.Vendor == "juniper" {
 		// the mode the rendering of the mgmt-acl section followed (0.2.20)
 		opt.MgmtMode = r.inv.readMgmtACLMode(e.Scope)
@@ -1172,7 +1173,7 @@ func (c *applyCtl) pullFirst(junos []devreg.Entry, sel selection) ([]devreg.Entr
 	}
 	// the selection's last step, on the records the pull has just written
 	fresh := &chosenDevices{entries: pulled, render: c.chosen.render}
-	inv.applyStaleFilters(sel, fresh)
+	inv.filterStale(sel, fresh, true)
 	c.leftAfterPull(sel, pulled, fresh.entries)
 	if inv.ctx.Err() != nil {
 		return nil, true, c.finish(batch.Summary{Interrupted: true}, false)
@@ -1200,12 +1201,16 @@ func (c *applyCtl) leftAfterPull(sel selection, pulled, kept []devreg.Entry) {
 		if slices.ContainsFunc(kept, func(x devreg.Entry) bool { return x.Name == e.Name }) {
 			continue
 		}
-		st, err := inv.staleness(store, recs, render, e)
+		st, err := inv.staleness(store, recs, render, e, true)
+		rec, _ := recs.Of(e.Name)
 		if sel.blocks && err == nil && sel.differs {
-			rec, _ := recs.Of(e.Name)
-			st = inv.stalenessBlocks(st, rec, store, render, e)
+			st = inv.stalenessBlocks(st, rec, store, render, e, true)
 		}
-		if _, rerr := render.Expected(e); err == nil && rerr == nil && st == devconf.StaleOK {
+		// A policy-options hierarchy the login of the pull cannot see is not
+		// a difference after a pull (it is the same after the next), and not a
+		// match either: it was not compared.
+		hidden := slices.ContainsFunc(inv.comparedNow(store, rec, render, e), func(r devconf.SectionResult) bool { return r.Hidden })
+		if _, rerr := render.Expected(e); err == nil && rerr == nil && st == devconf.StaleOK && !hidden {
 			c.chosen.skipped.afterPull = append(c.chosen.skipped.afterPull, e.Name)
 			c.chosen.skipped.blocksOnly = sel.blocks && sel.differs
 		} else {

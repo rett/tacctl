@@ -466,22 +466,93 @@ current behaviour; this file is where history lives.
     discards, a protocol and a port in every accept term, what a loopback
     filter must not cut and how to find where a filter is attached, tacctl's
     own management filter against your own, SNMP read-only with a client list
-    that agrees with the filter, the rollout (pull, plan, `apply --check`, one
-    device first, `--confirmed`, `commit confirmed`, what the fresh login
-    proves) and a checklist. It shows one whole recipe, the poller network of
+    that agrees with the filter, the rollout (pull, `plan --blocks`,
+    `apply --blocks --check`, one device first, `--confirmed`, `commit
+    confirmed`, what the fresh login proves), what the lock-out guard types and
+    holds back as undecided, and a checklist. It shows one whole recipe, the poller network of
     many devices, block by block and command by command. tacctl still
     attaches no filter: attaching one is a step of yours, on each device. The
     names of lists, filters and terms are free: no page, check or template
     reads a meaning into a name. The commented examples that `edit` opens a
     new `policy-options`, `firewall` or `snmp` block with follow the same
     advice (several lists, a term with a protocol and a port, a last term
-    that discards, SNMP clients from a list). A test checks every block of
-    the page with `block check`, and a bats test runs its recipe on a fake
-    device. `scope block ... check firewall` does not refuse a filter named
-    like tacctl's own (the pull does, once the scope has a permit list), so the
-    template no longer says it does. The manual page, `docs/devices/README.md`,
+    that discards, SNMP clients from a list). The terms for VRRP and BFD read
+    a list of the neighbours, and the BFD one names udp and the control port
+    (the echo and multihop ports are left out, and the page says so). A test
+    checks every block of the page with `block check`, and a bats test runs
+    its recipe, with `--blocks`, on a fake device and writes the outputs the
+    page shows. The manual page, `docs/devices/README.md`,
     `docs/devices/junos.md`, `docs/devices/configuration.md` and
     `docs/security/management-acl.md` say so.
+16. **A device whose last pull has not read a block of its scope is no longer
+    `ok`.** `--differs` and `--stale` of `device config pull`, `diff`, `plan`
+    and `apply`, `device config list`, `device list --differs` and the config
+    report said `ok` (and left the device out) for a device whose pull
+    predates a block: a Junos `system`, `policy-options` or `firewall` block set
+    after the pull, a prefix list or a firewall filter the block gained since,
+    or a `policy-options` hierarchy its login could not see, so the plan said
+    to pull and no command selected the device. The device now `differs`, in
+    every reader alike (one rule in the code, the one `--differs --blocks`
+    already had), and the detail says why: `policy-options (not read)`, or
+    `(not visible)` for a hierarchy the login of the pull could not see
+    (`--json`: `unread_in`, a map of section to `not read` or `not visible`,
+    the section also in `differs_in`). A pull settles `not read`; `not
+    visible` needs a pull by a login that sees the hierarchy, so `apply --pull
+    --differs` does not count it as a difference after its own pull (it would
+    select the device for ever) and does not call it a match: the device is
+    listed as `could not be compared` after the pull. A device whose scope has
+    no such block reads as before. The CONFIG column of `device list` without
+    `--differs` is still the pull's record, as it was. `docs/devices/configuration.md`,
+    `docs/cli/device.md` and the manual page say so.
+17. **tacctl's own management filter name is reserved in a `firewall` block.**
+    A Junos `firewall` block that stated terms of a filter named like the
+    management filter tacctl renders (`MGMT-ACL`, or the name `tacctl scope
+    mgmt-acl <scope> juniper-name` or `tacctl config mgmt-acl juniper-name`
+    gives) passed `block check` and `set`, and then every pull of the scope's
+    devices failed (`cannot build the expected configuration ...`) once the
+    scope had a permit list. `scope block ... check`, `set` and `edit`, and
+    their `device block` forms, now refuse it (`the firewall block names the
+    filter MGMT-ACL, which is the management filter tacctl renders for scope
+    'lab' ...`), permit list or not, and `scope mgmt-acl <scope> juniper-name`
+    and `config mgmt-acl juniper-name` refuse a name a `firewall` block of the
+    scope (the scopes with no name of their own, for the global one) or of one
+    of its devices already states terms of, and change nothing. A store that
+    already has such a block no longer makes its devices unpullable: while
+    the management filter is rendered, the block's statements of that filter
+    are left out of the walkthrough, the managed sections and every plan, the
+    block's other filters are planned as before, the plan warns and names the
+    filter, and `block list` says `names the management filter, left out of
+    every plan`. The firewall template, `docs/devices/junos-management-access.md`
+    (section 5), `docs/devices/configuration.md`, `docs/cli/scope.md`,
+    `docs/cli/config.md`, `docs/security/management-acl.md` and the manual
+    page say so.
+18. **The example of a new `snmp` block names its strings `change-me-...`
+    again.** The commented example `edit` opens a new Junos `snmp` block with
+    had its names changed to `example-ro`, `example-other` and
+    `example-traps`, strings that someone may uncomment as they are and so give
+    every device of the scope a community string that is in the documentation.
+    The names are `change-me-community`, `change-me-other-community` and
+    `change-me-traps` again, with the advice kept (the community reads the
+    client list `snmp-pollers`, the list the `policy-options` example states and
+    the filter's SNMP term reads), and the template says to replace them.
+    `block check` does not refuse a string that starts with `change-me`: no
+    check of a placeholder exists for a community string, and the example of
+    every template has to pass the check uncommented. `docs/cli/scope.md` and
+    the manual page say so.
+19. **A `firewall` block no longer types a line that changes nothing, or a
+    policer beside a three-color policer.** Where the block states
+    `from source-address 192.0.2.0/24` and the device's term has
+    `from source-address 192.0.2.0/24 except`, the plan typed a `set` that
+    changes nothing on the device (a set of a match does not take the flag
+    off). The line is held back with the reason and typed nowhere; the block
+    states the match with `except`, or the device's entry is deleted by hand.
+    Where the device's term has a `three-color-policer` action, a `then
+    policer <name>` of the block is held back too, with the reason: a term
+    takes one policer action, and whether Junos adds the `policer` beside it or
+    replaces it is not confirmed from the documentation, so the plan types
+    neither. The first follows the model the plan keeps of the flag and has not
+    been confirmed on a device. `docs/devices/configuration.md` and the manual
+    page say so.
 
 ## 0.2.30 (2026-11-10)
 

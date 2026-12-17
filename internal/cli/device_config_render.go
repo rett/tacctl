@@ -459,16 +459,25 @@ func (r *managedRender) ExpectedAs(e devreg.Entry, legacy bool) ([]devices.Secti
 }
 
 func (r *managedRender) expectedFor(e devreg.Entry, k managedKey) ([]devices.Section, error) {
+	req, d, err := r.dataFor(e, k)
+	if err != nil {
+		return nil, err
+	}
+	return devices.Managed(req, d)
+}
+
+// dataFor is the request and the data the managed sections of e are made from.
+func (r *managedRender) dataFor(e devreg.Entry, k managedKey) (devices.Request, devices.Data, error) {
 	b, ok := r.base[k]
 	switch {
 	case !ok:
-		return nil, errNoRender
+		return devices.Request{}, devices.Data{}, errNoRender
 	case b.problem != "":
-		return nil, &renderProblem{msg: b.problem}
+		return devices.Request{}, devices.Data{}, &renderProblem{msg: b.problem}
 	}
 	lc := strings.ToLower(e.Name)
 	if why, bad := r.snmpProblem[lc]; bad {
-		return nil, &renderProblem{msg: why}
+		return devices.Request{}, devices.Data{}, &renderProblem{msg: why}
 	}
 	d := b.d
 	// a device's own NETCONF service setting over its scope's, which the
@@ -478,7 +487,7 @@ func (r *managedRender) expectedFor(e devreg.Entry, k managedKey) ([]devices.Sec
 	}
 	if db, ok := r.devBlocks[lc]; ok {
 		if db.problem != "" {
-			return nil, &renderProblem{msg: db.problem}
+			return devices.Request{}, devices.Data{}, &renderProblem{msg: db.problem}
 		}
 		d.Blocks = db.blocks
 	}
@@ -488,7 +497,24 @@ func (r *managedRender) expectedFor(e devreg.Entry, k managedKey) ([]devices.Sec
 		own := deviceSNMPValues(e)
 		d.SNMP.DeviceName, d.SNMP.SysName, d.SNMP.Description, d.SNMP.Location = own.DeviceName, own.SysName, own.Description, own.Location
 	}
-	return devices.Managed(b.req, d)
+	return b.req, d, nil
+}
+
+// renderWarnings are the sentences of the rendering of e that a plan carries as
+// warnings: the filters of the firewall block left out because they are the
+// management filter tacctl renders itself.
+func (r *managedRender) renderWarnings(e devreg.Entry) []string {
+	if e.Vendor != "juniper" {
+		return nil
+	}
+	req, d, err := r.dataFor(e, managedKey{vendor: e.Vendor, scope: e.Scope})
+	if err != nil {
+		return nil
+	}
+	if clash := devices.FirewallClash(req, d); len(clash) > 0 {
+		return []string{devices.FirewallClashWhy(clash)}
+	}
+	return nil
 }
 
 // renderProblem is a refusal of the walkthrough's build, as the batch tells

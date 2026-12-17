@@ -6281,6 +6281,10 @@ Default
 .BR MGMT-ACL .
 Same character rules as
 .BR cisco-name .
+A name that a
+.B firewall
+block of a scope with no name of its own, or of a device of such a scope, already states terms of is refused:
+nothing is changed.
 Both overrides live under
 .B mgmt_acl.names.{cisco,juniper}
 in
@@ -8549,7 +8553,10 @@ falls back to the global; \fBclear\fR is the explicit way to revert.
 .RB ( "config mgmt-acl cisco-name / juniper-name" )
 -> shipped default (\fBVTY-ACL\fR for Cisco, \fBMGMT-ACL\fR for
 Junos). A name starts with a letter, then
-[A-Za-z0-9_-]; 1..63 chars.
+[A-Za-z0-9_-]; 1..63 chars. A Junos name that a
+.B firewall
+block of the scope, or of one of its devices, already states terms of is refused
+(nothing is changed).
 .IP \(bu 2
 .BR "mode " [ ssh-only | strict ]
 — the mode of the scope's Junos filter; it affects Junos devices only, and the
@@ -9525,7 +9532,21 @@ one
 .B log
 and
 .BR syslog .
-Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice. Any other
+Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice, but the name of the
+management filter tacctl renders for the scope
+.RB ( MGMT-ACL ,
+or the scope's or the global
+.BR juniper-name ):
+.BR check ,
+.B set
+and
+.B edit
+refuse a block that states terms of a filter of that name, at a scope and at a device, and a
+store that has one already is not made unpullable by it: while the management filter is
+rendered, the block's statements of that filter are left out of the walkthrough, the comparison
+and every plan (the plan warns and names the filter, and
+.B list
+says so) and the block's other filters are planned. Any other
 statement is an error, and so is every
 .B interfaces
 statement: tacctl never attaches or detaches a filter, and no statement, flag or
@@ -9542,7 +9563,20 @@ or
 name replaces the device's (a term holds one of each; the plan says so in a
 warning and the back\-out puts the old name back; this follows the syntax
 Juniper documents and has not been confirmed on a device), and a match the block does not state stays (the term is narrower than the
-block reads, and the plan says so); the rest of the device's filters is kept and
+block reads, and the plan says so). Two statements are held back with their reason
+and typed nowhere: a match the block states without
+.B except
+where the device's term has it with
+.B except
+(a set of the same match does not take the flag off, so the line would change
+nothing; delete it on the device, or state the match with
+.BR except ),
+and a
+.B policer
+beside a
+.B three\-color\-policer
+the device's term holds (a term takes one policer action, and tacctl has not
+confirmed on a device whether the device would add or replace); the rest of the device's filters is kept and
 listed, and
 .B \-\-converge
 deletes nothing of it. A filter the device lacks is created whole, with the
@@ -9822,7 +9856,11 @@ files included, is removed afterwards on every path, a stop signal included.
 The seed is the file in force; for a
 block that does not exist, the grammar of the block and an example, all as
 .B #
-lines, and for a device's new block the scope's objects as
+lines (the example of an
+.B snmp
+block names its community strings and trap group
+.BR change\-me\-... :
+replace them, a community string is a secret), and for a device's new block the scope's objects as
 .B "# set ..."
 lines to remove the
 .B "# "
@@ -10449,7 +10487,9 @@ has config
 .B differs
 and
 .BR differs_in ,
-the sections that differ;
+the sections that differ (a block the last pull has not read counts:
+see
+.BR "device config list" );
 .B \-\-stale
 lists the devices whose last sighting is older than
 .BR stale\-days ,
@@ -13308,6 +13348,45 @@ and the state of
 are the pull's record and follow the next pull of the device;
 .B \-\-differs
 recomputes at once.
+A device whose last pull has not read a block of its scope is not known to agree
+with what tacctl renders, so it is
+.B differs
+in
+.BR "device config list" ,
+.BR "device list \-\-differs" ,
+the config report and
+.B \-\-differs
+and
+.B \-\-stale
+of
+.BR pull ,
+.BR diff ,
+.B plan
+and
+.BR apply ,
+with and without
+.BR \-\-blocks :
+a block set after the pull, a prefix list or a firewall filter the block gained
+since, or a
+.B policy\-options
+hierarchy the login of the pull could not see (its class lacks
+.BR routing\-control ,
+so the section was read empty). The detail says which section and why
+.RB ( "policy\-options (not read)" ,
+.BR "policy\-options (not visible)" ;
+.B \-\-json
+has
+.B unread_in
+as well as
+.BR differs_in ).
+A pull settles
+.BR "not read" ;
+only a pull by a login that sees the hierarchy settles
+.BR "not visible" ,
+so
+.B "apply \-\-pull \-\-differs"
+does not count it as a difference after its own pull (it would select the device
+for ever) and lists the device as one that could not be compared after the pull.
 The statements are still listed, as
 .B +
 lines, with the note
@@ -20615,13 +20694,16 @@ Enable passwordless invocation for members of the adm group:
 Print client-side bcrypt generation instructions to share with a user:
 .B tacctl hash commands
 .TP
-Add a poller network to the SNMP access of the Junos devices of a scope: its list entry, the filter term that reads it, the community client (the filter is attached by hand: docs/devices/junos\-management\-access.md):
+Add a poller network to the SNMP access of the Junos devices of a scope: its list entry, the filter term that reads it, the community client; the plan, the check and the apply carry the statements of the three blocks and nothing else (\fB\-\-blocks\fR), the lock\-out guard types only what it has proved safe, and the filter is attached by hand (docs/devices/junos\-management\-access.md):
 .nf
 .B "  tacctl scope block lab juniper edit policy-options"
 .B "  tacctl scope block lab juniper edit firewall"
 .B "  tacctl scope block lab juniper edit snmp"
-.B "  tacctl device config plan jsw1 --section policy-options,firewall,snmp"
-.B "  tacctl device config apply --scope lab --section policy-options,firewall,snmp --check"
+.B "  tacctl device config pull --scope lab"
+.B "  tacctl device config plan jsw1 --blocks --from 192.0.2.10"
+.B "  tacctl device config apply --scope lab --blocks --check"
+.B "  tacctl device config apply jsw1 --blocks"
+.B "  tacctl device config apply --scope lab --blocks --confirmed --yes --max 20"
 .fi
 .SH NOTES
 .B IPv4 only by default.

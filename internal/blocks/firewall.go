@@ -120,6 +120,33 @@ func (f *FWFilter) Term(name string) *FWTerm {
 	return nil
 }
 
+// Without is the block with the filters of the names left out (and their
+// 'delete' lines); nil when nothing is left, and the block itself when none of
+// the names is one of its filters.
+func (b *FirewallBlock) Without(names []string) *FirewallBlock {
+	if b == nil || len(names) == 0 {
+		return b
+	}
+	out := &FirewallBlock{}
+	for _, f := range b.Filters {
+		if !slices.Contains(names, f.Name) {
+			out.Filters = append(out.Filters, f)
+		}
+	}
+	for _, n := range b.NotManaged {
+		if !slices.Contains(names, n.Filter) {
+			out.NotManaged = append(out.NotManaged, n)
+		}
+	}
+	if len(out.Filters) == len(b.Filters) && len(out.NotManaged) == len(b.NotManaged) {
+		return b
+	}
+	if out.Empty() {
+		return nil
+	}
+	return out
+}
+
 // FilterNames are the names of the block's filters, in order.
 func (b *FirewallBlock) FilterNames() []string {
 	var out []string
@@ -969,9 +996,9 @@ func firewallTemplate(level string) string {
 		"# has with a match the block lacks is narrower than the block reads, and the plan says",
 		"# so. tacctl never attaches a filter to an interface or detaches one: that is manual",
 		"# and device specific (D340). Do not name the filter tacctl renders itself (the",
-		"# management filter, MGMT-ACL unless renamed): once the scope has a management permit",
-		"# list, the pull of its devices fails on it, though this check does not say so. Other",
-		"# names of filters, terms and prefix lists are yours: tacctl gives none a meaning.",
+		"# management filter, MGMT-ACL unless 'scope mgmt-acl <scope> juniper-name' says otherwise):",
+		"# check, set and edit refuse it. Other names of filters, terms and prefix lists are",
+		"# yours: tacctl gives none a meaning.",
 		"#",
 		"# Good practice (docs/devices/junos-management-access.md): one prefix list for each",
 		"# purpose, read by the terms; every accept names a protocol and a port beside its",

@@ -296,6 +296,22 @@ func (b Blocks) firewallInserts() []Insert {
 	return out
 }
 
+// namesFirewallFilter reports whether a layer of the firewall block has a
+// filter of the name: the clash of a block with a filter tacctl renders itself.
+func (b Blocks) namesFirewallFilter(name string) bool {
+	return slices.ContainsFunc([]*blocks.FirewallBlock{b.Firewall, b.ScopeFirewall, b.DeviceFirewall},
+		func(fb *blocks.FirewallBlock) bool { return slices.Contains(fb.FilterNames(), name) })
+}
+
+// withoutFirewallFilters is b with the filters of the names left out of the
+// firewall block and of both its layers.
+func (b Blocks) withoutFirewallFilters(names []string) Blocks {
+	b.Firewall = b.Firewall.Without(names)
+	b.ScopeFirewall = b.ScopeFirewall.Without(names)
+	b.DeviceFirewall = b.DeviceFirewall.Without(names)
+	return b
+}
+
 // firewallLines are the lines of the firewall block in the walkthrough: a
 // comment that names the block, then its statements and its insert lines as
 // live lines. None when there is no block.
