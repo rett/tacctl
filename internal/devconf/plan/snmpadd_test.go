@@ -359,3 +359,65 @@ func TestAddedClientHeldBackHasNoBackoutLine(t *testing.T) {
 		}
 	}
 }
+
+// The whole snmp hierarchy deactivated on the device: nothing under it is in
+// force, so a client typed under it is not either. The plan holds the clients
+// of the add lines back the way it does a deactivated community and names the
+// deactivate line; the set lines of the block are typed as before, with a
+// warning (a set does not make the hierarchy live).
+func TestAddedClientUnderADeactivatedSNMPHierarchyIsNamedNotTyped(t *testing.T) {
+	d := addPlan(t, func(c *JunosConfig) { c.Add("deactivate snmp") }, Options{})
+	for _, got := range lines(d, "snmp") {
+		if strings.Contains(got, "clients") {
+			t.Errorf("a client is typed under a deactivated snmp: %q", got)
+		}
+	}
+	for _, stem := range []string{
+		"set snmp community <secret:2> clients 203.0.113.9/32",
+		"set snmp community <secret:3> clients 192.0.2.50/32",
+		"set snmp community <secret:3> clients 2001:db8::50/128",
+	} {
+		if !slices.Contains(d.Withheld, deactivatedWithheldPrefix+stem) {
+			t.Errorf("%s is not held back with the deactivate reason: %v", stem, d.Withheld)
+		}
+	}
+	if !slices.ContainsFunc(d.Warnings, func(w string) bool {
+		return strings.Contains(w, "'snmp' is deactivated on the device") && strings.Contains(w, "type 'activate snmp'")
+	}) {
+		t.Errorf("no warning that names the deactivate line: %v", d.Warnings)
+	}
+	for _, l := range d.Lines {
+		if strings.HasPrefix(l.Text, "activate") || strings.HasPrefix(l.Text, "deactivate") {
+			t.Errorf("the plan types %q", l.Text)
+		}
+	}
+}
+
+// A set line of the block the device lacks, under a snmp the device holds
+// deactivated, is typed as it was before (the plan owns the statement and a
+// person activates the hierarchy), and the warning names the deactivate line.
+func TestSetLinesUnderADeactivatedSNMPHierarchyAreTypedWithAWarning(t *testing.T) {
+	dropLocation := func(c *JunosConfig) {
+		c.stmts = slices.DeleteFunc(c.stmts, func(s jstmt) bool { return len(s.path) >= 2 && s.path[0] == "snmp" && s.path[1] == "location" })
+	}
+	before := addPlan(t, dropLocation, Options{})
+	after := addPlan(t, func(c *JunosConfig) { dropLocation(c); c.Add("deactivate snmp") }, Options{})
+	want := lines(before, "snmp")
+	var typed []string
+	for _, l := range lines(after, "snmp") {
+		typed = append(typed, l)
+	}
+	if !slices.Contains(typed, `set snmp location "Rack 4, DC1"`) {
+		t.Fatalf("the location is not typed: %q", typed)
+	}
+	for _, l := range want {
+		if !strings.Contains(l, "clients") && !slices.Contains(typed, l) {
+			t.Errorf("%q was typed before and is not now", l)
+		}
+	}
+	if !slices.ContainsFunc(after.Warnings, func(w string) bool {
+		return strings.Contains(w, "'snmp' is deactivated on the device") && strings.Contains(w, "type 'activate snmp'")
+	}) {
+		t.Errorf("no warning that names the deactivate line: %v", after.Warnings)
+	}
+}

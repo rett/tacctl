@@ -112,3 +112,31 @@ func TestPolicyOptionsVisibleIsAKeyOfTheRecord(t *testing.T) {
 		t.Errorf("the stored value follows the caller's: %v", got)
 	}
 }
+
+// A device whose whole snmp hierarchy is deactivated has that line in its snmp
+// section, so the comparison and the plan can name it (nothing under the
+// hierarchy is in force, whatever is typed there).
+func TestExtractKeepsTheDeactivateOfTheWholeSNMPHierarchy(t *testing.T) {
+	ex, err := Extract("junos", poDevice+"set snmp location \"Rack 4\"\ndeactivate snmp\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ex.Sections[SectionSNMP].Lines; !slicesContains(got, "deactivate snmp") {
+		t.Errorf("the snmp section: %q", got)
+	}
+	// a deactivate of the hierarchy is no statement of another section
+	for name, s := range ex.Sections {
+		if name != SectionSNMP && slicesContains(s.Lines, "deactivate snmp") {
+			t.Errorf("section %s holds it", name)
+		}
+	}
+}
+
+func slicesContains(ls []string, s string) bool {
+	for _, l := range ls {
+		if l == s {
+			return true
+		}
+	}
+	return false
+}

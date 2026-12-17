@@ -93,7 +93,8 @@ current behaviour; this file is where history lives.
    clients, where the community has no statement under it or only deactivated
    permit clients (it answers every address, so it is open, not absent), where a
    configuration group supplies the community or a statement of it, where the
-   community or the client is deactivated, and where the
+   community, the client or the whole snmp hierarchy is deactivated (the plan
+   names the deactivate line), and where the
    pull was read with a login that sees secrets masked. A device that lacks the
    community gets it from the line, read-only by the Junos default, with a
    warning in the plan and the review. The back-out deletes exactly the client

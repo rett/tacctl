@@ -437,6 +437,11 @@ func (c *junosCtx) section(x stmt) string {
 		return s
 	}
 	p := x.path
+	if len(p) == 1 && p[0] == "snmp" && strings.HasPrefix(x.text, "deactivate ") {
+		// the whole hierarchy deactivated: nothing under it is in force,
+		// and the plan names the line (a set does not make it live)
+		return SectionSNMP
+	}
 	if len(p) < 2 {
 		return ""
 	}
