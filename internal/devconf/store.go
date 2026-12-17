@@ -691,6 +691,9 @@ type StoredBackout struct {
 	// (--restore-point): the file of a named copy, or "archive config"; ""
 	// for a plan with none. The stored text names it too; this is the stamp.
 	RestorePoint string
+	// Blocks says the plan was of the statements of the blocks only
+	// (--blocks, D342): the back-out undoes those and nothing else.
+	Blocks bool
 }
 
 // backoutPath is the stored back-out's file of a device.
@@ -742,6 +745,9 @@ func (s Store) SaveBackout(name string, b StoredBackout) error {
 	if b.RestorePoint != "" && restoreStamp.MatchString(b.RestorePoint) {
 		w.WriteString("restore: " + b.RestorePoint + "\n")
 	}
+	if b.Blocks {
+		w.WriteString("blocks: yes\n")
+	}
 	w.WriteString(backoutRule)
 	w.WriteString(b.Text)
 	return atomicWrite(p, []byte(w.String()), 0o600)
@@ -786,6 +792,8 @@ func (s Store) Backout(name string) (*StoredBackout, error) {
 			b.Vendor = v
 		case "address":
 			b.Address = v
+		case "blocks":
+			b.Blocks = v == "yes"
 		case "restore":
 			if restoreStamp.MatchString(v) {
 				b.RestorePoint = v

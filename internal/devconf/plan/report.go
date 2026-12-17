@@ -909,6 +909,21 @@ func iosSystemNote(scope string) string {
 		"they are in the order IOS needs (keys, trusted keys, servers, 'ntp authenticate' last)"
 }
 
+// otherLeft is how a blocks-only plan says what it did not look at: the
+// separator, then "blocks only: N other differences left", or nothing when
+// the plan is not of the blocks only or there is no other difference.
+func (d Delta) otherLeft(sep string) string {
+	if !d.BlocksOnly || d.OtherDifferences == 0 {
+		return ""
+	}
+	return sep + OtherLeftWords(d.OtherDifferences)
+}
+
+// OtherLeftWords says how many differences a blocks-only plan leaves.
+func OtherLeftWords(n int) string {
+	return "blocks only: " + plural(n, "other difference", "other differences") + " left"
+}
+
 // Report is the box, the irregularity report and the one check line, all
 // outside the region (D108, D110, D112).
 func Report(d Delta, h Header, w Wrapper) string {
@@ -932,6 +947,12 @@ func Report(d Delta, h Header, w Wrapper) string {
 		based += " " + iosLabNote
 	}
 	add(based)
+	if d.BlocksOnly {
+		add("BLOCKS ONLY (--blocks): this plan compares, plans and proves the statements of the scope's and the device's configuration blocks, and nothing else of what tacctl renders.")
+		if l := d.otherLeft(""); l != "" {
+			add(l + " (not planned, and not proved by an apply).")
+		}
+	}
 	if s := sensitivityLine(d, h); s != "" {
 		add(s)
 	}
@@ -955,7 +976,7 @@ func Report(d Delta, h Header, w Wrapper) string {
 	case len(d.Items) == 0 && !d.Cleanup.Empty():
 		add("CONSISTENT: nothing to paste but the cleanup region below (--converge).")
 	case len(d.Items) == 0:
-		add("CONSISTENT: nothing to paste.")
+		add("CONSISTENT: nothing to paste" + d.otherLeft("; ") + ".")
 	default:
 		fixer := "the paste"
 		if d.Vendor == devconf.FamilyWTI {
@@ -1050,7 +1071,11 @@ func Report(d Delta, h Header, w Wrapper) string {
 		add("The standard has nothing for: " + strings.Join(notrendered, ", ") + ".")
 	}
 	if len(notselected) > 0 {
-		add("Not selected (--section): " + strings.Join(notselected, ", ") + ".")
+		which := "--section"
+		if d.BlocksOnly {
+			which = "--blocks"
+		}
+		add("Not selected (" + which + "): " + strings.Join(notselected, ", ") + ".")
 	}
 	if len(notvisible) > 0 {
 		add("Not visible to the pull's login, so not planned: " + strings.Join(notvisible, ", ") + ".")
@@ -1286,6 +1311,10 @@ type DeviceStatus struct {
 	Left      int        `json:"left"`
 	Remaining LeftCounts `json:"remaining"`
 	Extras    int        `json:"extras"`
+	// BlocksOnly is set for a plan of the blocks' statements alone, and
+	// OtherDifferences counts the differences it leaves out.
+	BlocksOnly       bool `json:"blocks_only,omitempty"`
+	OtherDifferences int  `json:"other_differences,omitempty"`
 	// Reason is why a device cannot be planned (not pulled, a stale pull,
 	// refused, a failed read).
 	Reason string `json:"reason,omitempty"`
@@ -1296,7 +1325,7 @@ type DeviceStatus struct {
 // StatusFor is the cover line of a planned device.
 func StatusFor(d Delta, h Header) DeviceStatus {
 	s := DeviceStatus{Device: h.Device, Scope: h.Scope, Vendor: h.Vendor, Address: h.Address, State: statusOf(d), Extras: len(d.Extras) - d.ownExtras(),
-		BreakglassHeld: d.BreakglassHeld != nil}
+		BreakglassHeld: d.BreakglassHeld != nil, BlocksOnly: d.BlocksOnly, OtherDifferences: d.OtherDifferences}
 	for _, it := range d.Items {
 		if it.Fixed || it.removedByCleanup() {
 			s.Fixes++
@@ -1350,6 +1379,9 @@ func Cover(ds []DeviceStatus) string {
 		default:
 			cannot++
 			what = "cannot be planned: " + s.Reason
+		}
+		if s.BlocksOnly && s.OtherDifferences > 0 {
+			what += "; " + OtherLeftWords(s.OtherDifferences)
 		}
 		if s.BreakglassHeld {
 			what += " [break-glass held]"

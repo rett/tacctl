@@ -38,6 +38,11 @@ func backoutWrapper(l string) bool {
 	return strings.HasPrefix(l, "commit confirmed ")
 }
 
+// backoutNotePrefix starts the comment that heads a Junos back-out region; a
+// plan of the blocks only adds its words to it, and the comment is no
+// statement of what the back-out undoes.
+const backoutNotePrefix = "# back-out: the statements as the pull showed them"
+
 // backoutKeys are the lines of a back-out that say what it undoes: every line
 // of its region but the wrapper's, comments included (a note that a value is
 // to be typed by hand is a step), an IOS leaf under the header it belongs to.
@@ -46,7 +51,7 @@ func backoutKeys(vendor string, lines []string) []string {
 	ctx := ""
 	for _, l := range lines {
 		l = strings.TrimRight(l, " \t")
-		if l == "" || backoutWrapper(l) {
+		if l == "" || backoutWrapper(l) || strings.HasPrefix(l, backoutNotePrefix) {
 			continue
 		}
 		switch vendor {

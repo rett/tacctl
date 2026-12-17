@@ -770,3 +770,29 @@ func TestSetVendorUnlessPulled(t *testing.T) {
 		t.Errorf("record without a vendor: %+v", old)
 	}
 }
+
+// A back-out of a plan of the blocks only (D342) keeps that it is one: the
+// file says "blocks: yes" and the read gives it back; one that is not says
+// nothing.
+func TestStoredBackoutKeepsThatItCoversTheBlocksOnly(t *testing.T) {
+	s := newStore(t)
+	pulled := time.Date(2026, 10, 10, 14, 2, 0, 0, time.UTC)
+	r, _ := s.Load()
+	r.Put("a", sampleRecord())
+	if err := s.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	for _, blocks := range []bool{true, false} {
+		if err := s.SaveBackout("a", StoredBackout{Pulled: pulled, Vendor: "juniper", Address: "192.0.2.1", Sections: []string{"snmp"}, Text: "# x\n", Blocks: blocks}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Backout("a")
+		if err != nil || got == nil || got.Blocks != blocks {
+			t.Fatalf("blocks %v: %+v %v", blocks, got, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(s.Dir, "a.backout"))
+		if err != nil || strings.Contains(string(raw), "blocks: yes") != blocks {
+			t.Errorf("blocks %v: the file:\n%s", blocks, raw)
+		}
+	}
+}

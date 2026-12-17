@@ -210,8 +210,12 @@ func junosRegionWord(d Delta, h Header, w Wrapper, word string) []RegionLine {
 // commit last. A line that holds the placeholder of --no-secrets, or that
 // is a note, is a comment.
 func junosBackoutRegion(d Delta, h Header, w Wrapper) []RegionLine {
+	note := backoutNotePrefix
+	if d.BlocksOnly {
+		note += " (blocks only: it undoes the statements of the blocks this plan typed, and nothing else)"
+	}
 	out := []RegionLine{{Text: ApplyConfigureExclusive, Wrapper: true, Line: -1},
-		{Text: "# back-out: the statements as the pull showed them", Comment: true, Line: -1}}
+		{Text: note, Comment: true, Line: -1}}
 	for _, l := range d.Backout {
 		switch {
 		case l.Op == OpComment:
@@ -242,7 +246,11 @@ func junosBackoutAfter(d Delta, h Header, w Wrapper) string {
 	c("If the first line printed \"error: configuration database modified\" or \"error: configuration database locked by\": nothing happened (see the note above the region); paste again once it is cleared. If any line printed \"error:\": do not type commit; the switch undoes this by itself in " + strconv.Itoa(n) + " minutes.")
 	b.WriteString("#\n")
 	c("Check now. In " + strconv.Itoa(n) + " minutes the switch undoes this by itself unless you type one word.")
-	b.WriteString("#   From the tacctl server:   tacctl device config pull " + h.Device + " --diff     (the differences of the plan are back)\n")
+	if d.BlocksOnly {
+		b.WriteString("#   From the tacctl server:   tacctl device config pull " + h.Device + ", then: tacctl device config diff " + h.Device + " --blocks     (the differences of the plan's blocks are back)\n")
+	} else {
+		b.WriteString("#   From the tacctl server:   tacctl device config pull " + h.Device + " --diff     (the differences of the plan are back)\n")
+	}
 	b.WriteString("#   In a second terminal:     ssh " + h.Device + ", then: show cli authorization | no-more\n")
 	b.WriteString("# When both checks are fine, type this one word yourself:  commit     (before the " + strconv.Itoa(n) + " minutes end)\n")
 	c("Then type exit: the session holds the configuration lock until you do.")
@@ -268,7 +276,11 @@ func junosAfter(d Delta, h Header, w Wrapper) string {
 	c("If the first line printed \"error: configuration database modified\" or \"error: configuration database locked by\": nothing happened (see the note above the region); paste again once it is cleared. If any line printed \"error:\": do not type commit; the switch undoes this by itself in " + strconv.Itoa(n) + " minutes.")
 	b.WriteString("#\n")
 	c("Check now. In " + strconv.Itoa(n) + " minutes the switch undoes this by itself unless you type one word.")
-	b.WriteString("#   From the tacctl server:   tacctl device config pull " + h.Device + " --diff     (" + joinAnd(d.Planned()) + ": ok)\n")
+	if d.BlocksOnly {
+		b.WriteString("#   From the tacctl server:   tacctl device config pull " + h.Device + ", then: tacctl device config diff " + h.Device + " --blocks     (" + joinAnd(d.Planned()) + ": ok, blocks only)\n")
+	} else {
+		b.WriteString("#   From the tacctl server:   tacctl device config pull " + h.Device + " --diff     (" + joinAnd(d.Planned()) + ": ok)\n")
+	}
 	b.WriteString("#   In a second terminal:     ssh " + h.Device + ", then: show cli authorization | no-more\n")
 	var shown []string
 	for _, l := range d.Lines {

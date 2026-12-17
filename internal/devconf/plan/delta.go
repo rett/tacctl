@@ -333,6 +333,14 @@ type Delta struct {
 	// IOS only; nil: none). The output has its block only while the plan has
 	// a region to paste.
 	Restore *RestorePoint
+	// BlocksOnly is set when the plan is of the statements of the blocks
+	// alone (--blocks, D342), and OtherDifferences counts the differences it
+	// leaves out: the comparison's missing, extra and out-of-order lines of
+	// every statement no block states. A device whose blocks are right and
+	// that differs elsewhere has no change, and says how many differences it
+	// still has.
+	BlocksOnly       bool
+	OtherDifferences int
 }
 
 // Severity of an irregularity (D110).
