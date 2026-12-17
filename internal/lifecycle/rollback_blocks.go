@@ -8,7 +8,8 @@ package lifecycle
 //     the block is no block there;
 //   - the 'add snmp community <string> clients <prefix> [restrict]' line of an
 //     snmp block, which the older grammar refuses ("a block holds 'set' and
-//     'delete' statements only").
+//     'delete' statements only"), and its 'absent snmp community <string>
+//     clients <prefix>' line (D337), which it refuses the same way.
 //
 // What the older release does with a block it reads is the owner's text, so
 // the rollback converts it without widening or removing anything a device
@@ -19,9 +20,12 @@ package lifecycle
 //     <state>/blocks-rolled-back[-N] (the same tree, 0600, directories
 //     0700), where the older release neither reads nor reports it, and the
 //     name leaves every list in tacctl.yaml (a list left empty is removed);
-//   - an snmp block with add lines is written again with those lines turned
-//     into '# ' comments, the original, whole, going to the same directory.
-//     A block that states nothing else is moved whole and leaves its list.
+//   - an snmp block with add or absent lines is written again with those
+//     lines turned into '# ' comments, the original, whole, going to the same
+//     directory. A block that states nothing else is moved whole and leaves
+//     its list. An absent line is kept back like an add line and never turned
+//     into anything else: the entry it named stays on every device, and the
+//     older release neither removes it nor lists it as managed.
 //
 // Nothing is deleted from a device: the older release does not type the
 // moved entries and clients again, and deletes none of them (an add line
@@ -65,9 +69,10 @@ type blockFileConv struct {
 	// conv is the text written back in place; nil: the file leaves the store.
 	conv []byte
 	// lines say what stops being managed, elided; adds is how many add lines
-	// (snmp only).
-	lines []string
-	adds  int
+	// and absents how many absent lines (snmp only).
+	lines   []string
+	adds    int
+	absents int
 }
 
 // blockListEdit is one list of tacctl.yaml that changes: keep is the list
@@ -122,12 +127,14 @@ func (p *RollbackPlan) planBlocksSince0231() error {
 			switch b {
 			case blocks.BlockPolicyOptions:
 				c.lines = describePolicyOptions(text)
+				c.absents = countAbsent(text, "policy-options")
 			case blocks.BlockSNMP:
 				conv, adds, lines, whole := commentOutAdds(text)
 				if adds == 0 {
 					continue
 				}
-				c.adds, c.lines = adds, lines
+				c.absents = countAbsent(text, "snmp")
+				c.adds, c.lines = adds-c.absents, lines
 				if !whole {
 					c.conv = []byte(conv)
 				}
@@ -252,11 +259,16 @@ func (p *RollbackPlan) addBlocksSince0231() {
 
 	var lines []string
 	lines = append(lines, target+" refuses what these blocks state (an add line of an snmp block, the policy-options block), so it is taken out of what tacctl manages:")
+	absent := false
 	for _, c := range p.blockFiles {
 		lines = append(lines, "  "+c.label+", "+c.block+": "+c.summary())
 		for _, l := range c.lines {
 			lines = append(lines, "      "+l)
 		}
+		absent = absent || c.absents > 0
+	}
+	if absent {
+		lines = append(lines, "An absent line is kept back like an add line and is never turned into anything else: the entry it names stays where it is on every device, and "+target+" neither removes it nor lists it.")
 	}
 	lines = append(lines,
 		"Nothing is deleted from a device, and no add line becomes a set line: "+target+" types none of these entries and clients again and removes none of them, and the converted files are ones it reads.",
@@ -288,9 +300,21 @@ func (c blockFileConv) summary() string {
 	case c.block == blocks.BlockPolicyOptions:
 		return "moved out of the store"
 	case c.conv == nil:
-		return strconv.Itoa(c.adds) + " add " + plural(c.adds, "line", "lines") + ", the block states nothing else: moved out of the store"
+		return c.lineCounts() + ", the block states nothing else: moved out of the store"
 	}
-	return strconv.Itoa(c.adds) + " add " + plural(c.adds, "line", "lines") + " written as comments"
+	return c.lineCounts() + " written as comments"
+}
+
+// lineCounts says how many add and how many absent lines a block holds.
+func (c blockFileConv) lineCounts() string {
+	var parts []string
+	if c.adds > 0 {
+		parts = append(parts, strconv.Itoa(c.adds)+" add "+plural(c.adds, "line", "lines"))
+	}
+	if c.absents > 0 {
+		parts = append(parts, strconv.Itoa(c.absents)+" absent "+plural(c.absents, "line", "lines"))
+	}
+	return strings.Join(parts, " and ")
 }
 
 func (c blockFileConv) stepLine(target string) string {
@@ -379,16 +403,29 @@ func communityLine(raw string) (verb, name string, rest []string, ok bool) {
 		return "", "", nil, false
 	}
 	switch w[0] {
-	case "set", "add", "delete":
+	case "set", "add", "absent", "delete":
 		return w[0], w[3], w[4:], true
 	}
 	return "", "", nil, false
 }
 
-// isAddLine is whether a line starts with the word add, split or not.
+// isAddLine is whether a line starts with the word add, split or not, or is
+// an absent line of the snmp block (0.2.31 added both, and the older grammar
+// refuses both: they are kept back the same way).
 func isAddLine(raw string) bool {
 	f := strings.Fields(raw)
-	return len(f) > 0 && f[0] == "add"
+	return len(f) > 0 && (f[0] == "add" || f[0] == "absent" && len(f) > 1 && f[1] == "snmp")
+}
+
+// countAbsent is how many absent lines of the hierarchy a block holds.
+func countAbsent(text, hierarchy string) int {
+	n := 0
+	for _, raw := range strings.Split(text, "\n") {
+		if f := strings.Fields(raw); len(f) > 1 && f[0] == "absent" && f[1] == hierarchy {
+			n++
+		}
+	}
+	return n
 }
 
 // communityMarks numbers the communities of a block in the order it first
@@ -410,10 +447,17 @@ func (m communityMarks) of(name string) string {
 func addLineShown(marks communityMarks, raw string, n int) string {
 	verb, name, rest, ok := communityLine(raw)
 	tail, shown := addTail(rest)
-	if !ok || verb != "add" || !shown {
-		return "line " + strconv.Itoa(n) + ": an add line that does not parse (not shown)"
+	if verb == "absent" && len(rest) != 2 {
+		shown = false // an absent line has no restrict word
 	}
-	return "add snmp community " + marks.of(name) + " " + tail
+	if !ok || (verb != "add" && verb != "absent") || !shown {
+		what := "an add line"
+		if f := strings.Fields(raw); len(f) > 0 && f[0] == "absent" {
+			what = "an absent line"
+		}
+		return "line " + strconv.Itoa(n) + ": " + what + " that does not parse (not shown)"
+	}
+	return verb + " snmp community " + marks.of(name) + " " + tail
 }
 
 // addTail is the words after the string of an add line when they are what
@@ -463,7 +507,7 @@ func commentOutAdds(text string) (out string, adds int, lines []string, whole bo
 func describePolicyOptions(text string) []string {
 	var order []string
 	count := map[string]int{}
-	var dels int
+	var dels, absents int
 	for _, raw := range strings.Split(text, "\n") {
 		f := strings.Fields(raw)
 		if len(f) >= 4 && f[1] == "policy-options" && f[2] == "prefix-list" {
@@ -477,6 +521,9 @@ func describePolicyOptions(text string) []string {
 				dels++
 			}
 		}
+		if len(f) >= 4 && f[0] == "absent" && f[1] == "policy-options" && f[2] == "prefix-list" {
+			absents++
+		}
 	}
 	var out []string
 	for _, n := range order {
@@ -484,6 +531,9 @@ func describePolicyOptions(text string) []string {
 	}
 	if dels > 0 {
 		out = append(out, strconv.Itoa(dels)+" delete "+plural(dels, "line", "lines")+" (not managed on the device)")
+	}
+	if absents > 0 {
+		out = append(out, strconv.Itoa(absents)+" absent "+plural(absents, "line", "lines")+" (the entry stays on the device)")
 	}
 	return out
 }

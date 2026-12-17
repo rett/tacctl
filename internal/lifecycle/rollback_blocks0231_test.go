@@ -351,3 +351,88 @@ func TestRollbackBlocksStringsWithBlanksAreNeverShown(t *testing.T) {
 		t.Errorf("the device block: %q %v", got, err)
 	}
 }
+
+// An absent line (D337) is kept back like an add line: written as a comment,
+// the original whole beside the blocks, never a set line, never anything else;
+// the plan names it with no string and says the entry stays on every device.
+func TestRollbackBlocksKeepsAbsentLinesBack(t *testing.T) {
+	snmp := "set snmp community nms-ro-secret clients 192.0.2.50/32\nabsent snmp community nms-ro-secret clients 192.0.2.51/32\n" +
+		"absent snmp community other-ro-secret clients 198.51.100.0/24\nadd snmp community poller-ro-secret clients 192.0.2.60/32\n" +
+		"absent snmp community \"bad one\n"
+	onlyAbsent := "absent snmp community poller-ro-secret clients 192.0.2.62/32\n"
+	policy := "set policy-options prefix-list list-a 192.0.2.50/32\nabsent policy-options prefix-list list-a 192.0.2.51/32\n"
+	s := newRBSandbox(t)
+	s.write(s.p.Overrides, rbConf+"blocks:\n  lab:\n    juniper:\n    - snmp\n    - policy-options\nblocks_device:\n  jsw1~lab~example~net:\n    juniper:\n    - snmp\n", 0o640)
+	s.write(s.blockFile("lab", "juniper", "snmp"), snmp, 0o600)
+	s.write(s.blockFile("lab", "juniper", "policy-options"), policy, 0o600)
+	s.write(s.blockFile("_devices/jsw1.lab.example.net", "juniper", "snmp"), onlyAbsent, 0o600)
+	s.reload()
+	s.in.Target = RollbackTarget0230
+	p, err := PlanRollback(s.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := planText(p)
+	for _, want := range []string{
+		"scope lab, snmp: 1 add line and 3 absent lines written as comments",
+		"device jsw1.lab.example.net, snmp: 1 absent line, the block states nothing else: moved out of the store",
+		"scope lab, policy-options: moved out of the store",
+		"1 absent line (the entry stays on the device)",
+		"absent snmp community <secret:1> clients 192.0.2.51/32",
+		"absent snmp community <secret:2> clients 198.51.100.0/24",
+		"line 5: an absent line that does not parse (not shown)",
+		"An absent line is kept back like an add line and is never turned into anything else",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the plan lacks %q:\n%s", want, text)
+		}
+	}
+	for _, bad := range []string{"nms-ro-secret", "other-ro-secret", "poller-ro-secret", "bad one"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("the plan shows %q:\n%s", bad, text)
+		}
+	}
+	if _, err := ApplyRollback(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(s.blockFile("lab", "juniper", "snmp"))
+	want := "set snmp community nms-ro-secret clients 192.0.2.50/32\n# absent snmp community nms-ro-secret clients 192.0.2.51/32\n" +
+		"# absent snmp community other-ro-secret clients 198.51.100.0/24\n# add snmp community poller-ro-secret clients 192.0.2.60/32\n# absent snmp community \"bad one\n"
+	if err != nil || string(got) != want {
+		t.Errorf("the snmp block:\n%q %v", got, err)
+	}
+	kept := filepath.Join(filepath.Dir(s.p.BlocksDir), "blocks-rolled-back")
+	if orig, err := os.ReadFile(filepath.Join(kept, "lab/juniper/snmp")); err != nil || string(orig) != snmp {
+		t.Errorf("the original: %q %v", orig, err)
+	}
+	if orig, err := os.ReadFile(filepath.Join(kept, "_devices/jsw1.lab.example.net/juniper/snmp")); err != nil || string(orig) != onlyAbsent {
+		t.Errorf("the original of the block that states nothing else: %q %v", orig, err)
+	}
+	if strings.Contains(string(got), "\nset snmp community other-ro") || strings.Contains(string(got), "\nset snmp community nms-ro-secret clients 192.0.2.51") {
+		t.Error("an absent line became a set line")
+	}
+	// the dry run after the apply has nothing left to do
+	s.reload()
+	again, err := PlanRollback(s.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := again.BlocksConverted(); files != 0 {
+		t.Errorf("the second plan converts %d files", files)
+	}
+}
+
+func TestRollbackBlocksCommentOutAbsentLines(t *testing.T) {
+	out, n, lines, whole := commentOutAdds("absent snmp community c clients 192.0.2.1/32\n")
+	if n != 1 || !whole || out != "# absent snmp community c clients 192.0.2.1/32\n" || len(lines) != 1 || lines[0] != "absent snmp community <secret:1> clients 192.0.2.1/32" {
+		t.Errorf("%d %v %q %q", n, whole, lines, out)
+	}
+	// a line of another hierarchy is no absent line of this block
+	if _, n, _, _ := commentOutAdds("absent system services telnet\n"); n != 0 {
+		t.Errorf("an absent line of the system block counted: %d", n)
+	}
+	// an absent line has no restrict word
+	if _, _, lines, _ := commentOutAdds("absent snmp community c clients 192.0.2.1/32 restrict\n"); len(lines) != 1 || !strings.Contains(lines[0], "does not parse") {
+		t.Errorf("%q", lines)
+	}
+}
