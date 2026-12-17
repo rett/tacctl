@@ -530,11 +530,13 @@ type RollbackPlan struct {
 	// blockFiles and blockLists are the block files and the lists of
 	// tacctl.yaml the rollback converts for the two forms of a Junos block
 	// 0.2.31 added (rollback_blocks.go); blockKept is where the originals go
-	// and blockOwned the add lines of a community another block owns.
-	blockFiles []blockFileConv
-	blockLists []blockListEdit
-	blockKept  string
-	blockOwned []string
+	// blockOwned the add lines of a community another block owns, and
+	// blockAbsent the absent lines of a client another block states.
+	blockFiles  []blockFileConv
+	blockLists  []blockListEdit
+	blockKept   string
+	blockOwned  []string
+	blockAbsent []string
 }
 
 // devSNMP is a device with SNMP settings of its own, described.

@@ -9,6 +9,8 @@ package plan
 import (
 	"slices"
 	"strings"
+
+	"github.com/rett/tacctl/internal/devconf"
 )
 
 // junosBackout returns the back-out of the delta's lines, in the order to
@@ -223,6 +225,13 @@ func (p *planner) backoutDelete(l Line, path, lab []string, exists func([]string
 		// (another person may have added entries to it since), and the list
 		// may be left empty
 		push(Line{Op: OpComment, Text: "the list " + lab[2] + " was created by this plan and may remain, empty, after its entries are deleted"})
+	}
+	if n == 5 && l.Section == devconf.SectionFirewall && lab[0] == "firewall" && lab[3] == "filter" {
+		// a filter of the block the plan created: one delete takes it whole,
+		// what another person added since too. (The mgmt-acl filter is
+		// tacctl's own and has no such line.)
+		push(Line{Op: OpComment, Text: "the filter " + lab[4] + " (" + lab[2] + ") was created by this plan: look at it first, " +
+			"the delete takes every term added to it since, and the commit fails while the filter is attached to an interface"})
 	}
 	text := "delete " + joinTokens(path[:n])
 	u := Line{Op: OpDelete, Text: text}

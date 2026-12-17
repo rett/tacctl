@@ -467,6 +467,9 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 	// the changes of the policy-options and firewall sections together: what a
 	// section's own guard cannot see of the others
 	p.jointGuard(&d)
+	// what can be said only of the lines the guards left
+	p.settleReplaced(&d)
+	p.settleLastClients(&d)
 	// The system block's NTP key lines have not been run on a device (its
 	// other lines and the SNMP block's were pasted and read back on IOS 12.4,
 	// 15.6 and IOS-XE 16.7): the report says so where the block has them.
@@ -641,6 +644,9 @@ type planner struct {
 	// policy-options section is planned before the firewall section, which
 	// reads them).
 	listAdds map[string][]string
+	// fwOld are the counters and policers of the device's terms that a line
+	// of the firewall section replaces.
+	fwOld []string
 }
 
 func (p *planner) expected(name string) devices.Section {

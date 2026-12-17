@@ -43,7 +43,7 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 		// finding ("different"), listed once
 		plus := map[string]bool{}
 		for _, l := range r.Lines {
-			if l.Op == devconf.OpExtra && !l.Unmanaged {
+			if l.Op == devconf.OpExtra && (!l.Unmanaged || name == devconf.SectionFirewall) {
 				plus[stemOf(l)] = true
 			}
 		}
@@ -331,7 +331,7 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 	// a statement a guard of the block's sections held back says why, not
 	// that the login could not change it
 	for _, h := range d.Held {
-		if slices.Contains(h.Statements, stem) {
+		if slices.Contains(h.Statements, stem) && !strings.HasPrefix(h.Why, hiddenWhyPrefix) {
 			return "Not typed: " + h.Why + "."
 		}
 	}

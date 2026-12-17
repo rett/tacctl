@@ -127,7 +127,10 @@ current behaviour; this file is where history lives.
    (`tacctl scope block <scope> juniper set <block> --file <original>`) and is
    idempotent. An `add` line over a community another block states with `set`
    is named in a warning of its own: the older plan would list the client as an
-   extra of the community. Tested against the real 0.2.30 build: its `config
+   extra of the community. So is an `absent` line of a device's block (item 9)
+   over a client its scope's block states with `set`: the older release reads no
+   `absent` line, renders the client for that device again and types it with its
+   next plan. Tested against the real 0.2.30 build: its `config
    validate` refuses the state before and reads it after. `docs/install/upgrading.md`
    (Rolling back, To 0.2.30) and the manual page (`rollback`) say so.
 
@@ -226,7 +229,9 @@ current behaviour; this file is where history lives.
    may); a firewall filter applied on the device that is not proved to let the
    traffic that must keep passing through without the entry (the rule is in
    item 10); and the last permit client of an SNMP
-   community (a community with none answers every address). The traffic is
+   community (a community with none answers every address; a client list the
+   community names counts only when it holds an address in force once the plan
+   is typed, on the device or by this plan's own line). The traffic is
    the person's login from the address tacctl reaches the device from (tcp to
    ssh, to the registry's port when that is another, to the ports the device's
    own ssh and NETCONF services are set to, and to NETCONF's port
@@ -247,7 +252,7 @@ current behaviour; this file is where history lives.
    removal back, naming it and never typing it, when the pull cannot show the
    facts: a list the pull did not read, a section that is not visible, an
    entry a configuration group supplies, a deactivated entry, list or
-   hierarchy, a pull read masked, an empty read that is doubtful, a pull made
+   hierarchy, a client whose `restrict` flag alone is deactivated, a pull read masked, an empty read that is doubtful, a pull made
    before the line was in the block. The policy-options record now holds the
    references that name a list (a word after `source-prefix-list`,
    `destination-prefix-list`, `prefix-list`, `prefix-list-filter` or
@@ -264,8 +269,9 @@ current behaviour; this file is where history lives.
    rendering requires absent. The shared lock-out function
    (`internal/devconf/filtereval`) is pure and is the one the `firewall` block
    uses. `tacctl rollback 0.2.30` keeps an `absent snmp` line like an `add`
-   line (a `#` comment, never a `set`) and counts the `absent` lines of the
-   policy-options block it moves out. Replacing an address is: add the new one,
+   line (a `#` comment, never a `set`), counts the `absent` lines of the
+   policy-options block it moves out and names the clients the older release
+   types again (item 5). Replacing an address is: add the new one,
    roll out, verify, then `absent` the old one, roll out, and drop the line once
    no device has it (`tacctl scope block <scope> juniper check <block>
    --against <device>`, `tacctl device config diff --scope <scope>`). The
@@ -286,7 +292,10 @@ current behaviour; this file is where history lives.
     (otherwise it is withheld, with the reason, since a term typed at the end
     would stand behind the catch-all); a changed terminating action is the delete
     of the old one (in any form, `reject tcp-reset` too) and the set of the new
-    one in one commit; a term of the device with a match the block does not
+    one in one commit; a term holds one `count` and one `policer` (two of either
+    in one term are an error, a device's block replaces the scope's), so another
+    name replaces the device's, which the plan says in a warning and the back-out
+    undoes (as Juniper documents the statements; not confirmed on a device); a term of the device with a match the block does not
     state keeps it, named in a warning (narrower than the block reads); a filter
     the device lacks is created whole, with the warning that it filters nothing
     until it is attached. The `insert` lines may stand in any order, and
@@ -323,7 +332,9 @@ current behaviour; this file is where history lives.
     widen. A filter the block names and the pull did not read is held back as
     unread (pull again), never taken for missing and created whole. The back-out
     deletes the terms the plan created, puts back the replaced action and the
-    order of the other terms. `apply` allows exactly the lines of the rendering
+    order of the other terms; a filter created whole goes with one delete, after
+    a comment line that says to look first (it takes every term added since, and
+    the commit fails while the filter is attached). `apply` allows exactly the lines of the rendering
     and the one delete of a terminating action it replaces, on the command line
     and over NETCONF. `tacctl rollback 0.2.30` moves the `firewall` files out of
     the store like the `policy-options` ones (item 5). Left for a later release:
@@ -360,9 +371,13 @@ current behaviour; this file is where history lives.
     held back in part said nothing of the rest. The line of the device now
     names it, after what the line says (`no change; held back, not typed:
     ...`, `checked: ...; check ok; held back, not typed: ...`), for the
-    removals, the entries added to a list and the terms of a filter alike:
-    per filter or list, the reason once and each statement named, in the check,
-    the review and the apply. The summary counts the devices with something
+    removals, the entries added to a list (one the device holds deactivated
+    included), the SNMP clients an `add` line states (`held back, not typed: the
+    SNMP clients: community with no client (its first client would shut out
+    every other address): 'set snmp community <secret:1> clients ...'`) and the
+    terms of a filter alike: per filter or list, the reason once and each
+    statement named, a community string as its mark, in the check, the review
+    and the apply. The summary counts the devices with something
     held back beside their words (`1 no change, 1 with changes held back`),
     and the JSON has `held_back` in the summary and in each device's object.
     The exit status is what it was: a held-back change is no failure. A line
@@ -370,8 +385,23 @@ current behaviour; this file is where history lives.
     `no change; held back, not typed: the prefix list <name>: <reason>:
     'delete policy-options prefix-list <name> <entry>'`. `device config plan`
     says why a term is not typed on its item (`Not typed: <reason>`, not "cannot
-    change") and warns per filter, and its JSON has `held_back`. The manual
+    change") and warns per filter, and its JSON has `held_back`, also without any
+    of the new blocks: for a person whose login class cannot see `snmp` (or the
+    part of `system` a block states) it holds the statements `withheld` lists,
+    with the class and the missing permission as the reason. The manual
     page, `docs/devices/configuration.md` and `docs/devices/planning.md` say so.
+
+13. **A Junos device with its whole `snmp` hierarchy deactivated no longer reads
+    as consistent.** Where tacctl renders SNMP for a device (the scope's
+    community or an `snmp` block, of any kind) and the device has the statements
+    and one `deactivate snmp` over them, nothing of it is in force, but `device
+    config pull`, `diff` and `list` said `ok` and `plan` said `CONSISTENT`: only a
+    deactivated community or leaf was seen. The section now `differs` (also in
+    `list --differs`, `diff --exit-code` and the JSON), and the plan names the line (`'snmp'
+    is deactivated on the device, so tacctl's statement is not live: type
+    'activate snmp' yourself`). No line is typed for it, the shapes are the same,
+    and a device whose scope renders no SNMP reads as before.
+    `docs/devices/configuration.md` and the manual page say so.
 
 ## 0.2.30 (2026-11-10)
 

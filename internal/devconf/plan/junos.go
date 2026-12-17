@@ -238,6 +238,9 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			hiddenRules[rule.Prefix] = rule
 			if x.op == devconf.OpMissing || x.op == devconf.OpExtra {
 				o.withheld = append(o.withheld, displayStem(x))
+				if heldSections[name] {
+					o.held = addHeld(o.held, sectionSubject(name), cls.hiddenWhy(rule), heldStatement(x))
+				}
 			}
 			continue
 		}
@@ -344,6 +347,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 				// it live (the comparison reads it as missing because it is
 				// not in force), so nothing is typed and the person is told
 				o.withheld = append(o.withheld, deactivatedWithheldPrefix+x.stem)
+				o.held = addHeld(o.held, listSubjectOf(x.stem), heldWhy(deactivatedWithheldPrefix), x.stem)
 				continue
 			}
 			row, _ := rowFor(rows, x.path, communityOf)
@@ -357,6 +361,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 				}
 				if prefix != "" {
 					o.withheld = append(o.withheld, prefix+x.stem)
+					o.held = addHeld(o.held, snmpHeldSubject, heldWhy(prefix), x.stem)
 					continue
 				}
 			}

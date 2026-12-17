@@ -251,6 +251,29 @@
     "community that uses a client list, not typed (the address belongs in that list): set snmp community \u003csecret:5\u003e clients 192.0.2.61/32",
     "client the device holds with another flag, not typed (tacctl removes nothing): set snmp community \u003csecret:6\u003e clients 198.51.100.7/32"
   ],
+  "held_back": [
+    {
+      "subject": "the SNMP clients",
+      "why": "community with no client (its first client would shut out every other address)",
+      "statements": [
+        "set snmp community \u003csecret:4\u003e clients 192.0.2.60/32"
+      ]
+    },
+    {
+      "subject": "the SNMP clients",
+      "why": "community that uses a client list (the address belongs in that list)",
+      "statements": [
+        "set snmp community \u003csecret:5\u003e clients 192.0.2.61/32"
+      ]
+    },
+    {
+      "subject": "the SNMP clients",
+      "why": "client the device holds with another flag (tacctl removes nothing)",
+      "statements": [
+        "set snmp community \u003csecret:6\u003e clients 198.51.100.7/32"
+      ]
+    }
+  ],
   "warnings": [
     "community \u003csecret:3\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more",
     "community \u003csecret:4\u003e has no client on this device, so it answers every address, and its first client would shut out every other poller: not typed. State the community with set in the block (tacctl then owns it whole), or add the client by hand",

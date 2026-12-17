@@ -136,6 +136,28 @@ func TestApplyOfAHeldBackAdditionNamesTheList(t *testing.T) {
 	}
 }
 
+// The fake device holds one counter in a term, as Junos is documented to: the
+// apply replaces the device's and says so, and a second check has nothing to do.
+func TestApplyReplacesTheCounterOfATerm(t *testing.T) {
+	b := newApplyBox(t)
+	b.register("example-sw1")
+	b.ownConfig("set firewall family inet filter scratch term a then count old\nset firewall family inet filter scratch term a then accept\n")
+	b.block("firewall", "set firewall family inet filter scratch term a then count new\n")
+	if code, out, errs := b.apply("example-sw1", "--section", "firewall", "--check"); code != 0 || !strings.Contains(out, "(firewall: 1 set, 0 delete)") {
+		t.Fatalf("check: exit %d\n%s\n%s", code, out, errs)
+	}
+	b.sb.cfgRun("", []string{"device", "config", "shapes", "seed", "example-sw1", "--yes"}, nil, "SUDO_USER=alice")
+	if code, out, errs := b.apply("example-sw1", "--section", "firewall", "--confirmed", "--yes"); code != 0 {
+		t.Fatalf("apply: exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := b.committed(); !strings.Contains(got, "then count new") || strings.Contains(got, "count old") {
+		t.Errorf("the device:\n%s", got)
+	}
+	if code, out, _ := b.apply("example-sw1", "--section", "firewall", "--check"); code != 0 || !strings.Contains(out, "example-sw1  no change") {
+		t.Errorf("again: exit %d\n%s", code, out)
+	}
+}
+
 // A device with nothing held back says nothing of it, in the line, the
 // summary and the JSON.
 func TestApplyWithNothingHeldBackSaysNothingOfIt(t *testing.T) {
@@ -207,14 +229,31 @@ func TestPlanReadCarriesEveryFieldOfTheExtractedRead(t *testing.T) {
 	}
 }
 
-func TestScratchPlanHeld(t *testing.T) {
-	b := newApplyBox(t)
-	b.register("example-sw1")
-	b.ownConfig(protectRE)
-	b.block("firewall", "set firewall family inet filter protect-re term block then discard\n"+
-		"insert firewall family inet filter protect-re term block before term allow\n")
-	t.Log(b.run("device", "config", "pull", "example-sw1"))
-	t.Log(b.run("device", "config", "plan", "example-sw1", "--section", "firewall", "--from", "127.0.0.1"))
-	t.Log(b.sb.stderr())
-	t.Log(b.run("device", "config", "plan", "example-sw1", "--section", "firewall", "--from", "127.0.0.1", "--json"))
+// A client an add line states that the guard holds back is said by the line, the
+// summary and the JSON, as a removal is, with the reason and no community
+// string: not a bare "no change".
+func TestApplyOfAHeldBackClientSaysSo(t *testing.T) {
+	const client = "clients 192.0.2.60/32"
+	for _, c := range []struct{ name, own, why string }{
+		{"a community with no client", "set snmp community held-ro-secret authorization read-only\n", "community with no client"},
+		{"a client list", "set snmp client-list pollers 192.0.2.1/32\nset snmp community held-ro-secret client-list-name pollers\n", "community that uses a client list"},
+		{"the other flag", "set snmp community held-ro-secret " + client + " restrict\nset snmp community held-ro-secret clients 192.0.2.61/32\n", "client the device holds with another flag"},
+	} {
+		b := newApplyBox(t)
+		b.register("example-sw1")
+		b.ownConfig(c.own)
+		b.block("snmp", "add snmp community held-ro-secret "+client+"\n")
+		code, out, errs := b.apply("example-sw1", "--section", "snmp", "--check")
+		if code != 0 || !strings.Contains(out, "example-sw1  no change; held back, not typed: the SNMP clients: "+c.why) ||
+			!strings.Contains(out, "'set snmp community <secret:1> "+client) || !strings.Contains(out, "1 no change, 1 with changes held back") {
+			t.Errorf("%s: exit %d\n%s\n%s", c.name, code, out, errs)
+		}
+		code, js, _ := b.apply("example-sw1", "--section", "snmp", "--check", "--json")
+		if code != 0 || !strings.Contains(js, `"held_back":[{"subject":"the SNMP clients","why":"`+c.why) || !strings.Contains(js, `"held_back":1`) {
+			t.Errorf("%s: json: exit %d\n%s", c.name, code, js)
+		}
+		if strings.Contains(out+errs+js, "held-ro-secret") {
+			t.Errorf("%s: the community string is shown\n%s\n%s\n%s", c.name, out, errs, js)
+		}
+	}
 }

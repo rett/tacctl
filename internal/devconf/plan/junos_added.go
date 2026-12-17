@@ -68,15 +68,18 @@ func (p *planner) addedClient(live []jl, x jl) (prefix, why string) {
 		if !p.inPlain(devconf.SectionSNMP, y.stem) {
 			group = true
 		}
-		// a client or a list the device holds deactivated is not in force
-		if y.deact || len(y.path) < 4 || deactivatedOver(live, y.path) {
+		// a client or a list the device holds deactivated is not in force; a
+		// client whose restrict flag alone is deactivated is let in, and a set
+		// of the plain client would change nothing of it
+		off := len(y.path) == 6 && permitClient(live, y.path)
+		if y.deact || len(y.path) < 4 || deactivatedOver(live, y.path) && !off {
 			continue
 		}
 		switch y.path[3] {
 		case "client-list-name":
 			list = true
 		case "clients":
-			if len(y.path) == 5 {
+			if len(y.path) == 5 || off {
 				permit = true
 			}
 			if len(y.path) >= 5 && len(x.path) >= 5 && y.path[4] == x.path[4] && len(y.path) != len(x.path) {

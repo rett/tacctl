@@ -148,6 +148,81 @@ func fwEnds(text string) string {
 	return ""
 }
 
+// fwReplacedBy is the device's statement that the set of l replaces: the
+// counter or the policer of the term, when it has another name ("" when there
+// is none).
+func fwReplacedBy(dt *fwTerm, l string) string {
+	k, w := fwKind(l)
+	key := blocks.FirewallSingle(w)
+	if k != "then" || key == "" {
+		return ""
+	}
+	for _, dl := range dt.lines {
+		if dk, dw := fwKind(dl); dk == "then" && dl != l && blocks.FirewallSingle(dw) == key {
+			return dl
+		}
+	}
+	return ""
+}
+
+// fwReplaced is the device's statement a typed line of the firewall section
+// replaces ("" for none).
+func fwReplaced(l Line) string {
+	if l.Op == OpSet && len(l.For) == 2 {
+		return l.For[1]
+	}
+	return ""
+}
+
+// fwGone reports whether firewall lines delete a device's statement (a delete
+// of it or of a filter or term above it) or replace it.
+func fwGone(ls []Line) func(text string) bool {
+	replaced := map[string]bool{}
+	var deletes [][]string
+	for _, l := range ls {
+		if _, _, ok := fwLinePath(l); !ok {
+			continue
+		}
+		if l.Op == OpDelete {
+			deletes = append(deletes, splitTokens(l.Text)[1:])
+		}
+		if old := fwReplaced(l); old != "" {
+			replaced[old] = true
+		}
+	}
+	return func(text string) bool {
+		if replaced[text] {
+			return true
+		}
+		path := splitTokens(text)[1:]
+		return slices.ContainsFunc(deletes, func(d []string) bool { return pathHasPrefix(path, d) })
+	}
+}
+
+// settleReplaced says, once the guards are done, which counter or policer of
+// the device each typed line replaces, and lists as kept the ones whose line
+// was held back.
+func (p *planner) settleReplaced(d *Delta) {
+	gone := map[string]bool{}
+	for _, l := range d.Lines {
+		old := fwReplaced(l)
+		if l.Section != devconf.SectionFirewall || old == "" {
+			continue
+		}
+		gone[old] = true
+		fam, name, _ := fwLinePath(l)
+		_, nw := fwKind(l.Text)
+		_, ow := fwKind(old)
+		d.Warnings = appendNew(d.Warnings, "the term "+splitTokens(l.Text)[7]+" of the firewall filter "+name+" ("+fam+") has '"+ow+"' on the device: a term holds one "+
+			blocks.FirewallSingle(nw)+", so '"+nw+"' replaces it")
+	}
+	for _, old := range p.fwOld {
+		if !gone[old] {
+			d.Kept = append(d.Kept, Kept{Section: devconf.SectionFirewall, Text: old})
+		}
+	}
+}
+
 // fwHold withholds statements with the reason: one entry each, the reason, a
 // colon and the statement as it would be typed.
 func fwHold(o *secOut, wf *fwmFilter, reason string, texts ...string) {
@@ -267,10 +342,11 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 	// what the device holds that the block does not state is its own: kept,
 	// listed (a statement the plan deletes is not; a deactivated one is a
 	// finding)
-	deleted := func(text string) bool {
-		return slices.ContainsFunc(all, func(l Line) bool {
-			return l.Op == OpDelete && pathHasPrefix(splitTokens(text)[1:], splitTokens(l.Text)[1:])
-		})
+	deleted := fwGone(all)
+	for _, l := range all {
+		if old := fwReplaced(l); old != "" {
+			p.fwOld = append(p.fwOld, old)
+		}
 	}
 	stated := map[string]bool{}
 	for _, wf := range want.m.filters {
@@ -435,7 +511,12 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			if slices.Contains(dt.lines, l) {
 				continue
 			}
-			tl = append(tl, Line{Op: OpSet, Text: l, For: []string{l}})
+			sl := Line{Op: OpSet, Text: l, For: []string{l}}
+			if old := fwReplacedBy(dt, l); old != "" {
+				// one value in a term: the set takes the device's away
+				sl.For = append(sl.For, old)
+			}
+			tl = append(tl, sl)
 		}
 		var texts []string
 		for _, l := range tl {

@@ -24,12 +24,15 @@ package plan
 //     the authentication servers alone is not typed. Both are the lock-out
 //     guard's (joint.go), which judges the whole plan;
 //   - a community is never left without a permit client when it had one (it
-//     would answer every address).
+//     would answer every address), unless it names a client list that holds an
+//     address in force once the plan is typed: that is judged last, over the
+//     lines every guard left (settleLastClients).
 //
 // A device that does not have the entry has nothing to do. The deletes come
 // after every set of the section, and each is marked (Line.Removal).
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -166,8 +169,14 @@ func (p *planner) junosRemovals(name string, exp devices.Section, r devconf.Sect
 // form the comparison's lines have: what the device holds, whatever the
 // rendering names (a section of removals only compares nothing but them).
 func (p *planner) recorded(name string) []jl {
+	return statementsOf(p.cur.Sections[name].Lines)
+}
+
+// statementsOf are 'set' and 'deactivate' statements in the form the
+// comparison's lines have.
+func statementsOf(lines []string) []jl {
 	var out []jl
-	for _, s := range p.cur.Sections[name].Lines {
+	for _, s := range lines {
 		x := jl{op: devconf.OpSame, stem: s}
 		rest := s
 		switch {
@@ -231,6 +240,9 @@ func (p *planner) removalBlocked(name string, it *remItem, r devconf.SectionResu
 	if deactivatedOver(held, it.path) {
 		return "it is deactivated on the device (the entry, its list or a hierarchy above it): a delete does not change that, activate or delete it by hand"
 	}
+	if !it.isPolicy() && restrictOff(held, it.path) {
+		return "the restrict flag of the client is deactivated on the device, so the address is let in today, and the back-out could not put the flag back as it is: delete the client by hand"
+	}
 	if it.entry != nil {
 		switch {
 		case !p.checked:
@@ -263,16 +275,6 @@ func (p *planner) removalLine(name string, it *remItem) Line {
 }
 
 // --- the guards: prefix lists -------------------------------------------------------------
-
-// entryOf is the prefix of a 'set policy-options prefix-list <list> <prefix>'
-// statement of the list ("" for any other).
-func entryOf(stmt, list string) string {
-	t := splitTokens(stmt)
-	if len(t) == 5 && t[0] == "set" && t[1] == "policy-options" && t[2] == "prefix-list" && t[3] == list {
-		return t[4]
-	}
-	return ""
-}
 
 // usesOf are the recorded statements that use the list.
 func usesOf(refs *devconf.PolicyRefs, list string) []string {
@@ -311,13 +313,13 @@ func (p *planner) guardSNMP(items []*remItem, live, held []jl, sets []Line) {
 			s = &state{}
 			byLabel[label] = s
 			for _, x := range held {
-				if len(x.path) < 5 || x.path[0] != "snmp" || x.path[1] != "community" || x.path[2] != label || x.deact || deactivatedOver(held, x.path) {
+				if len(x.path) < 5 || x.path[0] != "snmp" || x.path[1] != "community" || x.path[2] != label || x.deact {
 					continue
 				}
 				switch {
-				case x.path[3] == "clients" && len(x.path) == 5:
+				case permitClient(held, x.path):
 					s.permit++
-				case x.path[3] == "client-list-name" && len(x.path) == 5:
+				case x.path[3] == "client-list-name" && len(x.path) == 5 && !deactivatedOver(held, x.path):
 					s.list = x.path[4]
 				}
 			}
@@ -348,8 +350,9 @@ func (p *planner) guardSNMP(items []*remItem, live, held []jl, sets []Line) {
 		if len(its) == 0 {
 			continue
 		}
-		hasList := s.list != "" && p.clientListHasEntry(s.list)
-		if s.permit-len(its) <= 0 && !hasList {
+		// with a client list the answer needs the lines of the whole plan:
+		// settleLastClients gives it
+		if s.permit-len(its) <= 0 && s.list == "" {
 			for _, it := range its {
 				it.why = "it would leave community " + label + " with no client, and a community with none answers every address: keep one, or state the community with set in the block"
 			}
@@ -357,33 +360,128 @@ func (p *planner) guardSNMP(items []*remItem, live, held []jl, sets []Line) {
 	}
 }
 
-// clientListHasEntry reports whether the client list a community names is
-// known to hold an address after this plan: an entry of a prefix list or of an
-// snmp client list that the device has and no removal of the rendering names,
-// or one the rendering states.
-func (p *planner) clientListHasEntry(list string) bool {
-	removed := map[string]bool{}
-	for _, rm := range p.expected(devconf.SectionPolicyOptions).Removals {
-		if len(rm.Words) == 4 {
-			removed[rm.Words[2]+" "+rm.Words[3]] = true
+// permitClient reports whether a statement of the list is a client of a
+// community that is let in: it is live, and it has no restrict flag or one that
+// is deactivated.
+func permitClient(ls []jl, path []string) bool {
+	if len(path) < 5 || path[0] != "snmp" || path[1] != "community" || path[3] != "clients" || deactivatedOver(ls, path[:5]) {
+		return false
+	}
+	return len(path) == 5 || len(path) == 6 && path[5] == "restrict" && deactivatedOver(ls, path)
+}
+
+// restrictOff reports whether the device holds the client with a restrict flag
+// that is deactivated while the client itself is live: the address is let in.
+func restrictOff(ls []jl, client []string) bool {
+	flag := append(slices.Clone(client), "restrict")
+	return !deactivatedOver(ls, client) && deactivatedOver(ls, flag)
+}
+
+// settleLastClients judges, once every other guard is done, the removals that
+// take the last permit client of a community that names a client list: they are
+// typed only when that list holds an address in force on the device as the plan
+// leaves it. The device is the pull's snmp and policy-options statements with
+// the lines of this plan typed, so an entry a guard held back, one of a section
+// the plan leaves out, a deactivated one and a list with nothing in it do not
+// count, and one this very plan types does. A list the pull did not read is not
+// known to hold anything.
+func (p *planner) settleLastClients(d *Delta) {
+	labelled := func(l Line) Line {
+		if l.Elided != "" { // the pull's statements have the community's label
+			l.Text = l.Elided
+		}
+		return l
+	}
+	community := func(l Line) string {
+		t := splitTokens(labelled(l).Text)
+		if l.Section != devconf.SectionSNMP || !l.Removal || len(t) < 4 {
+			return ""
+		}
+		return t[3]
+	}
+	var lines []Line
+	any := false
+	for _, l := range d.Lines {
+		if (l.Section == devconf.SectionSNMP || l.Section == devconf.SectionPolicyOptions) && (l.Op == OpSet || l.Op == OpDelete) {
+			lines = append(lines, labelled(l))
+		}
+		any = any || community(l) != ""
+	}
+	if !any {
+		return
+	}
+	after := ParseJunos(strings.Join(slices.Concat(p.cur.Sections[devconf.SectionSNMP].Lines, p.cur.Sections[devconf.SectionPolicyOptions].Lines), "\n"))
+	err := after.Apply(lines)
+	stmts := statementsOf(after.Statements())
+	why := func(label string) string {
+		if err != nil {
+			return "tacctl cannot work out the device after the plan (" + err.Error() + "), so whether community " + label + " keeps a client cannot be told"
+		}
+		list := ""
+		for _, x := range stmts {
+			if x.deact || len(x.path) < 5 || x.path[0] != "snmp" || x.path[1] != "community" || x.path[2] != label {
+				continue
+			}
+			if permitClient(stmts, x.path) {
+				return ""
+			}
+			if x.path[3] == "client-list-name" && len(x.path) == 5 && !deactivatedOver(stmts, x.path) {
+				list = x.path[4]
+			}
+		}
+		if list == "" || listInForce(stmts, list) {
+			return "" // with no list at all the section's own guard has judged it
+		}
+		return "it would leave community " + label + " with no client, and its client list " + list + " is not known to hold an address in force on the device once this plan is typed, " +
+			"so the community may answer every address: add an address to the list first (the removal is typed by a plan made once the device has it), keep a client, or state the community with set in the block"
+	}
+	var keep []Line
+	for _, l := range d.Lines {
+		label := community(l)
+		reason := ""
+		if label != "" {
+			reason = why(label)
+		}
+		if reason == "" {
+			keep = append(keep, l)
+			continue
+		}
+		shown := strings.TrimPrefix(l.Shown(), "delete ")
+		d.Withheld = appendNew(d.Withheld, removalHeldPrefix+reason+"): "+shown)
+		d.Held = addHeld(d.Held, snmpHeldSubject, reason, "delete "+shown)
+		d.Warnings = appendNew(d.Warnings, "not removed: '"+shown+"' is required absent by the block, and "+reason)
+		if p.removalWhy == nil {
+			p.removalWhy = map[string]string{}
+		}
+		for _, f := range l.For {
+			p.removalWhy[requiredKey(devconf.SectionSNMP, f)] = reason
 		}
 	}
-	for _, s := range p.cur.Sections[devconf.SectionPolicyOptions].Lines {
-		if e := entryOf(s, list); e != "" && !removed[list+" "+e] {
-			return true
+	gone := len(d.Lines) - len(keep)
+	d.Lines = keep
+	for i := range d.Sections {
+		if sp := &d.Sections[i]; gone > 0 && sp.Name == devconf.SectionSNMP && sp.State == StatePlanned {
+			if sp.Statements -= gone; sp.Statements <= 0 {
+				sp.Statements, sp.State, sp.Why = 0, StateNoChange, ""
+			}
 		}
 	}
-	for _, s := range p.cur.Sections[devconf.SectionSNMP].Lines {
-		if t := splitTokens(s); len(t) >= 4 && t[0] == "set" && t[1] == "snmp" && t[2] == "client-list" && t[3] == list {
-			return true
+}
+
+// listInForce reports whether a client list (a prefix list of policy-options or
+// an snmp client-list of that name) holds an address that is let in: a live
+// entry with nothing after it.
+func listInForce(stmts []jl, list string) bool {
+	return slices.ContainsFunc(stmts, func(x jl) bool {
+		if x.deact || len(x.path) != 4 || x.path[2] != list || deactivatedOver(stmts, x.path) {
+			return false
 		}
-	}
-	for _, s := range p.expected(devconf.SectionPolicyOptions).Lines {
-		if entryOf(s, list) != "" {
-			return true
+		if kind := x.path[0] + " " + x.path[1]; kind != "policy-options prefix-list" && kind != "snmp client-list" {
+			return false
 		}
-	}
-	return false
+		_, err := netip.ParsePrefix(x.path[3])
+		return err == nil
+	})
 }
 
 // removalBackout is the back-out of a removal: the entry typed again with the

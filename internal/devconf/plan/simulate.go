@@ -189,6 +189,8 @@ var junosSingleKeys = []string{
 	"system login class * idle-timeout",
 	"snmp community * authorization", "snmp community * client-list-name",
 	"snmp trap-group * version",
+	// as Juniper documents a term's actions; not confirmed on a device
+	"firewall family * filter * term * then count", "firewall family * filter * term * then policer",
 	"system host-name",
 	"system login message", "system login announcement", "system domain-name", "system time-zone",
 	"system syslog host * *", "system syslog host * facility-override", "system syslog host * log-prefix", "system syslog source-address",

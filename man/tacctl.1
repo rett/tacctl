@@ -817,7 +817,14 @@ lines of a
 .B policy\-options
 block go with its file; no older release reads an
 .B absent
-line, and the rollback types nothing back on a device.
+line. The rollback changes no device, but the older release renders again, and
+its next plan types, a client that a scope's
+.B set
+states and an
+.B absent
+line of a device's block kept off that device: a warning of its own names each
+such line. Take the client out of the scope's block, or state the community
+whole in the device's, before the next plan there.
 .IP
 .B "rollback 0.2.29"
 converts nothing: 0.2.30 and this release changed no stored file 0.2.29 reads strictly
@@ -9323,9 +9330,15 @@ line (delete it by hand). The plan refuses a removal, with the reason, on the
 device where it would leave the community with no permit client (a community
 with none answers every address; the clients the plan adds count, a
 .B client\-list\-name
-only when the list is known to hold an entry), and holds it back, naming it and
+only when its list holds an address in force once the plan is typed, so not a
+list with no address, a deactivated entry, one the plan holds back or one that
+.B "\-\-section snmp"
+leaves out: the removal then waits for a plan made once the device has the
+entry), and holds it back, naming it and
 never typing it, where the pull cannot show the facts: a community or client
-that is deactivated or that a configuration group supplies, a section the login
+that is deactivated (a client whose
+.B restrict
+flag alone is deactivated included) or that a configuration group supplies, a section the login
 cannot see, a pull read masked or made before the line was in the block, a
 doubtful empty read; other devices go on. The back\-out puts the client back
 with the
@@ -9505,13 +9518,14 @@ the action is one of
 .B reject
 or
 .BR "next term" ,
-with
-.BR count ,
-.BR log ,
-.B syslog
+with one
+.BR "count <name>" ,
+one
+.BR "policer <name>" ,
+.B log
 and
-.B policer
-words. Filter, term and list names are the owner's own choice. Any other
+.BR syslog .
+Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice. Any other
 statement is an error, and so is every
 .B interfaces
 statement: tacctl never attaches or detaches a filter, and no statement, flag or
@@ -9521,7 +9535,13 @@ is typed at the place its
 line says, and withheld, with the reason, where the block states no place or the
 term it names is not on the device. Where the device has the term, a different
 terminating action is the delete of the old one and the set of the new one in one
-commit, and a match the block does not state stays (the term is narrower than the
+commit, another
+.B count
+or
+.B policer
+name replaces the device's (a term holds one of each; the plan says so in a
+warning and the back\-out puts the old name back; this follows the syntax
+Juniper documents and has not been confirmed on a device), and a match the block does not state stays (the term is narrower than the
 block reads, and the plan says so); the rest of the device's filters is kept and
 listed, and
 .B \-\-converge
@@ -9572,12 +9592,17 @@ withholds the change of an attached filter unless it can only widen. An entry ad
 by more statements than a pull records is not typed, in a plan or an apply, as a
 removal is not. What a guard holds back is said: the report of a plan gives
 each statement not typed its reason (and the JSON has it as
-.BR held_back ),
+.BR held_back ,
+with what the login's class cannot see of the snmp, system and policy\-options
+sections),
 and the line of an apply says it per filter or list, the reason once, so a device
 with nothing typed is not read as already right. A pull recorded before the block was
 set says to pull again, and a filter the block names that the pull did not look
 at is held back as unread, not created whole. The back\-out deletes the terms the
-plan created and puts back the action and the order it replaced.
+plan created and puts back the action and the order it replaced; a filter the
+plan created whole goes with one delete, after a comment line that says to look
+at it first (the delete takes every term added since, and the commit fails while
+the filter is attached to an interface).
 .B "\-\-section firewall"
 takes the section alone in
 .BR "device config plan" ,
@@ -13229,7 +13254,12 @@ or
 .B mgmt\-acl
 is a finding about who can log in and the section
 .BR differs ,
-as does a deactivated statement, a statement under a community of a record
+as does a deactivated statement (one
+.B "deactivate snmp"
+over the whole hierarchy included, where tacctl renders SNMP for the device: the
+plan types nothing for it and says to type
+.B "activate snmp"
+yourself), a statement under a community of a record
 with bare labels, and a statement of the rendered community itself (a stray
 .B clients
 entry, which the plan deletes under the community's real name).
@@ -14504,8 +14534,10 @@ another editor's staged or open configuration fails it
 A device whose plan held statements back says so on its line, after what the line
 says
 .RB ( "no change; held back, not typed:" " or " "checked: ...; held back, not typed:" ),
-per filter or list of the policy\-options and firewall blocks, the reason once and
-each statement named, in the check, the review and the apply. The summary counts
+per filter or list of the policy\-options and firewall blocks and for the clients
+the add and absent lines of the snmp block name, the reason once and
+each statement named (a community string as its mark), in the check, the review
+and the apply. The summary counts
 them beside the words
 .RB ( "1 no change, 1 with changes held back" ;
 JSON

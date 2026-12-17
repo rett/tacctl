@@ -79,3 +79,42 @@ func TestPlanReadsTheDevicesOwnStatementsAsTheListDoes(t *testing.T) {
 		t.Errorf("json: %+v", g)
 	}
 }
+
+// A device whose whole snmp hierarchy is deactivated differs where the scope
+// has SNMP of its own, without any block of a newer kind: nothing tacctl
+// renders there is in force. Nothing is typed for it, and a device whose
+// scope renders no SNMP is as it was.
+func TestDeviceConfigNamesADeactivatedSNMPHierarchy(t *testing.T) {
+	b := newPullBox(t)
+	b.devices([3]string{"jsw1", "192.168.1.21", "juniper"})
+	serve := func(extra string) {
+		text := "set version 25.4R1\n" + b.expected("jsw1") + extra
+		b.serve("juniper", text)
+		b.servePlain(text)
+		b.run("device", "config", "pull", "jsw1")
+		b.sb.code = 0
+	}
+	serve("deactivate snmp\n")
+	if out := b.run("device", "config", "plan", "jsw1"); !strings.Contains(out, "CONSISTENT") {
+		t.Errorf("a scope that renders no SNMP:\n%s%s", out, b.sb.stderr())
+	}
+	b.sb.cfgRun("example-ro\n", []string{"scope", "snmp", "lab", "community", "--stdin"}, nil, "SUDO_USER=alice")
+	serve("")
+	if out := b.run("device", "config", "plan", "jsw1"); !strings.Contains(out, "CONSISTENT") {
+		t.Fatalf("in sync, not deactivated:\n%s%s", out, b.sb.stderr())
+	}
+	serve("deactivate snmp\n")
+	out := b.run("device", "config", "plan", "jsw1")
+	flat := strings.Join(strings.Fields(strings.ReplaceAll(out, "\n# ", "\n")), " ") // the plan wraps its warnings
+	if strings.Contains(out, "CONSISTENT") || !strings.Contains(flat, "'snmp' is deactivated on the device, so tacctl's statement is not live: type 'activate snmp' yourself") {
+		t.Errorf("the plan:\n%s%s", out, b.sb.stderr())
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "set snmp") || strings.HasPrefix(l, "delete snmp") || strings.HasPrefix(l, "activate") {
+			t.Errorf("a line is typed: %s", l)
+		}
+	}
+	if out := b.run("device", "config", "list"); !strings.Contains(out, "differs") || !strings.Contains(out, "snmp") {
+		t.Errorf("the list:\n%s", out)
+	}
+}

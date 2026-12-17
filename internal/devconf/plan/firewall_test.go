@@ -603,3 +603,136 @@ func TestFirewallPlanNeverRemovesAndNeverAttaches(t *testing.T) {
 		}
 	}
 }
+
+// A term holds one counter and one policer, so the set of another name
+// replaces the device's: the plan says so, does not list the old one as kept,
+// and the back-out puts it back, so that the device is as it was.
+func TestFirewallPlanReplacesTheCounterAndThePolicer(t *testing.T) {
+	const pre = "set firewall family inet filter edge-in term icmp then "
+	// both policers are defined: a term that uses one the device lacks is held
+	const pol = "set firewall policer slow if-exceeding bandwidth-limit 1m\nset firewall policer slow then discard\n" +
+		"set firewall policer fast if-exceeding bandwidth-limit 10m\nset firewall policer fast then discard\n"
+	device := fwDevice(t, fwReal+pre+"count old\n"+pre+"policer slow\n"+pre+"log\n"+fwLo0+pol)
+	d := fwPlan(t, device, pre+"count new\n"+pre+"policer fast\n", fwOpt)
+	if got := lines(d, "firewall"); len(got) != 2 || got[0] != pre+"count new" || got[1] != pre+"policer fast" {
+		t.Fatalf("lines %q", got)
+	}
+	for _, w := range []string{
+		"the term icmp of the firewall filter edge-in (inet) has 'count old' on the device: a term holds one count, so 'count new' replaces it",
+		"has 'policer slow' on the device: a term holds one policer, so 'policer fast' replaces it"} {
+		if !fwHas(d.Warnings, w) {
+			t.Errorf("no warning %q: %q", w, d.Warnings)
+		}
+	}
+	kept := func(d Delta, stmt string) bool {
+		for _, k := range d.Kept {
+			if k.Text == stmt {
+				return true
+			}
+		}
+		return false
+	}
+	if kept(d, pre+"count old") || kept(d, pre+"policer slow") || !kept(d, pre+"log") {
+		t.Errorf("kept: %+v", d.Kept)
+	}
+	rep := strings.Join(strings.Fields(strings.ReplaceAll(Report(d, Header{}, Wrapper{}), "\n#", "\n")), " ")
+	if !strings.Contains(rep, "different: the firewall filter edge-in: 2 statements") || !strings.Contains(rep, "'count new' replaces it") ||
+		!strings.Contains(rep, "Kept: firewall 12 statements") {
+		t.Errorf("the report does not say what is replaced:\n%s", rep)
+	}
+	// the device's own difference shows the old names go: no change outside
+	// the plan, which an apply would stop at; the counter of another term is one
+	cmp := func(term string) CompareText {
+		c, err := ParseCompare("[edit firewall family inet filter edge-in term " + term + " then]\n-    count old;\n+    count new;\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if un := cmp("icmp").Unexplained(d); len(un) != 0 {
+		t.Errorf("the replaced counter is a change outside the plan: %q", un)
+	}
+	if un := cmp("allow-ntp").Unexplained(d); len(un) != 2 {
+		t.Errorf("the counter of another term is explained: %q", un)
+	}
+	before := ParseJunos(device)
+	cfg := ParseJunos(device)
+	if err := cfg.Apply(d.Lines); err != nil {
+		t.Fatal(err)
+	}
+	after := strings.Join(cfg.Statements(), "\n")
+	if strings.Contains(after, pre+"count old") || strings.Contains(after, pre+"policer slow") {
+		t.Errorf("the device holds two of one:\n%s", after)
+	}
+	if err := cfg.Apply(d.Backout); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(cfg.Statements(), "\n"), strings.Join(before.Statements(), "\n"); got != want {
+		t.Errorf("after the back-out:\n%s\nwant\n%s", got, want)
+	}
+
+	// nothing to replace: the back-out takes the counter away, and the plan
+	// says nothing of a replacement
+	device = fwDevice(t, fwReal+fwLo0)
+	d = fwPlan(t, device, pre+"count new\n", fwOpt)
+	if len(lines(d, "firewall")) != 1 || fwHas(d.Warnings, "replaces it") {
+		t.Errorf("lines %q, warnings %q", lines(d, "firewall"), d.Warnings)
+	}
+	cfg = ParseJunos(device)
+	if err := cfg.Apply(append(d.Lines, d.Backout...)); err != nil || strings.Contains(cfg.Text(), "count new") {
+		t.Errorf("after the back-out (%v):\n%s", err, cfg.Text())
+	}
+}
+
+// A replacement the joint judgement holds back with the rest of the filter's
+// lines leaves the device's counter where it is: kept, and no word of a
+// replacement.
+func TestFirewallPlanHeldBackReplacesNoCounter(t *testing.T) {
+	const pre = "set firewall family inet filter edge-in term "
+	dev := fwDevice(t, jp+"a from source-prefix-list mgmt-hosts\n"+jp+"a then count old\n"+jp+"a then accept\n"+jp+"b from source-prefix-list ops-hosts\n"+jp+"b then accept\n"+jp+"rest then discard\n"+
+		"set policy-options prefix-list mgmt-hosts 192.0.2.9/32\nset policy-options prefix-list ops-hosts 198.51.100.0/24\n"+fwLo0)
+	b := jp + "a then count new\n" + jp + "b from source-prefix-list ops-hosts\n" + jp + "b then discard\n"
+	l := "set policy-options prefix-list mgmt-hosts 192.0.2.9/32\n"
+	d := jointPlan(t, dev, b, b, l, l, []devices.Removal{poRemoval("mgmt-hosts", "198.51.100.0/24")}, jointOpt)
+	if got := lines(d, "firewall"); len(got) != 0 || fwHas(d.Warnings, "replaces it") {
+		t.Fatalf("lines %q, warnings %q", got, d.Warnings)
+	}
+	n := 0
+	for _, k := range d.Kept {
+		if k.Text == pre+"a then count old" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the device's counter is listed as kept %d times: %+v", n, d.Kept)
+	}
+}
+
+// A filter the plan creates whole is backed out with one delete, and a comment
+// line before it says what the delete takes and when the commit fails; the
+// back-out of a term has no such line.
+func TestFirewallBackoutOfAFilterCreatedWholeSaysToLookFirst(t *testing.T) {
+	block := `set firewall family inet filter edge-new term icmp from protocol icmp
+set firewall family inet filter edge-new term icmp then accept
+set firewall family inet filter edge-new term rest then discard
+`
+	d := fwPlan(t, fwDevice(t, fwReal+fwLo0), block, fwOpt)
+	var bo []Line
+	for i, l := range d.Backout {
+		if strings.HasPrefix(l.Text, "delete firewall") {
+			bo = append(bo, d.Backout[max(i-1, 0)], l)
+		}
+	}
+	if len(bo) != 2 || bo[0].Op != OpComment || bo[1].Op != OpDelete || bo[1].Text != "delete firewall family inet filter edge-new" {
+		t.Fatalf("the back-out: %q", shownLines(bo))
+	}
+	for _, want := range []string{"the filter edge-new (inet) was created by this plan", "look at it first", "every term added to it since", "the commit fails while the filter is attached"} {
+		if !strings.Contains(bo[0].Text, want) {
+			t.Errorf("the comment lacks %q: %s", want, bo[0].Text)
+		}
+	}
+	d = fwPlan(t, fwDevice(t, fwReal+fwLo0), fwSNMP, fwOpt)
+	if got := strings.Join(shownLines(d.Backout), "\n"); !strings.Contains(got, "delete firewall family inet filter edge-in term allow-snmp") || strings.Contains(got, "was created by this plan: look") {
+		t.Errorf("the back-out of a term: %s", got)
+	}
+}

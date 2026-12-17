@@ -654,6 +654,101 @@ func TestRemovalNeverOpensACommunityToEveryAddress(t *testing.T) {
 	notTyped(t, d, "a client list that is not known to hold an address")
 }
 
+// The last client goes only when the community's client list holds an address
+// in force once the plan is typed: on the device and left there, or typed by
+// this very plan. One the plan holds back or leaves out is none.
+func TestRemovalOfTheLastClientReadsTheClientListAfterThePlan(t *testing.T) {
+	const last = "set snmp community example-ro client-list-name pollers\nset snmp community example-ro clients 192.0.2.11/32\n"
+	const entry = "set policy-options prefix-list pollers 198.51.100.7/32"
+	const off = "set policy-options prefix-list pollers 203.0.113.9/32\ndeactivate policy-options prefix-list pollers 203.0.113.9/32\n"
+	rend := snmpRendering(snmpRem("example-ro", "192.0.2.11/32"))
+	lists := poRendering([]string{"pollers 198.51.100.7/32"})
+	for _, c := range []struct {
+		name, dev string
+		opt       Options
+		secs      []devices.Section
+		typed     bool
+	}{
+		{"an active entry", last + entry + "\n", Options{}, []devices.Section{rend, lists}, true},
+		{"an entry this plan types", last, Options{}, []devices.Section{rend, lists}, true},
+		{"an entry of a plan of the snmp section alone", last, Options{Sections: []string{devconf.SectionSNMP}}, []devices.Section{rend, lists}, false},
+		{"a client list with no address", last + "set snmp client-list pollers\n", Options{}, []devices.Section{rend}, false},
+		{"a client list that only denies", last + "set snmp client-list pollers 198.51.100.0/24 restrict\n", Options{}, []devices.Section{rend}, false},
+		{"a prefix list with no entry", last + "set policy-options prefix-list pollers\n", Options{}, []devices.Section{rend, lists}, true},
+		{"the entry is deactivated", last + entry + "\ndeactivate policy-options prefix-list pollers 198.51.100.7/32\n", Options{}, []devices.Section{rend, lists}, false},
+		{"the list is deactivated and the plan holds its entry back", last + "set policy-options prefix-list pollers 203.0.113.9/32\ndeactivate policy-options prefix-list pollers\n", Options{}, []devices.Section{rend, lists}, false},
+		{"the client-list-name is deactivated", last + entry + "\ndeactivate snmp community example-ro client-list-name\n", Options{}, []devices.Section{rend, lists}, false},
+		{"the list's only active entry is required absent too and held back", last + entry + "\n" + off, Options{},
+			[]devices.Section{rend, poRendering(nil, poRemoval("pollers", "198.51.100.7/32"))}, true},
+		{"the only other entry is deactivated", last + off, Options{}, []devices.Section{rend, poRendering([]string{"pollers 203.0.113.9/32"})}, false},
+		{"a client whose restrict flag is deactivated stays", last + "set snmp community example-ro clients 203.0.113.0/24 restrict\ndeactivate snmp community example-ro clients 203.0.113.0/24 restrict\n", Options{}, []devices.Section{rend}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := absPlan(t, c.dev, c.opt, c.secs...)
+			var got []string
+			for _, l := range removalLines(d) {
+				if strings.Contains(l, " snmp ") {
+					got = append(got, l)
+				}
+			}
+			if c.typed {
+				if len(got) != 1 || hasWarning(d, "not removed", "with no client") {
+					t.Errorf("not typed: %q %q", got, d.Warnings)
+				}
+				return
+			}
+			if len(got) != 0 || !hasWarning(d, "not removed", "clients 192.0.2.11/32", "with no client", "answer") {
+				t.Errorf("typed %q, warnings %q", got, d.Warnings)
+			}
+			held := false
+			for _, h := range d.Held {
+				held = held || h.Subject == snmpHeldSubject && strings.Contains(h.Why, "with no client")
+			}
+			if !held {
+				t.Errorf("held back: %+v", d.Held)
+			}
+			for _, sp := range d.Sections {
+				n := 0
+				for _, l := range d.Lines {
+					if l.Section == sp.Name {
+						n++
+					}
+				}
+				if sp.Statements != n || sp.Name == devconf.SectionSNMP && n == 0 && sp.State == StatePlanned {
+					t.Errorf("section %s: %d statements (%s), %d lines", sp.Name, sp.Statements, sp.State, n)
+				}
+			}
+			if strings.Contains(strings.Join(d.Warnings, " ")+strings.Join(d.Withheld, " "), "example-ro") {
+				t.Errorf("a string is shown: %q %q", d.Warnings, d.Withheld)
+			}
+		})
+	}
+}
+
+// A restrict flag that alone is deactivated lets the address in: the removal
+// is held back as deactivated and never called the removal of a denied one, and
+// an add line of that client is held for its flag, not typed to no effect.
+func TestAClientWhoseRestrictFlagIsDeactivated(t *testing.T) {
+	dev := "set snmp community example-ro clients 192.0.2.11/32 restrict\nset snmp community example-ro clients 192.0.2.10/32\ndeactivate snmp community example-ro clients 192.0.2.11/32 restrict\n"
+	d := absPlan(t, dev, Options{}, snmpRendering(snmpRem("example-ro", "192.0.2.11/32")))
+	notTyped(t, d, "a client whose flag is deactivated")
+	if !hasWarning(d, "not removed", "restrict flag", "let in today") || hasWarning(d, "denied today") {
+		t.Errorf("warnings: %q", d.Warnings)
+	}
+	add := devices.Section{Name: devconf.SectionSNMP, Lines: []string{"set snmp community example-ro clients 192.0.2.11/32"},
+		Secret: []bool{true}, Block: []bool{true}, Added: []bool{true}}
+	d = absPlan(t, dev, Options{}, add)
+	if len(d.Lines) != 0 || !slices.ContainsFunc(d.Withheld, func(w string) bool { return strings.HasPrefix(w, addedFlagPrefix) }) {
+		t.Errorf("the add line: %+v, withheld %q", d.Lines, d.Withheld)
+	}
+	// such a client counts as one the community has
+	add.Lines = []string{"set snmp community example-ro clients 198.51.100.7/32"}
+	d = absPlan(t, strings.Replace(dev, "set snmp community example-ro clients 192.0.2.10/32\n", "", 1), Options{}, add)
+	if len(d.Lines) != 1 {
+		t.Errorf("the community has a client: %+v, withheld %q", d.Lines, d.Withheld)
+	}
+}
+
 func TestRemovalCountsTheClientsThePlanAdds(t *testing.T) {
 	rm := snmpRem("example-ro", "192.0.2.11/32")
 	add := devices.Section{Name: devconf.SectionSNMP, Removals: []devices.Removal{rm},
