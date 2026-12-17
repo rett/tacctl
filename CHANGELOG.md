@@ -437,8 +437,10 @@ current behaviour; this file is where history lives.
     `--backout` and for a WTI unit. A community a block owns whole still loses
     what the block does not state, with the same warning. The management
     filter's `permit-snmp` term carries the clients of an SNMP block too and
-    is not a block statement: when it would change, the plan warns and names
-    `--section mgmt-acl`. On every Junos plan, with or without `--blocks`,
+    is not a block statement: on a device that has that filter, when the term
+    would change and the plan types something of SNMP, the plan warns and
+    names `--section mgmt-acl` (never on a device with its own filters only,
+    nor on a plan that changes nothing of SNMP). On every Junos plan, with or without `--blocks`,
     an SNMP client of the rendering or of a block that the device will have
     after the plan is a warning that names the client and a filter of the
     device on `lo0` or a management port (found by the device's own

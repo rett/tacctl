@@ -376,9 +376,6 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 
 	d := Delta{Vendor: fam, Scope: opt.Scope, InheritanceChecked: len(plain.Sections) > 0, BreakglassHeld: opt.BreakglassHeld,
 		origins: originsBySection(expected), BlocksOnly: opt.Blocks, OtherDifferences: other}
-	if permitSNMPTerm {
-		d.Warnings = appendNew(d.Warnings, permitSNMPWarning)
-	}
 	if fam == devconf.FamilyIOS {
 		d.Syntax = opt.Syntax
 		if opt.RestorePoint != nil {
@@ -505,6 +502,13 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 	// the poller away after the plan (D342, pollers.go): a warning, nothing
 	// held, with or without --blocks
 	d.Warnings = appendNew(d.Warnings, p.pollerWarnings(&d)...)
+	// the management filter's permit-snmp term that --blocks leaves (D342):
+	// said only when the plan types something of SNMP
+	if permitSNMPTerm && slices.ContainsFunc(d.Lines, func(l Line) bool {
+		return l.Section == devconf.SectionSNMP && (l.Op == OpSet || l.Op == OpDelete)
+	}) {
+		d.Warnings = appendNew(d.Warnings, permitSNMPWarning)
+	}
 	// The system block's NTP key lines have not been run on a device (its
 	// other lines and the SNMP block's were pasted and read back on IOS 12.4,
 	// 15.6 and IOS-XE 16.7): the report says so where the block has them.

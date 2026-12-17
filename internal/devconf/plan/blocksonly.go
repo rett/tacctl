@@ -275,11 +275,16 @@ const permitSNMPWarning = "the management filter's permit-snmp term would change
 // udp port 161 from the SNMP clients (devices/juniper.go).
 const snmpPermitTerm = " term permit-snmp "
 
-// mgmtPermitSNMPChanges reports whether the comparison of the management
-// filter has a difference in the permit-snmp term.
+// mgmtPermitSNMPChanges reports whether the device has tacctl's management
+// filter (a term of it is on the device) and its comparison has a difference
+// in the permit-snmp term. A device without the filter (its own filters on
+// lo0, or none) has no such term to leave.
 func mgmtPermitSNMPChanges(results []devconf.SectionResult) bool {
+	onDevice := func(l devconf.DiffLine) bool {
+		return (l.Op == devconf.OpSame || l.Op == devconf.OpExtra) && strings.HasPrefix(l.Text, "set firewall ") && strings.Contains(l.Text, " term ")
+	}
 	for _, r := range results {
-		if r.Name != devconf.SectionMgmtACL {
+		if r.Name != devconf.SectionMgmtACL || r.State == devconf.StateMissing || !slices.ContainsFunc(r.Lines, onDevice) {
 			continue
 		}
 		for _, l := range r.Lines {

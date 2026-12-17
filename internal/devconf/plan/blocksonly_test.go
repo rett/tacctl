@@ -239,14 +239,16 @@ func TestBlocksOnlyUsageErrors(t *testing.T) {
 }
 
 // The management filter's permit-snmp term carries a block's clients and is
-// not a block statement: when it would change, --blocks leaves it and warns,
-// naming --section mgmt-acl. A plan that does not change it says nothing.
+// not a block statement: when the device has the filter, the plan would change
+// the term and the plan types something of SNMP, --blocks leaves the term and
+// warns, naming --section mgmt-acl. A plan that changes nothing of SNMP, or a
+// device without tacctl's management filter, says nothing of it.
 func TestBlocksOnlyWarnsOfAPermitSNMPTermItLeaves(t *testing.T) {
 	f := blockFixture(t)
 	term := "set firewall family inet filter MGMT-ACL term permit-snmp from source-address 198.51.100.0/24"
-	d := planJ(t, f, func(c *JunosConfig) { c.Remove(term) }, blocksOpt)
-	if len(lines(d, "")) != 0 {
-		t.Errorf("--blocks types %q", lines(d, ""))
+	d := planJ(t, f, func(c *JunosConfig) { c.Remove(term); c.Remove(blockStatementGone) }, blocksOpt)
+	if got := lines(d, ""); len(got) != 1 || len(lines(d, "snmp")) != 1 {
+		t.Errorf("--blocks types %q", got)
 	}
 	if !slices.Contains(d.Warnings, permitSNMPWarning) || !strings.Contains(permitSNMPWarning, "--section mgmt-acl") {
 		t.Errorf("warnings: %q", d.Warnings)
@@ -254,14 +256,45 @@ func TestBlocksOnlyWarnsOfAPermitSNMPTermItLeaves(t *testing.T) {
 	if d.OtherDifferences != baselineOther+1 {
 		t.Errorf("%d other differences", d.OtherDifferences)
 	}
+	// the term alone differs: the plan types nothing of SNMP
+	d = planJ(t, f, func(c *JunosConfig) { c.Remove(term) }, blocksOpt)
+	if len(lines(d, "")) != 0 || slices.Contains(d.Warnings, permitSNMPWarning) {
+		t.Errorf("a plan with no SNMP line: types %q, warnings %q", lines(d, ""), d.Warnings)
+	}
+	// a device without tacctl's management filter
+	d = planJ(t, f, func(c *JunosConfig) {
+		c.stmts = slices.DeleteFunc(c.stmts, func(s jstmt) bool { return slices.Contains(s.path, "MGMT-ACL") })
+		c.Remove(blockStatementGone)
+	}, blocksOpt)
+	if len(lines(d, "snmp")) != 1 || slices.Contains(d.Warnings, permitSNMPWarning) {
+		t.Errorf("no management filter: types %q, warnings %q", lines(d, ""), d.Warnings)
+	}
 	d = planJ(t, f, func(c *JunosConfig) {
 		c.Remove("set firewall family inet filter MGMT-ACL term permit-mgmt from source-address 198.51.100.0/24")
+		c.Remove(blockStatementGone)
 	}, blocksOpt)
 	if slices.Contains(d.Warnings, permitSNMPWarning) {
 		t.Errorf("a warning of the permit-snmp term: %q", d.Warnings)
 	}
 	if d := planJ(t, f, nil, blocksOpt); slices.Contains(d.Warnings, permitSNMPWarning) {
 		t.Errorf("a device that agrees warns: %q", d.Warnings)
+	}
+}
+
+// The owner's device has its own filter on lo0 and no management filter of
+// tacctl's: a --blocks plan of a list entry says nothing of permit-snmp.
+func TestBlocksOnlyNoPermitSNMPWarningWithoutTheManagementFilter(t *testing.T) {
+	var keep []string
+	for _, l := range strings.Split(fwDevice(t, ownerDeny), "\n") {
+		if !strings.Contains(l, "MGMT-ACL") {
+			keep = append(keep, l)
+		}
+	}
+	o := jointOpt
+	o.Blocks = true
+	d := jointPlan(t, strings.Join(keep, "\n"), "", "", fwLists, fwLists+"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n", nil, o)
+	if len(typedLines(d)) != 1 || slices.Contains(d.Warnings, permitSNMPWarning) {
+		t.Errorf("typed %q, warnings %q", typedLines(d), d.Warnings)
 	}
 }
 

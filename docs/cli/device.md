@@ -636,10 +636,11 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         planned, guarded, backed out and proved, and nothing else of what tacctl renders is. A
         device whose blocks are right but that differs elsewhere reads `CONSISTENT: nothing to
         paste; blocks only: N other differences left`. The back-out kept from the plan says it
-        covers the blocks only. When the management filter's `permit-snmp` term (it carries the
-        clients of an SNMP block too) would change, `--blocks` leaves it and warns, naming
-        `--section mgmt-acl`; an SNMP client that a filter of the device on `lo0` or a management
-        port may turn away after the plan is warned of as without `--blocks`
+        covers the blocks only. On a device that has the management filter, when its
+        `permit-snmp` term (it carries the clients of an SNMP block too) would change and the plan
+        types something of SNMP, `--blocks` leaves it and warns, naming `--section mgmt-acl`; an
+        SNMP client that a filter of the device on `lo0` or a management port may turn away after
+        the plan is warned of as without `--blocks`
         (devices/configuration.md, "The SNMP pollers"). Not with `--converge` or `--backout`, not
         for a WTI unit; `--section` must name a section with a block
     --converge
