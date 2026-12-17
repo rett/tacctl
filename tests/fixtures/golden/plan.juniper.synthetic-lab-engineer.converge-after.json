@@ -80,6 +80,17 @@
     "set snmp community \u003cother:1\u003e authorization read-only",
     "set snmp trap-group \u003cother:2\u003e targets 192.0.2.50"
   ],
+  "held_back": [
+    {
+      "subject": "the snmp section",
+      "why": "not visible to class EN-CLASS: 'snmp' (snmp-control)",
+      "statements": [
+        "set snmp description \"Core switch\"",
+        "set snmp community \u003cother:1\u003e authorization read-only",
+        "set snmp trap-group \u003cother:2\u003e targets 192.0.2.50"
+      ]
+    }
+  ],
   "warnings": [],
   "holds_secret": false,
   "converge": true,

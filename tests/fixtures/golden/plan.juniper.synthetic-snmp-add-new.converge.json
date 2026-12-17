@@ -163,6 +163,15 @@
   "withheld": [
     "community with no client, not typed (its first client would shut out every other address): set snmp community \u003csecret:2\u003e clients 203.0.113.9/32"
   ],
+  "held_back": [
+    {
+      "subject": "the SNMP clients",
+      "why": "community with no client (its first client would shut out every other address)",
+      "statements": [
+        "set snmp community \u003csecret:2\u003e clients 203.0.113.9/32"
+      ]
+    }
+  ],
   "warnings": [
     "community \u003csecret:2\u003e has no client on this device, so it answers every address, and its first client would shut out every other poller: not typed. State the community with set in the block (tacctl then owns it whole), or add the client by hand",
     "community \u003csecret:3\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more",

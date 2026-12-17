@@ -344,9 +344,13 @@ current behaviour; this file is where history lives.
     held back in part said nothing of the rest. The line of the device now
     names it, after what the line says (`no change; held back, not typed:
     ...`, `checked: ...; check ok; held back, not typed: ...`), for the
-    removals, the entries added to a list and the terms of a filter alike:
-    per filter or list, the reason once and each statement named, in the check,
-    the review and the apply. The summary counts the devices with something
+    removals, the entries added to a list (one the device holds deactivated
+    included), the SNMP clients an `add` line states (`held back, not typed: the
+    SNMP clients: community with no client (its first client would shut out
+    every other address): 'set snmp community <secret:1> clients ...'`) and the
+    terms of a filter alike: per filter or list, the reason once and each
+    statement named, a community string as its mark, in the check, the review
+    and the apply. The summary counts the devices with something
     held back beside their words (`1 no change, 1 with changes held back`),
     and the JSON has `held_back` in the summary and in each device's object.
     The exit status is what it was: a held-back change is no failure. A line
@@ -354,7 +358,10 @@ current behaviour; this file is where history lives.
     `no change; held back, not typed: the prefix list <name>: <reason>:
     'delete policy-options prefix-list <name> <entry>'`. `device config plan`
     says why a term is not typed on its item (`Not typed: <reason>`, not "cannot
-    change") and warns per filter, and its JSON has `held_back`. The manual
+    change") and warns per filter, and its JSON has `held_back`, also without any
+    of the new blocks: for a person whose login class cannot see `snmp` (or the
+    part of `system` a block states) it holds the statements `withheld` lists,
+    with the class and the missing permission as the reason. The manual
     page, `docs/devices/configuration.md` and `docs/devices/planning.md` say so.
 
 ## 0.2.30 (2026-11-10)
