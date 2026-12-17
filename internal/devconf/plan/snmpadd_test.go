@@ -404,10 +404,7 @@ func TestSetLinesUnderADeactivatedSNMPHierarchyAreTypedWithAWarning(t *testing.T
 	before := addPlan(t, dropLocation, Options{})
 	after := addPlan(t, func(c *JunosConfig) { dropLocation(c); c.Add("deactivate snmp") }, Options{})
 	want := lines(before, "snmp")
-	var typed []string
-	for _, l := range lines(after, "snmp") {
-		typed = append(typed, l)
-	}
+	typed := lines(after, "snmp")
 	if !slices.Contains(typed, `set snmp location "Rack 4, DC1"`) {
 		t.Fatalf("the location is not typed: %q", typed)
 	}

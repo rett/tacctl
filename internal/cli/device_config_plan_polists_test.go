@@ -146,10 +146,7 @@ func TestKeptBackoutOfACreatedListDeletesTheEntryNotTheList(t *testing.T) {
 	b.mustRun("device", "config", "plan", "lab-j", "--section", "policy-options")
 	// somebody creates the list and the paste is made: the device holds the
 	// entry of another person and the block's entry
-	var have []string
-	for _, l := range strings.Split(strings.TrimSpace(b.expected("lab-j")), "\n") {
-		have = append(have, l)
-	}
+	have := strings.Split(strings.TrimSpace(b.expected("lab-j")), "\n")
 	text := strings.Join(have, "\n") + "\nset policy-options prefix-list snmp-pollers 203.0.113.9/32\n"
 	b.serve("juniper", text)
 	b.servePlain(text)
