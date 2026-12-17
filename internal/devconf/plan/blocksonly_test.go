@@ -450,3 +450,26 @@ func TestBlocksOnlyWarnsOfAPollerTheDevicesFilterTurnsAway(t *testing.T) {
 		t.Errorf("snmp lines: %q", got)
 	}
 }
+
+// The IOS system block is a block's whole: the new device gets its lines as
+// without --blocks, and the aaa section it lacks is counted, not typed.
+func TestBlocksOnlyIOSSystemBlock(t *testing.T) {
+	f := fixtureNamed(t, "cisco.synthetic-system-new")
+	exp, cur, plain := f.load(t)
+	wide, err := Plan(f.vendor, exp, cur, plain, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := f.options()
+	o.Blocks = true
+	only, err := Plan(f.vendor, exp, cur, plain, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := lines(only, "system"), lines(wide, "system"); !slices.Equal(got, want) || len(got) != 11 {
+		t.Errorf("the system lines:\n%q\nwithout --blocks:\n%q", got, want)
+	}
+	if len(lines(wide, "aaa")) == 0 || len(lines(only, "aaa")) != 0 || only.OtherDifferences == 0 {
+		t.Errorf("aaa: %d lines (without --blocks %d), %d other differences", len(lines(only, "aaa")), len(lines(wide, "aaa")), only.OtherDifferences)
+	}
+}
