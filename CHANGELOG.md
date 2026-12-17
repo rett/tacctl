@@ -330,9 +330,14 @@ current behaviour; this file is where history lives.
     and its lists (the entries removed by `absent` lines, the terms of the
     `firewall` block, a second list: item 10), and withhold the entry with the
     reason when an accepted flow would be refused; a pull recorded before the
-    lists were followed to their filters types the entry with a warning that
-    says to pull again. A list no filter reads is added as before. The manual page and
-    `docs/devices/configuration.md` say so.
+    lists were followed to their filters types the entry in a plan with a warning that
+    says to pull again (an apply plans from its own read and holds the entry
+    back without that), and a list used by more statements than a pull
+    records is not added to, in a plan or an apply. A list no filter reads is
+    added as before. `device config apply` now passes the record of the
+    filters its own read made to the planner, so the section `firewall` is
+    planned in an apply and not left out as if no filter was recorded. The
+    manual page and `docs/devices/configuration.md` say so.
 
 ## 0.2.30 (2026-11-10)
 

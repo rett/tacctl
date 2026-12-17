@@ -9551,7 +9551,9 @@ ssh accepted from every address, and
 .B apply
 without
 .B \-\-from
-withholds the change of an attached filter. A pull recorded before the block was
+withholds the change of an attached filter. An entry added to a list that is used
+by more statements than a pull records is not typed, in a plan or an apply, as a
+removal is not. A pull recorded before the block was
 set says to pull again, and a filter the block names that the pull did not look
 at is held back as unread, not created whole. The back\-out deletes the terms the
 plan created and puts back the action and the order it replaced.

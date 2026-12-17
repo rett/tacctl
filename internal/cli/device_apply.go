@@ -398,7 +398,7 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 		return nil, err
 	}
 	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces, PolicyLists: ext.PolicyLists, PolicyVisible: ext.PolicyVisible,
-		Removals: ext.Removals, Refs: ext.Refs}
+		Removals: ext.Removals, Refs: ext.Refs, FWRefs: ext.FWRefs}
 	var plainView devconf.Extracted
 	if plainRaw != "" {
 		// A view that does not extract is no view (as the pull's): the plan

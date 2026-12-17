@@ -46,18 +46,26 @@ func (p *planner) guardAdditions(name string, r devconf.SectionResult, held []jl
 	}
 	sort.Strings(lists)
 	var judged []string
+	// blocked are the lists whose additions are not typed because what reads
+	// them cannot be told: what cannot be told is refused, as for a removal
+	blocked := map[string]string{}
 	for _, l := range lists {
+		pull := " (run `tacctl device config pull " + p.deviceName() + "`)"
 		switch {
+		case !refs.Reads(l) && p.opt.Apply:
+			// an apply plans from the read it made itself, which has them; a
+			// record that has not is not planned from
+			blocked[l] = "the read of this device did not look for the firewall filters that read the prefix list " + l + ", so a lock-out cannot be ruled out"
 		case !refs.Reads(l):
 			o.warnings = appendNew(o.warnings, "the pull of this device did not look for the firewall filters that read the prefix list "+l+
 				", so whether the entries added to it can cut off a login was not checked: pull the device again (`tacctl device config pull "+p.deviceName()+"`)")
 		case refs.Truncated:
-			o.warnings = appendNew(o.warnings, "the device has more uses of the prefix list "+l+" than a pull keeps, so whether the entries added to it can cut off a login was not checked")
+			blocked[l] = "the list " + l + " is used by more statements than a pull records, so a lock-out cannot be ruled out" + pull
 		case len(usesOf(refs, l))+len(mayUsesOf(refs, l)) > 0:
 			judged = append(judged, l)
 		}
 	}
-	if len(judged) == 0 {
+	if len(judged) == 0 && len(blocked) == 0 {
 		return sets
 	}
 
@@ -74,9 +82,18 @@ func (p *planner) guardAdditions(name string, r devconf.SectionResult, held []jl
 		}
 	}
 	var out removalOut
-	ctx := p.lockContext(r, held, have, &out)
-	after := ctx.lists
 	drop := map[int]string{}
+	for l, why := range blocked {
+		for _, i := range adds[l] {
+			drop[i] = why
+		}
+	}
+	var ctx *lockCtx
+	var after filtereval.Lists
+	if len(judged) > 0 {
+		ctx = p.lockContext(r, held, have, &out)
+		after = ctx.lists
+	}
 	for _, l := range judged {
 		before := after.Clone()
 		le := before[l]

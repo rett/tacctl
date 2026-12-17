@@ -157,6 +157,28 @@ func (p *planner) flows() (fl []flow, fromGiven, bad bool) {
 	return append(fl, p.authFlows()...), fromGiven, bad
 }
 
+// usableRefs is the record of the uses of the lists, nil when there is none or
+// when it holds fewer uses than the device has (it is cut off, and a part of
+// what applies a filter is not a basis to judge from). A cut record of the
+// lists is no reason to leave the firewall block unjudged, nor the other way
+// round: each is used when it is whole, and what a cut one hides is refused by
+// the guard of its own section (the additions and the removals are not typed;
+// the firewall section is not planned).
+func (p *planner) usableRefs() *devconf.PolicyRefs {
+	if r := p.cur.Refs; r != nil && !r.Truncated {
+		return r
+	}
+	return nil
+}
+
+// usableFWRefs is the same for the record of the filters of the firewall block.
+func (p *planner) usableFWRefs() *devconf.FirewallRefs {
+	if r := p.cur.FWRefs; r != nil && !r.Truncated {
+		return r
+	}
+	return nil
+}
+
 // jointBase are the statements of the device the joint judgement starts from:
 // every statement the pull recorded of the filters (the firewall section's and
 // those that read the lists), of the lists, and where they are applied.
@@ -173,13 +195,13 @@ func (p *planner) jointBase() (stmts []string, attach []string, loose []devconf.
 	}
 	add(p.cur.Sections[devconf.SectionFirewall].Lines...)
 	add(p.cur.Sections[devconf.SectionPolicyOptions].Lines...)
-	if r := p.cur.Refs; r != nil {
+	if r := p.usableRefs(); r != nil {
 		add(r.Filters...)
 		add(r.Other...)
 		attach = append(attach, r.Attach...)
 		loose = append(loose, r.MayAttach...)
 	}
-	if r := p.cur.FWRefs; r != nil {
+	if r := p.usableFWRefs(); r != nil {
 		add(r.Lists...)
 		for _, a := range r.Attach {
 			if !slices.Contains(attach, a) {
@@ -209,11 +231,8 @@ func firewallOnly(stmts []string) []string {
 // jointGuard judges the whole plan (see the top of the file) and takes the
 // lines it holds back out of the delta, with their reasons.
 func (p *planner) jointGuard(d *Delta) {
-	if p.fam != devconf.FamilyJunos || p.cur.Refs == nil && p.cur.FWRefs == nil {
-		return
-	}
-	if p.cur.Refs != nil && p.cur.Refs.Truncated || p.cur.FWRefs != nil && p.cur.FWRefs.Truncated {
-		return // the section guards say what they could not check
+	if p.fam != devconf.FamilyJunos || p.usableRefs() == nil && p.usableFWRefs() == nil {
+		return // nothing recorded that can be judged: the section guards say what they could not check
 	}
 	var idx []int
 	for i, l := range d.Lines {
