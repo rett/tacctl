@@ -85,6 +85,7 @@ type removalOut struct {
 	lines    []Line
 	warnings []string
 	withheld []string
+	held     []Held
 }
 
 // removalHeldPrefix starts the Delta.Withheld entry of a removal that is not
@@ -151,6 +152,11 @@ func (p *planner) junosRemovals(name string, exp devices.Section, r devconf.Sect
 		switch {
 		case it.why != "":
 			out.withheld = append(out.withheld, removalHeldPrefix+it.why+"): "+it.shown())
+			subject := snmpHeldSubject
+			if it.isPolicy() {
+				subject = listSubject(it.list())
+			}
+			out.held = addHeld(out.held, subject, it.why, "delete "+it.shown())
 			out.warnings = append(out.warnings, "not removed: '"+it.shown()+"' is required absent by the block, and "+it.why)
 			if p.removalWhy == nil {
 				p.removalWhy = map[string]string{}

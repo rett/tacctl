@@ -339,6 +339,24 @@ current behaviour; this file is where history lives.
     planned in an apply and not left out as if no filter was recorded. The
     manual page and `docs/devices/configuration.md` say so.
 
+12. **`device config apply` says what the lock-out guards held back.** A
+    device whose block was held back in whole printed `no change`, and one
+    held back in part said nothing of the rest. The line of the device now
+    names it, after what the line says (`no change; held back, not typed:
+    ...`, `checked: ...; check ok; held back, not typed: ...`), for the
+    removals, the entries added to a list and the terms of a filter alike:
+    per filter or list, the reason once and each statement named, in the check,
+    the review and the apply. The summary counts the devices with something
+    held back beside their words (`1 no change, 1 with changes held back`),
+    and the JSON has `held_back` in the summary and in each device's object.
+    The exit status is what it was: a held-back change is no failure. A line
+    that was `no change; removal not typed (<reason>): <entry>` is now
+    `no change; held back, not typed: the prefix list <name>: <reason>:
+    'delete policy-options prefix-list <name> <entry>'`. `device config plan`
+    says why a term is not typed on its item (`Not typed: <reason>`, not "cannot
+    change") and warns per filter, and its JSON has `held_back`. The manual
+    page, `docs/devices/configuration.md` and `docs/devices/planning.md` say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**

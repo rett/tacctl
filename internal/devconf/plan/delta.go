@@ -279,6 +279,9 @@ type Delta struct {
 	// device's TACACS+ path is not proven yet (the IOS command-authorization
 	// lines, D118 (12)), elided.
 	Withheld []string
+	// Held are the statements the guards of the policy-options, firewall and
+	// snmp sections did not type, per filter or list and reason (HeldBack).
+	Held []Held
 	// InheritanceChecked is false when no plain view was given: the plan
 	// then could not tell a group's statements from the device's own.
 	InheritanceChecked bool

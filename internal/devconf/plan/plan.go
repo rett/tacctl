@@ -264,6 +264,7 @@ type secOut struct {
 	warnings     []string
 	unattributed []string
 	withheld     []string
+	held         []Held
 	// replaced counts statements the plan supersedes (set in place).
 	presentSecrets, hiddenSecrets int
 	// presentKinds are the kinds (secretWhat) of the secrets counted in
@@ -562,6 +563,11 @@ func (d *Delta) merge(sp *SectionPlan, o secOut) {
 	d.Warnings = appendNew(d.Warnings, o.warnings...)
 	d.Unattributed = appendNew(d.Unattributed, o.unattributed...)
 	d.Withheld = appendNew(d.Withheld, o.withheld...)
+	for _, h := range o.held {
+		for _, st := range h.Statements {
+			d.Held = addHeld(d.Held, h.Subject, h.Why, st)
+		}
+	}
 	d.Inherited = appendNew(d.Inherited, o.inherited...)
 	// the steps repeat lines on purpose ('exit' ends each submode): kept as given
 	d.ByHand = append(d.ByHand, o.byHand...)

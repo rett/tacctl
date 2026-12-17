@@ -426,6 +426,7 @@ func (p *planner) dropHeld(d *Delta, idx []int, held map[int]string) {
 		case l.Section == devconf.SectionPolicyOptions && l.Removal:
 			shown := strings.TrimPrefix(l.Text, "delete ")
 			d.Withheld = appendNew(d.Withheld, removalHeldPrefix+why+"): "+shown)
+			d.Held = addHeld(d.Held, listSubjectOf(l.Text), why, "delete "+shown)
 			d.Warnings = appendNew(d.Warnings, "not removed: '"+shown+"' is required absent by the block, and "+why)
 			if p.removalWhy == nil {
 				p.removalWhy = map[string]string{}
@@ -435,10 +436,13 @@ func (p *planner) dropHeld(d *Delta, idx []int, held map[int]string) {
 			}
 		case l.Section == devconf.SectionPolicyOptions:
 			d.Withheld = appendNew(d.Withheld, additionHeldPrefix+why+"): "+l.Text)
+			d.Held = addHeld(d.Held, listSubjectOf(l.Text), why, l.Shown())
 			d.Warnings = appendNew(d.Warnings, "not added: '"+strings.TrimPrefix(l.Text, "set ")+"' would change what a firewall filter does, and "+why)
 		default:
 			fam, name, _ := fwLinePath(l)
 			d.Withheld = appendNew(d.Withheld, "the changes of the firewall filter "+name+" ("+fam+") are held back: "+why+": "+l.Text)
+			d.Warnings = appendNew(d.Warnings, "not typed: the changes of the firewall filter "+name+" ("+fam+") are held back, and "+why)
+			d.Held = addHeld(d.Held, fwSubject(fam, name), why, l.Shown())
 			if l.Op == OpDelete {
 				// the device's statement stays: it is its own, and listed
 				d.Kept = append(d.Kept, Kept{Section: devconf.SectionFirewall, Text: "set " + strings.TrimPrefix(l.Text, "delete ")})

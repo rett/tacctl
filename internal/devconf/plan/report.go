@@ -328,6 +328,13 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 			return addedActions[pre]
 		}
 	}
+	// a statement a guard of the block's sections held back says why, not
+	// that the login could not change it
+	for _, h := range d.Held {
+		if slices.Contains(h.Statements, stem) {
+			return "Not typed: " + h.Why + "."
+		}
+	}
 	for _, w := range d.Withheld {
 		if strings.HasSuffix(w, stem) || strings.HasPrefix(w, stem) {
 			switch {

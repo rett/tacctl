@@ -114,6 +114,7 @@ func (p *planner) guardAdditions(name string, r devconf.SectionResult, held []jl
 	for i, l := range sets {
 		if why, ok := drop[i]; ok {
 			o.withheld = append(o.withheld, additionHeldPrefix+why+"): "+l.Text)
+			o.held = addHeld(o.held, listSubjectOf(l.Text), why, l.Shown())
 			o.warnings = appendNew(o.warnings, "not added: '"+strings.TrimPrefix(l.Text, "set ")+"' would change what a firewall filter does, and "+why)
 			continue
 		}

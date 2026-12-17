@@ -9553,7 +9553,11 @@ without
 .B \-\-from
 withholds the change of an attached filter. An entry added to a list that is used
 by more statements than a pull records is not typed, in a plan or an apply, as a
-removal is not. A pull recorded before the block was
+removal is not. What a guard holds back is said: the report of a plan gives
+each statement not typed its reason (and the JSON has it as
+.BR held_back ),
+and the line of an apply says it per filter or list, the reason once, so a device
+with nothing typed is not read as already right. A pull recorded before the block was
 set says to pull again, and a filter the block names that the pull did not look
 at is held back as unread, not created whole. The back\-out deletes the terms the
 plan created and puts back the action and the order it replaced.
@@ -14479,6 +14483,22 @@ its registered name or hostname fails
 .RB ( "calls itself" ),
 another editor's staged or open configuration fails it
 .RB ( "other editors or staged changes" ).
+.PP
+A device whose plan held statements back says so on its line, after what the line
+says
+.RB ( "no change; held back, not typed:" " or " "checked: ...; held back, not typed:" ),
+per filter or list of the policy\-options and firewall blocks, the reason once and
+each statement named, in the check, the review and the apply. The summary counts
+them beside the words
+.RB ( "1 no change, 1 with changes held back" ;
+JSON
+.BR held_back ,
+in the summary and in the device's object, with
+.BR subject ,
+.B why
+and
+.BR statements ).
+Holding back changes no exit status.
 .PP
 The first Ctrl\-C starts no more devices and lets the running one finish, the
 second cancels: before the commit the candidate is discarded, after it the

@@ -457,6 +457,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 	rem := p.junosRemovals(name, exp, r, live, sets)
 	o.warnings = append(o.warnings, rem.warnings...)
 	o.withheld = append(o.withheld, rem.withheld...)
+	o.held = append(o.held, rem.held...)
 
 	// Extras.
 	for _, x := range live {

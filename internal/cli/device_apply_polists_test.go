@@ -105,7 +105,7 @@ func TestApplyOfAnAbsentLineKeepsTheAddressItComesFrom(t *testing.T) {
 		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nabsent policy-options prefix-list mgmt-hosts 127.0.0.1/32\n"), "--yes")
 	b.sb.expect(0, "", "")
 	code, out, errs := b.apply("example-sw1", "--section", "policy-options", "--check")
-	if strings.Contains(out, "1 delete") || !strings.Contains(out, "no change; removal not typed") || !strings.Contains(out, "protect-re") || !strings.Contains(out, "127.0.0.1") {
+	if strings.Contains(out, "1 delete") || !strings.Contains(out, "no change; held back, not typed: the prefix list") || !strings.Contains(out, "protect-re") || !strings.Contains(out, "127.0.0.1") {
 		t.Errorf("the delete is typed or the reason is not said: exit %d\n%s\n%s", code, out, errs)
 	}
 }
@@ -178,7 +178,7 @@ func TestApplyOfAnAbsentLineHoldsOnRealFilters(t *testing.T) {
 				"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nabsent policy-options prefix-list mgmt-hosts 127.0.0.1/32\n"), "--yes")
 			b.sb.expect(0, "", "")
 			code, out, errs := b.apply("example-sw1", "--section", "policy-options", "--check")
-			if strings.Contains(out, "1 delete") || !strings.Contains(out, "no change; removal not typed") || !strings.Contains(out, "protect-re") || !strings.Contains(out, "127.0.0.1") {
+			if strings.Contains(out, "1 delete") || !strings.Contains(out, "no change; held back, not typed: the prefix list") || !strings.Contains(out, "protect-re") || !strings.Contains(out, "127.0.0.1") {
 				t.Errorf("the delete is typed or the reason is not said: exit %d\n%s\n%s", code, out, errs)
 			}
 		})

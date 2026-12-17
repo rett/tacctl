@@ -149,9 +149,16 @@ func fwTermining(text string) bool {
 
 // fwHold withholds statements with the reason: one entry each, the reason, a
 // colon and the statement as it would be typed.
-func fwHold(o *secOut, reason string, texts ...string) {
+func fwHold(o *secOut, wf *fwmFilter, reason string, texts ...string) {
+	fwHoldAs(o, wf, reason, reason, texts...)
+}
+
+// fwHoldAs is fwHold with the reason the grouped list says (the subject is
+// named there already) apart from the one the flat entry says.
+func fwHoldAs(o *secOut, wf *fwmFilter, reason, heldWhy string, texts ...string) {
 	for _, t := range texts {
 		o.withheld = appendNew(o.withheld, reason+": "+t)
+		o.held = addHeld(o.held, fwSubject(wf.fam, wf.name), heldWhy, t)
 	}
 }
 
@@ -231,7 +238,7 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 		if !refs.Reads(wf.fam, wf.name) {
 			// the block names the filter and the pull did not look at it: it is
 			// not a filter the device lacks, and nothing of it is planned
-			fwHold(&o, "the firewall filter "+wf.name+" ("+wf.fam+") was added to the block after the pull of this device, so it was not read: run `tacctl device config pull "+
+			fwHold(&o, wf, "the firewall filter "+wf.name+" ("+wf.fam+") was added to the block after the pull of this device, so it was not read: run `tacctl device config pull "+
 				p.deviceName()+"` to plan it", fwAllLines(wf)...)
 			continue
 		}
@@ -246,7 +253,7 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 				for _, l := range lines {
 					texts = append(texts, l.Text)
 				}
-				fwHold(&o, "the changes of the firewall filter "+wf.name+" ("+wf.fam+") are held back: "+why, texts...)
+				fwHoldAs(&o, wf, "the changes of the firewall filter "+wf.name+" ("+wf.fam+") are held back: "+why, why, texts...)
 				continue
 			}
 		}
@@ -326,12 +333,12 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 	}
 
 	if df.deactWhole {
-		fwHold(o, strings.TrimSuffix(deactivatedWithheldPrefix, ": ")+" (the filter "+wf.name+")", fwAllLines(wf)...)
+		fwHold(o, wf, strings.TrimSuffix(deactivatedWithheldPrefix, ": ")+" (the filter "+wf.name+")", fwAllLines(wf)...)
 		return nil
 	}
 	if p.checked && p.fwInherited(df) {
 		o.inherited = append(o.inherited, "firewall family "+wf.fam+" filter "+wf.name)
-		fwHold(o, "the firewall filter "+wf.name+" ("+wf.fam+") is supplied in part by a configuration group: change the group by hand", fwAllLines(wf)...)
+		fwHold(o, wf, "the firewall filter "+wf.name+" ("+wf.fam+") is supplied in part by a configuration group: change the group by hand", fwAllLines(wf)...)
 		return nil
 	}
 
@@ -379,10 +386,10 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 		in, ok := want.position(wf.fam, wf.name, wt.name)
 		switch {
 		case !ok:
-			fwHold(o, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: the block states none ('insert ... before|after term <name>'), "+
+			fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: the block states none ('insert ... before|after term <name>'), "+
 				"and a new term of a filter the device has would go last, after what may be a catch-all", wt.lines...)
 		default:
-			fwHold(o, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: it is to stand "+beforeAfter(in)+" the term "+in.Ref+
+			fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: it is to stand "+beforeAfter(in)+" the term "+in.Ref+
 				", which the device's filter lacks", wt.lines...)
 		}
 	}
@@ -395,7 +402,7 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			continue
 		}
 		if df.deactTerms[wt.name] {
-			fwHold(o, strings.TrimSuffix(deactivatedWithheldPrefix, ": ")+" (the term "+wt.name+" of the filter "+wf.name+")", wt.lines...)
+			fwHold(o, wf, strings.TrimSuffix(deactivatedWithheldPrefix, ": ")+" (the term "+wt.name+" of the filter "+wf.name+")", wt.lines...)
 			continue
 		}
 		var tl []Line
@@ -526,7 +533,7 @@ func (p *planner) fwListsDefined(o *secOut, wf *fwmFilter, wt *fwTerm, lists fwL
 		t := splitTokens(text)
 		for i, w := range t {
 			if slices.Contains(fwListWords, w) && i+1 < len(t) && !lists.defined[t[i+1]] {
-				fwHold(o, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") reads the prefix list "+t[i+1]+
+				fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") reads the prefix list "+t[i+1]+
 					", which the device does not have and no entry of this plan creates (the commit would fail)", texts...)
 				ok = false
 			}
