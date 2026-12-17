@@ -217,6 +217,43 @@ func (b Blocks) policyOptionsOrigins() map[string]string {
 		b.Scope, b.Device, blocks.VendorJuniper, blocks.BlockPolicyOptions)
 }
 
+// policyOptionsRemovals and snmpRemovals are the entries the policy-options
+// and the snmp block require to be absent, each with the block that states it
+// (D337).
+func (b Blocks) policyOptionsRemovals() []Removal {
+	if b.PolicyOptions == nil || len(b.PolicyOptions.Absent) == 0 {
+		return nil
+	}
+	var from map[string]string
+	if b.ScopePolicyOptions != nil || b.DevicePolicyOptions != nil {
+		from = originsOf(blocks.PolicyOptionsAbsent(b.ScopePolicyOptions), blocks.PolicyOptionsAbsent(b.DevicePolicyOptions),
+			b.Scope, b.Device, blocks.VendorJuniper, blocks.BlockPolicyOptions)
+	}
+	var out []Removal
+	for _, a := range b.PolicyOptions.Absent {
+		w := []string{"policy-options", "prefix-list", a.List, a.Prefix.String()}
+		out = append(out, Removal{Words: w, Origin: from[strings.Join(w, " ")]})
+	}
+	return out
+}
+
+func (b Blocks) snmpRemovals() []Removal {
+	if b.SNMP == nil || len(b.SNMP.Absent) == 0 {
+		return nil
+	}
+	var from map[string]string
+	if b.ScopeSNMP != nil || b.DeviceSNMP != nil {
+		from = originsOf(blocks.SNMPAbsentTargets(b.ScopeSNMP), blocks.SNMPAbsentTargets(b.DeviceSNMP),
+			b.Scope, b.Device, blocks.VendorJuniper, blocks.BlockSNMP)
+	}
+	var out []Removal
+	for i, a := range b.SNMP.Absent {
+		out = append(out, Removal{Words: []string{"snmp", "community", a.String, "clients", a.Prefix.String()}, Secret: true,
+			Origin: from[blocks.SNMPAbsentTargets(&blocks.SNMPBlock{Absent: b.SNMP.Absent[i : i+1]})[0]]})
+	}
+	return out
+}
+
 func (b Blocks) ciscoSNMPOrigins() map[string]string {
 	if b.ScopeCiscoSNMP == nil && b.DeviceCiscoSNMP == nil {
 		return nil

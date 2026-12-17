@@ -86,7 +86,7 @@ func optionalSection(name string) bool { return name == SectionSystem || name ==
 // renders reports whether the rendering has the section (some statement).
 func renders(expected []devices.Section, name string) bool {
 	sec := sectionOf(expected, name)
-	return len(sec.Lines) > 0 || len(sec.Forbid) > 0
+	return len(sec.Lines) > 0 || len(sec.Forbid) > 0 || len(sec.Removals) > 0
 }
 
 // The vendor families the package reads. The registry's vendor words

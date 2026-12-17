@@ -95,13 +95,19 @@ func activePolicyOptions(got, section []stmt) []stmt {
 }
 
 // policyListsOf are the names of the prefix lists the rendering's statements
-// state, in the order of their first statement.
+// state, in the order of their first statement, then the lists only a removal
+// names.
 func policyListsOf(sec devices.Section) []string {
 	var out []string
 	for _, l := range sec.Lines {
 		f := strings.Fields(l)
 		if len(f) >= 4 && f[0] == "set" && f[1] == "policy-options" && f[2] == "prefix-list" && !slices.Contains(out, f[3]) {
 			out = append(out, f[3])
+		}
+	}
+	for _, r := range sec.Removals {
+		if len(r.Words) == 4 && r.Words[0] == "policy-options" && r.Words[1] == "prefix-list" && !slices.Contains(out, r.Words[2]) {
+			out = append(out, r.Words[2])
 		}
 	}
 	return out
@@ -114,6 +120,9 @@ func withoutPolicyLists(sec devices.Section, drop []string) devices.Section {
 		return sec
 	}
 	out := sec
+	out.Removals = slices.DeleteFunc(slices.Clone(sec.Removals), func(r devices.Removal) bool {
+		return len(r.Words) == 4 && slices.Contains(drop, r.Words[2])
+	})
 	out.Lines, out.Secret, out.Block, out.Added, out.Origin = nil, nil, nil, nil, nil
 	for i, l := range sec.Lines {
 		f := strings.Fields(l)

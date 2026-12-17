@@ -664,11 +664,17 @@ const (
 	noteSuffixPresent    = " (present, not compared)"
 	noteSuffixAbsent     = " (not present)"
 	noteSuffixNotVisible = " (not visible to this login)"
+	noteSuffixRequired   = " (required absent)"
 )
 
 // stemOf returns a comparison line's statement without its note.
 func stemOf(l devconf.DiffLine) string {
 	t := l.Text
+	if l.Required {
+		// a statement the rendering requires to be absent: the stem is the
+		// statement itself
+		t = strings.TrimSuffix(t, noteSuffixRequired)
+	}
 	if !l.Secret {
 		return t
 	}

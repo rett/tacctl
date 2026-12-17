@@ -63,6 +63,15 @@ type Extracted struct {
 	// nothing), nil when that is not known (a local account, a class that
 	// cannot be told). Junos only.
 	PolicyVisible *bool
+	// Removals are the entries the rendering required to be absent when the
+	// text was read, as the record has them (a statement without the verb, a
+	// community's string as its label): a removal that is not here was stated
+	// after the read, and a plan says to pull. Junos only.
+	Removals []string
+	// Refs is what the read recorded of the use of the prefix lists the
+	// rendering requires an entry absent from; nil when it looked for none (a
+	// record made before, or a rendering with no such removal).
+	Refs *PolicyRefs
 }
 
 // Options are the optional inputs of ExtractWith.
@@ -225,6 +234,10 @@ type DiffLine struct {
 	// Unmanaged marks an extra ('+') statement that is the device's own,
 	// kept by rule: not a difference.
 	Unmanaged bool
+	// Required marks an extra ('+') statement that the rendering requires to
+	// be absent (an 'absent' line of a block, D337): a difference, never the
+	// device's own, and the one statement a plan may delete under its rows.
+	Required bool
 	// Why, on an extra ('+') statement, says why the device's own source of
 	// the AAA client is a difference all the same: it names an address or an
 	// interface the device does not have (D314).
@@ -451,7 +464,7 @@ func CompareWith(vendor string, expected, got devices.Section, secretsVisible bo
 		return SectionResult{}, err
 	}
 	canon := canonFor(fam)
-	lb := newLabels(fam, expected.Lines)
+	lb := newLabels(fam, LabelLines(expected))
 	dev := uniq(canon(got.Lines, got.Secret, lb))
 	res := SectionResult{Name: expected.Name}
 	if res.Name == "" {
@@ -469,6 +482,7 @@ func CompareWith(vendor string, expected, got devices.Section, secretsVisible bo
 		res.Notes = append(res.Notes, noteLegacyCommunities)
 	}
 	exp := uniq(canon(expected.Lines, expected.Secret, lb))
+	targets := removalTargets(expected, lb)
 	if expected.Absent {
 		// An absence (D146): the hierarchy is expected to hold nothing, so
 		// every statement the device has under it is a difference.
@@ -622,6 +636,18 @@ func CompareWith(vendor string, expected, got devices.Section, secretsVisible bo
 		exp = keep
 	}
 
+	if len(exp) == 0 && len(targets) > 0 {
+		// a block of 'absent' lines only: what the device holds of them is a
+		// difference, and nothing else is compared
+		res.State = StateOK
+		for _, x := range dev {
+			if isRemoval(targets, stmtWords(fam, x)) {
+				res.Lines = append(res.Lines, DiffLine{Op: OpExtra, Text: x.stem + noteRequiredAbsent, Secret: x.secret, Required: true})
+				res.State = StateDiffers
+			}
+		}
+		return res, nil
+	}
 	if len(exp) == 0 && len(expected.Forbid) > 0 {
 		// a system block of 'absent' lines only: what the device holds of
 		// them is a difference, and nothing else is compared
@@ -695,6 +721,12 @@ func CompareWith(vendor string, expected, got devices.Section, secretsVisible bo
 		l := DiffLine{Op: OpExtra, Text: x.stem, Secret: x.secret, Unmanaged: unmanaged(fam, res.Name, x, rs)}
 		if x.secret {
 			l.Text += notePresent
+		}
+		if fam == FamilyJunos && isRemoval(targets, x.path) {
+			// a statement the rendering requires to be absent is a difference
+			// and not the device's own
+			l.Unmanaged, l.Required = false, true
+			l.Text = x.stem + noteRequiredAbsent
 		}
 		// the device's own source of the AAA client must be on the device
 		if checks && (l.Unmanaged || srcBad[x.stem] != "") {
@@ -839,7 +871,7 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 			// it nothing. Where the pull says its login could not see it,
 			// nothing is compared; where it cannot say, the section is
 			// compared and the doubt goes with it.
-			if len(got.Sections[n].Lines) == 0 && len(e.Lines) > 0 {
+			if len(got.Sections[n].Lines) == 0 && len(e.Lines)+len(e.Removals) > 0 {
 				switch {
 				case got.PolicyVisible == nil:
 					doubt = true
