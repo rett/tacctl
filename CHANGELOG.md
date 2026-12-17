@@ -462,9 +462,7 @@ current behaviour; this file is where history lives.
     advice (several lists, a term with a protocol and a port, a last term
     that discards, SNMP clients from a list). A test checks every block of
     the page with `block check`, and a bats test runs its recipe on a fake
-    device. `scope block ... check firewall` does not refuse a filter named
-    like tacctl's own (the pull does, once the scope has a permit list), so the
-    template no longer says it does. The manual page, `docs/devices/README.md`,
+    device. The manual page, `docs/devices/README.md`,
     `docs/devices/junos.md`, `docs/devices/configuration.md` and
     `docs/security/management-acl.md` say so.
 16. **A device whose last pull has not read a block of its scope is no longer
@@ -487,6 +485,28 @@ current behaviour; this file is where history lives.
     no such block reads as before. The CONFIG column of `device list` without
     `--differs` is still the pull's record, as it was. `docs/devices/configuration.md`,
     `docs/cli/device.md` and the manual page say so.
+17. **tacctl's own management filter name is reserved in a `firewall` block.**
+    A Junos `firewall` block that stated terms of a filter named like the
+    management filter tacctl renders (`MGMT-ACL`, or the name `tacctl scope
+    mgmt-acl <scope> juniper-name` or `tacctl config mgmt-acl juniper-name`
+    gives) passed `block check` and `set`, and then every pull of the scope's
+    devices failed (`cannot build the expected configuration ...`) once the
+    scope had a permit list. `scope block ... check`, `set` and `edit`, and
+    their `device block` forms, now refuse it (`the firewall block names the
+    filter MGMT-ACL, which is the management filter tacctl renders for scope
+    'lab' ...`), permit list or not, and `scope mgmt-acl <scope> juniper-name`
+    and `config mgmt-acl juniper-name` refuse a name a `firewall` block of the
+    scope (the scopes with no name of their own, for the global one) or of one
+    of its devices already states terms of, and change nothing. A store that
+    already has such a block no longer makes its devices unpullable: while
+    the management filter is rendered, the block's statements of that filter
+    are left out of the walkthrough, the managed sections and every plan, the
+    block's other filters are planned as before, the plan warns and names the
+    filter, and `block list` says `names the management filter, left out of
+    every plan`. The firewall template, `docs/devices/junos-management-access.md`
+    (section 5), `docs/devices/configuration.md`, `docs/cli/scope.md`,
+    `docs/cli/config.md`, `docs/security/management-acl.md` and the manual
+    page say so.
 
 ## 0.2.30 (2026-11-10)
 

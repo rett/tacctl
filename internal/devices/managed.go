@@ -164,47 +164,38 @@ func Managed(req Request, d Data) ([]Section, error) {
 	case "wti":
 		return managedWTI(req, d), nil
 	}
-	secs := managedJuniper(req, d)
-	if err := firewallConflict(req, d, secs); err != nil {
-		return nil, err
-	}
-	return secs, nil
+	return managedJuniper(req, d), nil
 }
 
-// firewallConflict is the refusal of a firewall block that names a filter
-// tacctl renders itself (the management filter): that filter is the business
-// of the mgmt-acl section, and two sections cannot own one object. The names
-// are the rendering's own, never a fixed one.
-func firewallConflict(req Request, d Data, secs []Section) error {
-	var mgmt, fw *Section
-	for i := range secs {
-		switch secs[i].Name {
-		case sectionMgmtACL:
-			mgmt = &secs[i]
-		case sectionFirewall:
-			fw = &secs[i]
-		}
-	}
-	if mgmt == nil || fw == nil {
+// firewallClashVar is the key of JuniperVars that holds the names of the
+// filters of the firewall block left out of the rendering because they are the
+// management filter tacctl renders itself (the mgmt-acl section).
+const firewallClashVar = "firewall_clash"
+
+// FirewallClash are the filters of the firewall block (scope and device) that
+// carry the name of the management filter tacctl renders for the device: the
+// filter is the business of the mgmt-acl section, and two sections cannot own
+// one object, so the block's statements of it are left out of the
+// walkthrough, the managed sections and every plan (the other filters of the
+// block stay). Empty unless the management filter is rendered (the scope has
+// a permit list, or the strict mode). The names are the rendering's own,
+// never a fixed one.
+func FirewallClash(req Request, d Data) []string {
+	if req.Vendor != "juniper" {
 		return nil
 	}
-	own := map[string]bool{}
-	for _, l := range mgmt.Lines {
-		if f := strings.Fields(l); len(f) >= 6 && f[0] == "set" && f[1] == "firewall" && f[2] == "family" && f[4] == "filter" {
-			own[f[5]] = true
-		}
+	return strings.Fields(JuniperVars(req, d)[firewallClashVar])
+}
+
+// FirewallClashWhy is the sentence that says which filters of a firewall block
+// were left out of the rendering, and what to do.
+func FirewallClashWhy(names []string) string {
+	word, is := "filter", "is"
+	if len(names) > 1 {
+		word, is = "filters", "are"
 	}
-	scope := d.Blocks.Scope
-	if scope == "" {
-		scope = req.Scope
-	}
-	for _, name := range d.Blocks.Firewall.FilterNames() {
-		if own[name] {
-			return errors.New("the firewall block of scope '" + scope + "' names the filter " + name + ", which is the management filter tacctl renders itself (the mgmt-acl section): " +
-				"name your own filter differently, or leave this one to tacctl")
-		}
-	}
-	return nil
+	return "the firewall block names the " + word + " " + strings.Join(names, ", ") + ", which " + is + " the management filter tacctl renders itself (the mgmt-acl section): " +
+		"its statements are left out of the plan and of the comparison; name your own filter differently (edit the block), or leave this one to tacctl"
 }
 
 // sections collects the sections of one device, in order; a section with
@@ -381,6 +372,10 @@ func (s *sections) addSystem(name string, lines []string) {
 // managedJuniper is Managed for a Junos device.
 func managedJuniper(req Request, d Data) []Section {
 	v := JuniperVars(req, d)
+	if clash := strings.Fields(v[firewallClashVar]); len(clash) > 0 {
+		// the block's filters that are tacctl's own are not the block's here
+		d.Blocks = d.Blocks.withoutFirewallFilters(clash)
+	}
 	s := &sections{secret: juniperSecret}
 
 	// Step 2: the AAA block of the protocol (authentication-order, the

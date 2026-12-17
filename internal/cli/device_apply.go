@@ -422,7 +422,8 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	// Apply: the address the transport connects from and the port it connects
 	// to (the removals' lock-out guard reads them: it holds a removal back
 	// without the address)
-	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name, Apply: true, SSHPort: e.SSHPort(), Blocks: r.blocks}
+	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name, Apply: true, SSHPort: e.SSHPort(), Blocks: r.blocks,
+		RenderWarnings: r.render.renderWarnings(e)}
 	if e.Vendor == "juniper" {
 		// the mode the rendering of the mgmt-acl section followed (0.2.20)
 		opt.MgmtMode = r.inv.readMgmtACLMode(e.Scope)

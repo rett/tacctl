@@ -72,6 +72,10 @@ type Options struct {
 	// (devices.PolicyGaps, D119): the statement is left out of the rendering,
 	// and nothing here is an irregularity of the device.
 	PolicyGaps []string
+	// RenderWarnings are sentences of the rendering the report carries as
+	// warnings, whatever the device holds: the filters of a firewall block
+	// left out because they are the management filter (devices.FirewallClash).
+	RenderWarnings []string
 	// Converge asks for the cleanup region (--converge, D111): the removals
 	// of the extras the plan leaves, in a second region of their own
 	// (Delta.Cleanup). The plan's own region is the same with or without it.
@@ -543,6 +547,9 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		d.Notes = slices.DeleteFunc(d.Notes, func(n string) bool { return strings.HasPrefix(n, "no enable secret on the device") })
 	}
 	for _, g := range opt.PolicyGaps {
+		d.Warnings = appendNew(d.Warnings, g)
+	}
+	for _, g := range opt.RenderWarnings {
 		d.Warnings = appendNew(d.Warnings, g)
 	}
 	p.finish(&d)

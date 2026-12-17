@@ -234,7 +234,9 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     from its last pull (nothing is written, no device is reached). For `policy-options` the
     findings name a host bit, a missing prefix length, a default route (`0.0.0.0/0`, `::/0`), a name
     outside letters, digits, `-`, `_` and `.` (64 at most) and any other `policy-options`
-    statement, each with its line. For `firewall` they name a statement outside the closed table
+    statement, each with its line. For `firewall` they name a filter named like the management
+    filter tacctl renders for the scope (`MGMT-ACL` or the scope's `juniper-name`; it is tacctl's
+    own: `check`, `set` and `edit` refuse it), a statement outside the closed table
     of the block, any `interfaces` statement (tacctl never attaches a filter), an `absent` line
     (not taken in this release), a number written where the device prints a name (`22` for the
     name of the port), insert lines that contradict each other (their order does not matter) and
@@ -302,7 +304,9 @@ scope mgmt-acl <name> cisco-name|juniper-name [<label>]
     cisco-name|juniper-name`. Cisco renders `ip access-list standard <LABEL>` + `access-class
     <LABEL> in`; Junos renders `set firewall family inet filter <LABEL>` + lo0 filter apply.
     Fallback chain: per-scope override → global (`tacctl config mgmt-acl …`) → shipped default
-    (`VTY-ACL` / `MGMT-ACL`).
+    (`VTY-ACL` / `MGMT-ACL`). A Junos name that a `firewall` block of the scope, or of one of its
+    devices, already states terms of is refused (the filter would be the block's too); nothing is
+    changed.
 
 scope mgmt-acl <name> mode [ssh-only|strict]
 

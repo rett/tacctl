@@ -134,9 +134,12 @@ func TestFirewallBlockLayers(t *testing.T) {
 	}
 }
 
-// A filter the management ACL renders is tacctl's: the block that names it is
-// refused with the names the rendering has, whatever they are.
-func TestFirewallBlockRefusesTheManagementFilter(t *testing.T) {
+// A filter the management ACL renders is tacctl's: the block's statements of it
+// are left out of the rendering, with the names the rendering has, whatever
+// they are, and the block's other filters stay. The rendering is not refused: a
+// store that already has such a block must not make every device of the scope
+// unpullable.
+func TestFirewallBlockLeavesOutTheManagementFilter(t *testing.T) {
 	lab := managedProfiles()[0]
 	req, d := firewallInput(t, lab, variants[3], "")
 	secs := mustManaged(t, req, d)
@@ -153,13 +156,40 @@ func TestFirewallBlockRefusesTheManagementFilter(t *testing.T) {
 	if name == "" {
 		t.Fatalf("no filter name in %q", mgmt.Lines)
 	}
-	d.Blocks = Blocks{Scope: "lab", Firewall: parsedFirewall(t, "set firewall family inet filter "+name+" term t from protocol tcp\nset firewall family inet filter "+name+" term t then accept\n")}
-	_, err := Managed(req, d)
-	if err == nil || !strings.Contains(err.Error(), "names the filter "+name) || !strings.Contains(err.Error(), "management filter tacctl renders itself") {
-		t.Errorf("error: %v", err)
+	own := "set firewall family inet filter other-" + name + " term t from protocol tcp\nset firewall family inet filter other-" + name + " term t then accept\n"
+	clash := "set firewall family inet filter " + name + " term t from protocol tcp\nset firewall family inet filter " + name + " term t then accept\n"
+	block := parsedFirewall(t, clash+own)
+	d.Blocks = Blocks{Scope: "lab", Firewall: block, ScopeFirewall: block}
+	if got := FirewallClash(req, d); !slices.Equal(got, []string{name}) {
+		t.Errorf("FirewallClash = %q, want [%s]", got, name)
+	}
+	secs, err := Managed(req, d)
+	if err != nil {
+		t.Fatalf("a block that names the management filter makes the rendering fail: %v", err)
+	}
+	fw, _ := sectionOf(secs, "firewall")
+	if len(fw.Lines) != 2 || strings.Contains(strings.Join(fw.Lines, "\n"), "filter "+name+" ") || !strings.Contains(strings.Join(fw.Lines, "\n"), "other-"+name) {
+		t.Errorf("the firewall section holds the management filter's terms, or lacks the block's other filter: %q", fw.Lines)
+	}
+	if m2, _ := sectionOf(secs, "mgmt-acl"); !slices.Equal(m2.Lines, mgmt.Lines) {
+		t.Errorf("the management filter changed: %q, want %q", m2.Lines, mgmt.Lines)
+	}
+	if text := renderText(t, req, d); !strings.Contains(text, "left out of the plan") || strings.Contains(text, "filter "+name+" term t from protocol tcp") {
+		t.Errorf("the walkthrough does not leave the filter out and say so")
+	}
+	// a block with nothing else has no firewall section at all
+	only := parsedFirewall(t, clash)
+	d.Blocks = Blocks{Scope: "lab", Firewall: only, ScopeFirewall: only}
+	secs, err = Managed(req, d)
+	if _, ok := sectionOf(secs, "firewall"); err != nil || ok {
+		t.Errorf("a block of the management filter alone: err %v, firewall section %v", err, ok)
 	}
 	// any other name is the owner's own
-	d.Blocks = Blocks{Scope: "lab", Firewall: parsedFirewall(t, "set firewall family inet filter other-"+name+" term t from protocol tcp\nset firewall family inet filter other-"+name+" term t then accept\n")}
+	other := parsedFirewall(t, own)
+	d.Blocks = Blocks{Scope: "lab", Firewall: other, ScopeFirewall: other}
+	if got := FirewallClash(req, d); len(got) != 0 {
+		t.Errorf("another name clashes: %q", got)
+	}
 	if _, err := Managed(req, d); err != nil {
 		t.Errorf("another name: %v", err)
 	}

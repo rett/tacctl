@@ -276,13 +276,18 @@ flat() {
     assert_output --partial "Not removed: the firewall filter protect-re (applied on lo0 unit 0 family inet input) accepts tcp from 192.0.2.10 to port 22 (opening a connection) by its term allow-ssh and would not after the removal: the address you are logged in from (192.0.2.10) reaching tcp port 22 could be cut off."
 }
 
-@test "names: a filter named like tacctl's management filter is refused at the pull once the scope has a permit list" {
+@test "names: a filter named like tacctl's management filter is refused by check and by set" {
     start jsw1
     printf '%s\n' 'set firewall family inet filter MGMT-ACL term allow-ssh from protocol tcp' \
         'set firewall family inet filter MGMT-ACL term allow-ssh then accept' > "${BATS_TEST_TMPDIR}/fw.txt"
-    "$T" scope block lab juniper set firewall --file "${BATS_TEST_TMPDIR}/fw.txt" --yes > /dev/null 2>&1
-    "$T" scope mgmt-acl lab add 10.0.0.0/24 > /dev/null 2>&1
-    cap names device config pull jsw1
+    cap names-check scope block lab juniper check firewall --file "${BATS_TEST_TMPDIR}/fw.txt"
     assert_failure
-    assert_output --partial "the firewall block of scope 'lab' names the filter MGMT-ACL, which is the management filter tacctl renders itself (the mgmt-acl section)"
+    assert_output --partial "the firewall block names the filter MGMT-ACL, which is the management filter tacctl renders for scope 'lab' (the mgmt-acl section)"
+    cap names-set scope block lab juniper set firewall --file "${BATS_TEST_TMPDIR}/fw.txt" --yes
+    assert_failure
+    assert_output --partial "Nothing was written."
+    # nothing is in force, so the pull of the device is the same as without a block
+    "$T" scope mgmt-acl lab add 10.0.0.0/24 > /dev/null 2>&1
+    cap names-pull device config pull jsw1
+    assert_success
 }

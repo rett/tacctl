@@ -330,7 +330,9 @@ config mgmt-acl cisco-name [<name>]
 
 config mgmt-acl juniper-name [<name>]
 
-    Show or set the emitted Juniper filter name (default MGMT-ACL)
+    Show or set the emitted Juniper filter name (default MGMT-ACL). A name that a `firewall`
+    block of a scope that has none of its own, or of a device of such a scope, already states
+    terms of is refused; nothing is changed
 
 config branch [<name>]
 

@@ -6281,6 +6281,10 @@ Default
 .BR MGMT-ACL .
 Same character rules as
 .BR cisco-name .
+A name that a
+.B firewall
+block of a scope with no name of its own, or of a device of such a scope, already states terms of is refused:
+nothing is changed.
 Both overrides live under
 .B mgmt_acl.names.{cisco,juniper}
 in
@@ -8549,7 +8553,10 @@ falls back to the global; \fBclear\fR is the explicit way to revert.
 .RB ( "config mgmt-acl cisco-name / juniper-name" )
 -> shipped default (\fBVTY-ACL\fR for Cisco, \fBMGMT-ACL\fR for
 Junos). A name starts with a letter, then
-[A-Za-z0-9_-]; 1..63 chars.
+[A-Za-z0-9_-]; 1..63 chars. A Junos name that a
+.B firewall
+block of the scope, or of one of its devices, already states terms of is refused
+(nothing is changed).
 .IP \(bu 2
 .BR "mode " [ ssh-only | strict ]
 — the mode of the scope's Junos filter; it affects Junos devices only, and the
@@ -9525,7 +9532,21 @@ one
 .B log
 and
 .BR syslog .
-Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice. Any other
+Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice, but the name of the
+management filter tacctl renders for the scope
+.RB ( MGMT-ACL ,
+or the scope's or the global
+.BR juniper-name ):
+.BR check ,
+.B set
+and
+.B edit
+refuse a block that states terms of a filter of that name, at a scope and at a device, and a
+store that has one already is not made unpullable by it: while the management filter is
+rendered, the block's statements of that filter are left out of the walkthrough, the comparison
+and every plan (the plan warns and names the filter, and
+.B list
+says so) and the block's other filters are planned. Any other
 statement is an error, and so is every
 .B interfaces
 statement: tacctl never attaches or detaches a filter, and no statement, flag or

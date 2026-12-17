@@ -658,6 +658,10 @@ func (c *blockCtx) list() error {
 				content = fmt.Sprintf("%d %s (%s check %s)", n, plural(n, "error", "errors"), c.verb(), b)
 			default:
 				content = blockCounts(doc)
+				if b == blocks.BlockFirewall && len(c.mgmtFilterClash(doc)) > 0 {
+					// a block of an older release, or of a name set since
+					content += "; names the management filter, left out of every plan (" + c.verb() + " check " + b + ")"
+				}
 			}
 		}
 		inv.echo(fmt.Sprintf("  %-*s %-30s %-9s %s", nameW, b, f.state(), size, content))
@@ -970,6 +974,9 @@ func (c *blockCtx) examine(block string, text []byte, source string) (*blockChec
 // scope's own SNMP settings render (the device could not hold both): the text
 // is the one the renderers refuse with, and holds no string.
 func (c *blockCtx) collisions(block string, doc blocks.Doc) []string {
+	if block == blocks.BlockFirewall {
+		return c.mgmtFilterClash(doc)
+	}
 	if block != blocks.BlockSNMP {
 		return nil
 	}
@@ -1005,6 +1012,26 @@ func (c *blockCtx) collisions(block string, doc blocks.Doc) []string {
 		return nil
 	}
 	return msgs(err)
+}
+
+// mgmtFilterClash is the refusal of a firewall block that names the management
+// filter of the scope (MGMT-ACL, or the name 'tacctl scope mgmt-acl <scope>
+// juniper-name' or 'tacctl config mgmt-acl juniper-name' gave): that filter is
+// the business of the mgmt-acl section, and a block that states terms of it
+// would make tacctl's own statements and the block's one object. The name is
+// the scope's own, never a fixed one, and the refusal does not wait for a
+// permit list: the name is reserved from the first block.
+func (c *blockCtx) mgmtFilterClash(doc blocks.Doc) []string {
+	fb, ok := doc.(*blocks.FirewallBlock)
+	if !ok || c.vendor != blocks.VendorJuniper {
+		return nil
+	}
+	name := c.inv.readMgmtACLName("juniper", c.scope)
+	if !slices.Contains(fb.FilterNames(), name) {
+		return nil
+	}
+	return []string{"the firewall block names the filter " + name + ", which is the management filter tacctl renders for scope '" + c.scope +
+		"' (the mgmt-acl section): name your own filter differently, or leave this one to tacctl; its name is set with 'tacctl scope mgmt-acl " + c.scope + " juniper-name'"}
 }
 
 // print is the report of check and the preview of set.

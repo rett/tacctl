@@ -38,7 +38,7 @@ Rename the emitted ACL / filter names to match your site conventions:
 tacctl config mgmt-acl cisco-name MGMT-ACCESS
 tacctl config mgmt-acl juniper-name MGMT-SSH-FILTER
 ```
-Overrides live under `mgmt_acl.names.{cisco,juniper}` in `/etc/tacctl/tacctl.yaml` and also survive `tacctl upgrade`.
+Overrides live under `mgmt_acl.names.{cisco,juniper}` in `/etc/tacctl/tacctl.yaml` and also survive `tacctl upgrade`. The Junos name is reserved: a `firewall` block (see [Junos management access](../devices/junos-management-access.md#5-tacctls-management-filter-or-your-own)) may not state terms of a filter of that name, and a rename to a name such a block already uses is refused.
 
 A filter of your own on a Junos device, with a list for each purpose, is the other way to restrict management access: when to use which, and why not both on one interface, is in [Junos management access](../devices/junos-management-access.md#5-tacctls-management-filter-or-your-own).
 
