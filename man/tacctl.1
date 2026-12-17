@@ -13237,7 +13237,12 @@ or
 .B mgmt\-acl
 is a finding about who can log in and the section
 .BR differs ,
-as does a deactivated statement, a statement under a community of a record
+as does a deactivated statement (one
+.B "deactivate snmp"
+over the whole hierarchy included, where tacctl renders SNMP for the device: the
+plan types nothing for it and says to type
+.B "activate snmp"
+yourself), a statement under a community of a record
 with bare labels, and a statement of the rendered community itself (a stray
 .B clients
 entry, which the plan deletes under the community's real name).

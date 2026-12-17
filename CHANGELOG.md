@@ -376,6 +376,18 @@ current behaviour; this file is where history lives.
     with the class and the missing permission as the reason. The manual
     page, `docs/devices/configuration.md` and `docs/devices/planning.md` say so.
 
+13. **A Junos device with its whole `snmp` hierarchy deactivated no longer reads
+    as consistent.** Where tacctl renders SNMP for a device (the scope's
+    community or an `snmp` block, of any kind) and the device has the statements
+    and one `deactivate snmp` over them, nothing of it is in force, but `device
+    config pull`, `diff` and `list` said `ok` and `plan` said `CONSISTENT`: only a
+    deactivated community or leaf was seen. The section now `differs` (also in
+    `--differs`, `--exit-code` and the JSON), and the plan names the line (`'snmp'
+    is deactivated on the device, so tacctl's statement is not live: type
+    'activate snmp' yourself`). No line is typed for it, the shapes are the same,
+    and a device whose scope renders no SNMP reads as before.
+    `docs/devices/configuration.md` and the manual page say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**
