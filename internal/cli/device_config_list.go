@@ -264,6 +264,11 @@ type listJSON struct {
 	// Applied is what 'device config apply' last did (absent: nothing).
 	Applied   *appliedJSON `json:"applied,omitempty"`
 	DiffersIn []string     `json:"differs_in,omitempty"`
+	// UnreadIn says, of the sections of differs_in, which the pull did not
+	// read ("not read": the block is newer than the pull) or its login could
+	// not see ("not visible"): they are not known to agree, which is not the
+	// same as differing.
+	UnreadIn map[string]string `json:"unread_in,omitempty"`
 	// Unmanaged counts, per section that is ok, the device's own
 	// statements it holds beside what tacctl renders.
 	Unmanaged map[string]int `json:"unmanaged,omitempty"`
@@ -293,20 +298,28 @@ type listUnitJSON struct {
 // of its own the device has in each section that is ok. A device that cannot
 // be rendered for shows the state its record holds. render is prepared for e
 // (managedRender.prepare), store and recs are the pull records.
-func (inv *invocation) configNow(store devconf.Store, recs *devconf.Records, render *managedRender, e devreg.Entry, rec *devconf.Record) (state string, differ []string, own map[string]int) {
+func (inv *invocation) configNow(store devconf.Store, recs *devconf.Records, render *managedRender, e devreg.Entry, rec *devconf.Record) (state string, differ []string, own map[string]int, unread map[string]string) {
 	state = inv.configStateOf(e, rec)
 	if !e.Configured {
-		return state, nil, nil
+		return state, nil, nil, nil
 	}
-	if st, err := inv.staleness(store, recs, render, e); err == nil {
+	if st, err := inv.staleness(store, recs, render, e, false); err == nil {
 		state = string(st)
 	}
 	if state == string(devconf.StaleDiffers) || state == string(devconf.StaleOK) {
 		rs := inv.comparedNow(store, rec, render, e)
-		differ = differingSections(rs)
+		differ = devconf.StaleSections(rs, false)
 		own = unmanagedSections(rs)
+		for _, r := range rs {
+			if why := r.UnreadWhy(); why != "" {
+				if unread == nil {
+					unread = map[string]string{}
+				}
+				unread[r.Name] = why
+			}
+		}
 	}
-	return state, differ, own
+	return state, differ, own, unread
 }
 
 // configNowState is configNow's answer for one device.
@@ -332,7 +345,7 @@ func (inv *invocation) configNowStates(entries []devreg.Entry) map[string]config
 	out := map[string]configNowState{}
 	for _, e := range read {
 		rec, _ := recs.Of(e.Name)
-		state, differ, _ := inv.configNow(store, recs, render, e, rec)
+		state, differ, _, _ := inv.configNow(store, recs, render, e, rec)
 		out[e.Name] = configNowState{state, differ}
 	}
 	return out
@@ -403,6 +416,10 @@ func (inv *invocation) deviceConfigList(args []string) error {
 		differ []string
 		// own counts the device's own statements per section that is ok.
 		own map[string]int
+		// unread says, of a section in differ, that the pull did not read
+		// what the block names ("not read") or its login could not see it
+		// ("not visible"), not that the device differs there.
+		unread map[string]string
 		// conflict is the syntax the version line derives to when the
 		// explicit setting contradicts it ("" otherwise).
 		conflict string
@@ -410,7 +427,7 @@ func (inv *invocation) deviceConfigList(args []string) error {
 	var rows []row
 	for _, e := range entries {
 		rec, _ := recs.Of(e.Name)
-		state, differ, own := inv.configNow(store, recs, render, e, rec)
+		state, differ, own, unread := inv.configNow(store, recs, render, e, rec)
 		if p.Has("--transport") {
 			tr := ""
 			if rec != nil {
@@ -435,12 +452,12 @@ func (inv *invocation) deviceConfigList(args []string) error {
 				conflict = sr.ImageSyntax
 			}
 		}
-		rows = append(rows, row{e, rec, state, differ, own, conflict})
+		rows = append(rows, row{e, rec, state, differ, own, unread, conflict})
 	}
 	if p.Has("--json") {
 		out := []listJSON{}
 		for _, r := range rows {
-			j := listJSON{Name: r.e.Name, Scope: r.e.Scope, Vendor: r.e.Vendor, State: r.state, DiffersIn: r.differ, Unmanaged: r.own,
+			j := listJSON{Name: r.e.Name, Scope: r.e.Scope, Vendor: r.e.Vendor, State: r.state, DiffersIn: r.differ, UnreadIn: r.unread, Unmanaged: r.own,
 				SyntaxConflict: r.conflict != "", ImageSyntax: r.conflict}
 			if u := r.rec; u != nil && r.e.Vendor == "wti" && u.Unit != nil && u.Result == devconf.ResultOK {
 				j.Unit = &listUnitJSON{Version: cleanLine(u.OS), SiteID: cleanLine(u.Unit.SiteID),
@@ -507,7 +524,14 @@ func (inv *invocation) deviceConfigList(args []string) error {
 			case r.state == string(devconf.StaleFailed):
 				detail = r.rec.Result
 			case len(r.differ) > 0:
-				detail = strings.Join(r.differ, ",")
+				parts := make([]string, len(r.differ))
+				for i, n := range r.differ {
+					parts[i] = n
+					if why := r.unread[n]; why != "" {
+						parts[i] += " (" + why + ")"
+					}
+				}
+				detail = strings.Join(parts, ",")
 			case len(r.own) > 0:
 				// ok beside the device's own statements
 				var parts []string

@@ -22,7 +22,8 @@ device list [<word>] [--name <text>] [--ip <addr|cidr|text>] [--vendor <v>] [--s
     --differs keeps the devices whose last pull differs from what tacctl renders now, computed
     from the pull records with no login, as `device config list --differs` does (the operator
     tier's; an engineer gets their own scopes' devices); the CONFIG column then says `differs`
-    and `--json` has `config: "differs"` and `differs_in`, the sections that differ. `--stale`
+    and `--json` has `config: "differs"` and `differs_in`, the sections that differ (a block the
+    pull has not read counts, see `device config list`). `--stale`
     here is the devices not seen for stale-days; `config list --stale` is the devices never read,
     failed or differing
 
@@ -792,6 +793,12 @@ device config list [--stale] [--never] [--failed] [--differs] [--name <text>]
     holds statements of its own, which the plan keeps by rule, shows `snmp +N unmanaged`, and
     `--json` has the `unmanaged` map of section to count; a WTI unit's DETAIL and `--json` `unit`
     add its command menu version, Site ID and how many other sessions it had at the last pull);
+    a device whose pull has not read a block of its scope (set after the pull, a list or a
+    filter the block gained, or a `policy-options` hierarchy its login could not see) is
+    `differs` too, and its DETAIL says `policy-options (not read)` or `(not visible)` (`--json`:
+    `unread_in`, section to `not read` or `not visible`, and the section is also in `differs_in`):
+    a pull settles `not read`, only a pull by a login that sees the hierarchy settles
+    `not visible`;
     `--stale` is never, failed, differs and pull together; `--name` and `--ip` narrow the list as
     they do for the other verbs. The state words (`--stale`, `--never`, `--failed`, `--differs`)
     are alternatives here, but `pull`, `diff`, `plan` and `apply` require both when given both,
@@ -888,8 +895,9 @@ devices whose last good pull differs from what tacctl renders today, as
 `device config list --differs` shows them; it is decided from the records and
 the rendering, so no device is contacted and no password is asked. A device
 that needs a pull, never was read, failed its last pull or whose stored
-sections cannot be read is `--stale` but not `--differs`. With both, a device
-must be both. `--name` keeps the devices whose name contains the text, in any
+sections cannot be read is `--stale` but not `--differs`; a device whose last pull
+has not read a block of its scope (set after the pull, a list or a filter it gained, a
+hierarchy its login could not see) differs. With both, a device must be both. `--name` keeps the devices whose name contains the text, in any
 case; `--ip` keeps those whose address equals the address, lies inside the
 prefix, or contains the text (`10.20.`); each takes a comma list, and any
 item may match, as in `device list`. Because both match text, select the
@@ -903,6 +911,8 @@ name a device those two would have left out anyway. An `apply` checks every
 selected device on the device itself first, so a stale record can select a
 device that then has no change, never a change nobody reviewed. `apply
 --pull` pulls the devices the other selectors pick first and applies
-`--stale` and `--differs` to the records that pull wrote.
+`--stale` and `--differs` to the records that pull wrote; a `policy-options`
+hierarchy that login could not see is not a difference there (the same login pulls it
+unseen again) and the device is `could not be compared` after the pull.
 
 Each change also writes a line of its own to the audit log, beside the `cmd start` and `cmd end` pair: `device add`, `device clone`, `device remove`, `device rename`, `device replace`, `device import`, `device set name= field= from= to=` for the setters and `device sync` with the devices written, `device reports generate|rename|remove|prune` for a user's own reports and `device reports access` for a superuser's access to another user's; a shown SNMP secret is `secret-read kind= name=` for every caller, and `device config show|plan` and the walkthroughs log the secret they read the same way ([Audit log](../security/audit.md#detail-lines)).

@@ -366,6 +366,12 @@ func (inv *invocation) chooseDevices(sel selection, user string, login bool, ver
 // are both tests. It is a step of its own so that a run that pulls first
 // can apply it to the fresh records.
 func (inv *invocation) applyStaleFilters(sel selection, c *chosenDevices) {
+	inv.filterStale(sel, c, false)
+}
+
+// filterStale is applyStaleFilters; afterPull says that the records are the
+// ones a pull has just written (devconf's SectionResult.Differs).
+func (inv *invocation) filterStale(sel selection, c *chosenDevices, afterPull bool) {
 	if !sel.stale && !sel.differs {
 		return
 	}
@@ -373,12 +379,12 @@ func (inv *invocation) applyStaleFilters(sel selection, c *chosenDevices) {
 	recs, _ := store.Load()
 	var keep []devreg.Entry
 	for _, e := range c.entries {
-		st, err := inv.staleness(store, recs, c.render, e)
+		st, err := inv.staleness(store, recs, c.render, e, afterPull)
 		if sel.blocks && err == nil && sel.differs {
 			// --differs says whether the blocks differ (--stale stays whole:
 			// it is about the pull)
 			rec, _ := recs.Of(e.Name)
-			st = inv.stalenessBlocks(st, rec, store, c.render, e)
+			st = inv.stalenessBlocks(st, rec, store, c.render, e, afterPull)
 		}
 		if sel.stale && err == nil && !st.IsStale() {
 			continue
@@ -394,7 +400,7 @@ func (inv *invocation) applyStaleFilters(sel selection, c *chosenDevices) {
 // staleness is the state of a device's configuration against today's
 // rendering (D66): never, failed, differs or ok; pull for a syntax nothing
 // says (D113) and for a vendor changed since the pull (D260).
-func (inv *invocation) staleness(store devconf.Store, recs *devconf.Records, render *managedRender, e devreg.Entry) (devconf.Staleness, error) {
+func (inv *invocation) staleness(store devconf.Store, recs *devconf.Records, render *managedRender, e devreg.Entry, afterPull bool) (devconf.Staleness, error) {
 	rec, _ := recs.Of(e.Name)
 	switch {
 	case rec == nil || rec.Result == "":
@@ -421,7 +427,7 @@ func (inv *invocation) staleness(store devconf.Store, recs *devconf.Records, ren
 		// What would be rendered is unknown: the recorded states say it.
 		return devconf.Recorded(rec), nil
 	}
-	return devconf.Stale(rec, stored, expected)
+	return devconf.StaleWith(rec, stored, expected, afterPull)
 }
 
 // refuseNetconfForCisco is the argument-time refusal of --transport netconf

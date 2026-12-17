@@ -467,6 +467,26 @@ current behaviour; this file is where history lives.
     template no longer says it does. The manual page, `docs/devices/README.md`,
     `docs/devices/junos.md`, `docs/devices/configuration.md` and
     `docs/security/management-acl.md` say so.
+16. **A device whose last pull has not read a block of its scope is no longer
+    `ok`.** `--differs` and `--stale` of `device config pull`, `diff`, `plan`
+    and `apply`, `device config list`, `device list --differs` and the config
+    report said `ok` (and left the device out) for a device whose pull
+    predates a block: a Junos `system`, `policy-options` or `firewall` block set
+    after the pull, a prefix list or a firewall filter the block gained since,
+    or a `policy-options` hierarchy its login could not see, so the plan said
+    to pull and no command selected the device. The device now `differs`, in
+    every reader alike (one rule in the code, the one `--differs --blocks`
+    already had), and the detail says why: `policy-options (not read)`, or
+    `(not visible)` for a hierarchy the login of the pull could not see
+    (`--json`: `unread_in`, a map of section to `not read` or `not visible`,
+    the section also in `differs_in`). A pull settles `not read`; `not
+    visible` needs a pull by a login that sees the hierarchy, so `apply --pull
+    --differs` does not count it as a difference after its own pull (it would
+    select the device for ever) and does not call it a match: the device is
+    listed as `could not be compared` after the pull. A device whose scope has
+    no such block reads as before. The CONFIG column of `device list` without
+    `--differs` is still the pull's record, as it was. `docs/devices/configuration.md`,
+    `docs/cli/device.md` and the manual page say so.
 
 ## 0.2.30 (2026-11-10)
 

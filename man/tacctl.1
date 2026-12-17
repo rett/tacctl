@@ -10424,7 +10424,9 @@ has config
 .B differs
 and
 .BR differs_in ,
-the sections that differ;
+the sections that differ (a block the last pull has not read counts:
+see
+.BR "device config list" );
 .B \-\-stale
 lists the devices whose last sighting is older than
 .BR stale\-days ,
@@ -13283,6 +13285,45 @@ and the state of
 are the pull's record and follow the next pull of the device;
 .B \-\-differs
 recomputes at once.
+A device whose last pull has not read a block of its scope is not known to agree
+with what tacctl renders, so it is
+.B differs
+in
+.BR "device config list" ,
+.BR "device list \-\-differs" ,
+the config report and
+.B \-\-differs
+and
+.B \-\-stale
+of
+.BR pull ,
+.BR diff ,
+.B plan
+and
+.BR apply ,
+with and without
+.BR \-\-blocks :
+a block set after the pull, a prefix list or a firewall filter the block gained
+since, or a
+.B policy\-options
+hierarchy the login of the pull could not see (its class lacks
+.BR routing\-control ,
+so the section was read empty). The detail says which section and why
+.RB ( "policy\-options (not read)" ,
+.BR "policy\-options (not visible)" ;
+.B \-\-json
+has
+.B unread_in
+as well as
+.BR differs_in ).
+A pull settles
+.BR "not read" ;
+only a pull by a login that sees the hierarchy settles
+.BR "not visible" ,
+so
+.B "apply \-\-pull \-\-differs"
+does not count it as a difference after its own pull (it would select the device
+for ever) and lists the device as one that could not be compared after the pull.
 The statements are still listed, as
 .B +
 lines, with the note

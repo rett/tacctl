@@ -144,13 +144,75 @@ func Recorded(rec *Record) Staleness {
 	return StaleOK
 }
 
+// Unread reports whether the section holds what the pull of its record did
+// not read: the section itself (the block was set after the pull), a list or a
+// filter the block names now and the pull did not know, or a policy-options
+// hierarchy the login of the pull could not see (the section was read empty).
+// Nothing of it is compared, so it is not known to agree with what tacctl
+// renders.
+func (r SectionResult) Unread() bool {
+	return len(r.UnreadLists) > 0 || len(r.UnreadFilters) > 0 || r.Hidden ||
+		r.State == StateNA && slices.Contains(r.Notes, NoteUnread(r.Name))
+}
+
+// Differs is the one rule of "this section keeps the device from being ok"
+// (0.2.31 D344): it differs from what tacctl renders or lacks it, or it is
+// Unread. A block the pull has not read is a block the device has not been
+// shown to hold: the device is not ok, and a pull makes it known. afterPull
+// is the question asked of a record a pull has just written: a policy-options
+// hierarchy its login cannot see is the same after any pull by that login,
+// so it is not counted then (the plan names it; a pull as a login that sees
+// it settles it), or 'apply --pull --differs' would select the device for
+// ever.
+func (r SectionResult) Differs(afterPull bool) bool {
+	if r.State == StateDiffers || r.State == StateMissing {
+		return true
+	}
+	if afterPull && r.Hidden {
+		return false
+	}
+	return r.Unread()
+}
+
+// UnreadWhy is what the section's staleness says when it is Unread: "not read"
+// for a block the pull predates, "not visible" for a hierarchy the pull's
+// login could not see, "" for any other section.
+func (r SectionResult) UnreadWhy() string {
+	switch {
+	case r.Hidden:
+		return "not visible"
+	case r.Unread():
+		return "not read"
+	}
+	return ""
+}
+
+// StaleSections are the names of the sections of results that Differs, in
+// order.
+func StaleSections(results []SectionResult, afterPull bool) []string {
+	var out []string
+	for _, r := range results {
+		if r.Differs(afterPull) {
+			out = append(out, r.Name)
+		}
+	}
+	return out
+}
+
 // Stale is the staleness of a device against today's rendering: the stored
 // sections of its last successful pull compared with expected
 // (devices.Managed's result now), so a change on the tacctl side makes a
 // device stale without a new pull. A record whose result is not ok is
 // failed (a WTI unit's 'denied' and 'unsupported' included); a record that is
-// ok but has no stored sections is never.
+// ok but has no stored sections is never. A section the pull did not read
+// makes the device differ (SectionResult.Differs).
 func Stale(rec *Record, stored map[string]devices.Section, expected []devices.Section) (Staleness, error) {
+	return StaleWith(rec, stored, expected, false)
+}
+
+// StaleWith is Stale with afterPull (SectionResult.Differs): the staleness of
+// a record a pull has just written.
+func StaleWith(rec *Record, stored map[string]devices.Section, expected []devices.Section, afterPull bool) (Staleness, error) {
 	switch {
 	case rec == nil || rec.Result == "":
 		return StaleNever, nil
@@ -164,7 +226,7 @@ func Stale(rec *Record, stored map[string]devices.Section, expected []devices.Se
 		return "", err
 	}
 	for _, r := range results {
-		if r.State == StateDiffers || r.State == StateMissing {
+		if r.Differs(afterPull) {
 			return StaleDiffers, nil
 		}
 	}
