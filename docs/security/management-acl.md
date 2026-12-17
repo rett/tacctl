@@ -40,6 +40,8 @@ tacctl config mgmt-acl juniper-name MGMT-SSH-FILTER
 ```
 Overrides live under `mgmt_acl.names.{cisco,juniper}` in `/etc/tacctl/tacctl.yaml` and also survive `tacctl upgrade`.
 
+A filter of your own on a Junos device, with a list for each purpose, is the other way to restrict management access: when to use which, and why not both on one interface, is in [Junos management access](../devices/junos-management-access.md#5-tacctls-management-filter-or-your-own).
+
 ## Strict mode for Junos
 
 The Junos filter restricts ssh, NETCONF and SNMP only: its last term,

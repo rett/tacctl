@@ -357,6 +357,31 @@ current behaviour; this file is where history lives.
     change") and warns per filter, and its JSON has `held_back`. The manual
     page, `docs/devices/configuration.md` and `docs/devices/planning.md` say so.
 
+13. **A page of best practices for the management access of a Junos device.**
+    `docs/devices/junos-management-access.md` says, for the `policy-options`,
+    `firewall` and `snmp` blocks, what to state and why: one list for each
+    purpose with the tacctl server in the managers' list, the order of a
+    filter of the routing engine and a last term that counts, logs and
+    discards, a protocol and a port in every accept term, what a loopback
+    filter must not cut and how to find where a filter is attached, tacctl's
+    own management filter against your own, SNMP read-only with a client list
+    that agrees with the filter, the rollout (pull, plan, `apply --check`, one
+    device first, `--confirmed`, `commit confirmed`, what the fresh login
+    proves) and a checklist. It shows one whole recipe, the poller network of
+    many devices, block by block and command by command. tacctl still
+    attaches no filter: attaching one is a step of yours, on each device. The
+    names of lists, filters and terms are free: no page, check or template
+    reads a meaning into a name. The commented examples that `edit` opens a
+    new `policy-options`, `firewall` or `snmp` block with follow the same
+    advice (several lists, a term with a protocol and a port, a last term
+    that discards, SNMP clients from a list). A test checks every block of
+    the page with `block check`, and a bats test runs its recipe on a fake
+    device. `scope block ... check firewall` does not refuse a filter named
+    like tacctl's own (the pull does, once the scope has a permit list), so the
+    template no longer says it does. The manual page, `docs/devices/README.md`,
+    `docs/devices/junos.md`, `docs/devices/configuration.md` and
+    `docs/security/management-acl.md` say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**
