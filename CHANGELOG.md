@@ -128,6 +128,52 @@ current behaviour; this file is where history lives.
    validate` refuses the state before and reads it after. `docs/install/upgrading.md`
    (Rolling back, To 0.2.30) and the manual page (`rollback`) say so.
 
+6. **A Junos `policy-options` block keeps the entries of the device's own
+   prefix lists.** `tacctl scope block <scope> juniper ... policy-options` and
+   `tacctl device block <name> ... policy-options` (`list`, `show`, `check`,
+   `set`, `remove`, `edit`, `adopt`) hold, for Junos devices only, `set
+   policy-options prefix-list <name> <prefix>` lines, so that one address can be
+   added to a list on every device of a scope. A name is 1 to 64 letters,
+   digits, `-`, `_` and `.`; a prefix is an IPv4 or IPv6 network with its
+   length, written the way the device prints it (no host bits set, `/0`
+   refused); any other `policy-options` statement is an error that says what
+   the block takes, each with its line. `delete policy-options prefix-list
+   <name> [<prefix>]` in a device's block says the list or the entry is not
+   managed on that device. The device's entries are added to the scope's (an
+   exact duplicate is a note). The list names are the owner's own: a block
+   holds any number of lists, and no name has a meaning in tacctl. Nothing in
+   the block is secret, so `show --reveal` logs no secret read. `adopt` reads
+   `show configuration policy-options | display set` (over ssh or NETCONF) and
+   takes the prefix-list entries of the device under their own names, naming
+   every other statement in one comment line; a login the device refuses the
+   hierarchy to is a failed read, not an empty one. An IOS scope or device
+   refuses the name before a file or `tacctl.yaml` is touched, and Tab and `?`
+   offer it for Junos only. The block is rendered in the walkthrough under a
+   comment that names it, with the verify commands that read each list back.
+   `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`,
+   `docs/cli/tunables.md` and the manual page say so.
+
+7. **`device config plan` and `apply` add the entries of a `policy-options`
+   block and never remove one.** A Junos device whose scope has the block has a
+   `policy-options` section (`--section policy-options` of `plan`, `diff`,
+   `apply` and `onboard`; a WTI unit refuses it). Only the lists the block
+   names are read: the device's other entries of them are its own (listed, never
+   a difference), and its other lists and statements are not in the section. A
+   prefix is compared by its canonical text. The plan types each entry the
+   device lacks (`set policy-options prefix-list <name> <prefix>`) and
+   deletes nothing: `--converge` removes nothing of the section, and `apply`'s
+   allow-list holds a `set` of the rendering's own lines (an entry the block
+   does not state, a `delete` and any other statement are refused before a
+   session opens, on the command line and over NETCONF alike). An entry the
+   device holds deactivated is not typed and is named, with the way out; a
+   login class that cannot see the hierarchy has the section withheld. The
+   back-out deletes exactly what the plan added, the whole list when the plan
+   created it. Two devices that lack the same entry have one shape. A list that
+   a firewall term with a discard action reads blocks the address added to
+   it, so the recipe "Add a management address to every Junos device" in
+   `docs/devices/planning.md` starts with the term's action; tacctl attaches no
+   filter. The manual page and `docs/devices/planning.md` say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**
