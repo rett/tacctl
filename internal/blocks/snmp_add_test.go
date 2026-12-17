@@ -253,3 +253,21 @@ func TestAddCommunityStringWithABlank(t *testing.T) {
 		t.Errorf("Elide shows a string:\n%s", el)
 	}
 }
+
+// SplitLine gives the words as the grammar reads them: a quoted string with a
+// blank is one word, an unquoted and a quoted spelling of one string are the
+// same word, and a line the grammar cannot split gives no word.
+func TestSplitLine(t *testing.T) {
+	w, ok := SplitLine(`  add snmp community "a b" clients 192.0.2.1/32 `)
+	if !ok || strings.Join(w, "|") != "add|snmp|community|a b|clients|192.0.2.1/32" {
+		t.Errorf("%q %v", w, ok)
+	}
+	if w, ok := SplitLine(`set snmp community "x" clients 192.0.2.1/32`); !ok || w[3] != "x" {
+		t.Errorf("%q %v", w, ok)
+	}
+	for _, bad := range []string{`add snmp community "open clients 192.0.2.1/32`, `add snmp community a"b clients 192.0.2.1/32`, `add snmp community "a\b" clients 192.0.2.1/32`} {
+		if w, ok := SplitLine(bad); ok || w != nil {
+			t.Errorf("%q split: %q", bad, w)
+		}
+	}
+}

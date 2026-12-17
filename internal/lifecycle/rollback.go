@@ -527,6 +527,14 @@ type RollbackPlan struct {
 	// rewritten and why (the apply goes on: 0.2.3's upgrade rewrites the
 	// tiers one itself).
 	notWritten []string
+	// blockFiles and blockLists are the block files and the lists of
+	// tacctl.yaml the rollback converts for the two forms of a Junos block
+	// 0.2.31 added (rollback_blocks.go); blockKept is where the originals go
+	// and blockOwned the add lines of a community another block owns.
+	blockFiles []blockFileConv
+	blockLists []blockListEdit
+	blockKept  string
+	blockOwned []string
 }
 
 // devSNMP is a device with SNMP settings of its own, described.
@@ -561,7 +569,7 @@ func (p *RollbackPlan) Pending() bool {
 // PendingFiles: there is a file of tacctl's own to convert (the snapshot
 // holds those; the sudoers drop-ins and the stored pulls are not in it).
 func (p *RollbackPlan) PendingFiles() bool {
-	return len(p.keys) > 0 || len(p.pwStore) > 0 || len(p.emailUsers) > 0 || len(p.limitUsers) > 0 || len(p.snmpPool) > 0 || len(p.stagingCovered) > 0 || len(p.managedUsers) > 0 || p.console.Text != nil || len(p.snmpDev) > 0 || len(p.syntaxDev) > 0 || len(p.netconfDev) > 0 || len(p.syntaxKeyDev) > 0 || len(p.timeoutDev) > 0
+	return len(p.keys) > 0 || len(p.pwStore) > 0 || len(p.emailUsers) > 0 || len(p.limitUsers) > 0 || len(p.snmpPool) > 0 || len(p.stagingCovered) > 0 || len(p.managedUsers) > 0 || p.console.Text != nil || len(p.snmpDev) > 0 || len(p.syntaxDev) > 0 || len(p.netconfDev) > 0 || len(p.syntaxKeyDev) > 0 || len(p.timeoutDev) > 0 || len(p.blockFiles) > 0 || len(p.blockLists) > 0
 }
 
 func (p *RollbackPlan) todoSudoers() []sudoersPlan {
@@ -1229,6 +1237,11 @@ func ApplyRollback(p *RollbackPlan) ([]string, error) {
 			return done, fmt.Errorf("%s: %w", pt.Overrides, err)
 		}
 		done = append(done, fmt.Sprintf("%s: removed %d %s", pt.Overrides, len(p.keys), plural(len(p.keys), "key", "keys")))
+	}
+	lines, err := p.applyBlocksSince0231()
+	done = append(done, lines...)
+	if err != nil {
+		return done, err
 	}
 	if line, err := p.applyFirewall(); err != nil {
 		if line != "" {

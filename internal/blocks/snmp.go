@@ -322,6 +322,22 @@ func tokenize(line string) ([]tok, string) {
 	return out, ""
 }
 
+// SplitLine is the words of one line of an snmp block as the grammar reads
+// them: a word may be quoted (a community string with a blank is one word, and
+// the quotes are not part of it). ok is false for a line the grammar cannot
+// split (an unclosed quote, a quote inside a word, a backslash in a quoted
+// word); the words are then nil and nothing of the line should be shown.
+func SplitLine(line string) (words []string, ok bool) {
+	toks, problem := tokenize(strings.TrimSpace(line))
+	if problem != "" {
+		return nil, false
+	}
+	for _, t := range toks {
+		words = append(words, t.s)
+	}
+	return words, true
+}
+
 // nameProblem is why s cannot be the string of a community, the name of a
 // trap group or of a client list in a block ("" when it can): printable
 // ASCII, no more than MaxName characters, and none that a CLI reads

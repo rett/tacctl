@@ -523,6 +523,49 @@ JSON
     [[ "$(cat "$BATS_TEST_TMPDIR/var-lib/pdf-tools-offered")" == "offered" ]]
 }
 
+@test "rollback 0.2.30: the Junos blocks of 0.2.31 (an add line, policy-options) are converted after a snapshot, the originals are kept, a second run has nothing to do" {
+    _state_024
+    printf '%s\n' 'set snmp community nms-ro-secret clients 192.0.2.50/32' \
+        'add snmp community poller-ro-secret clients 192.0.2.60/32' > "$BATS_TEST_TMPDIR/snmp.txt"
+    printf '%s\n' 'set policy-options prefix-list list-a 192.0.2.50/32' > "$BATS_TEST_TMPDIR/po.txt"
+    "$TACCTL_BIN_SCRIPT" scope block lab juniper set snmp --file "$BATS_TEST_TMPDIR/snmp.txt" --yes > /dev/null
+    "$TACCTL_BIN_SCRIPT" scope block lab juniper set policy-options --file "$BATS_TEST_TMPDIR/po.txt" --yes > /dev/null
+    before=$(_sums)
+    n=$(_snapshots)
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30
+    assert_success
+    assert_output --partial "Blocks 0.2.30 does not read stop being managed"
+    assert_output --partial "scope lab, snmp: 1 add line written as comments"
+    assert_output --partial "scope lab, policy-options: moved out of the store"
+    assert_output --partial "add snmp community <secret:2> clients 192.0.2.60/32"
+    assert_output --partial "To convert the state: tacctl rollback 0.2.30 --apply --yes"
+    refute_output --partial "ro-secret"
+    [[ "$(_sums)" == "$before" ]]
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply
+    assert_failure
+    assert_output --partial "The warnings above need your decision"
+    [[ "$(_sums)" == "$before" ]]
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply --yes
+    assert_success
+    assert_output --partial "kept the original of 2 blocks"
+    assert_output --partial "tacctl scope block lab juniper set snmp --file"
+    refute_output --partial "ro-secret"
+    [[ "$(_snapshots)" == "$((n + 1))" ]]
+    run grep -c '^add ' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    assert_output "0"
+    run grep -c '^# add snmp community' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    assert_output "1"
+    [[ ! -e "${TACCTL_STATE_DIR}/blocks/lab/juniper/policy-options" ]]
+    [[ -f "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/policy-options" ]]
+    run grep -c '^add snmp community' "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/snmp"
+    assert_output "1"
+    run "$TACCTL_BIN_SCRIPT" config validate
+    refute_output --partial "is not a block"
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply
+    assert_success
+    assert_output --partial "Nothing to convert: every file is one 0.2.30 can read."
+}
+
 @test "rollback 0.2.29: the release before 0.2.30; the dry run writes nothing and --apply converts nothing, the report limits stay" {
     _state_024
     "$TACCTL_BIN_SCRIPT" server name core-1 > /dev/null

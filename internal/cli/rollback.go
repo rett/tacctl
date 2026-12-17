@@ -170,6 +170,12 @@ func (inv *invocation) rollback(args []string) error {
 	if len(limitUsers) > 0 {
 		rollbackBase = strings.TrimSuffix(rollbackBase, by) + " limit-users=" + namesList(limitUsers, 10) + by
 	}
+	// The block files and lists converted (0.2.31's forms 0.2.30 refuses): counts
+	// only, never a name or a string.
+	blockFiles, blockLists := plan.BlocksConverted()
+	if blockFiles+blockLists > 0 {
+		rollbackBase = strings.TrimSuffix(rollbackBase, by) + " block-files=" + strconv.Itoa(blockFiles) + " block-lists=" + strconv.Itoa(blockLists) + by
+	}
 	done, err := lifecycle.ApplyRollback(plan)
 	for _, d := range done {
 		a.Out.InfoE(d)
@@ -205,6 +211,9 @@ func (inv *invocation) rollback(args []string) error {
 	}
 	if len(limitUsers) > 0 {
 		inv.rollbackReportLimitUsersNote(version, snapID, plan)
+	}
+	if blockFiles > 0 {
+		inv.rollbackBlocksNote(version, plan)
 	}
 	inv.verbResult(audit.Info, rollbackBase, "")
 	return nil
@@ -676,4 +685,18 @@ func (inv *invocation) rollbackNextSteps029(version string, snapshot bool) {
 	inv.echo("they write the NETCONF service setting and the transport setting again. If one did, run 'tacctl rollback " + version + " --apply' again (it converts what is left).")
 	inv.rollbackSnapshotNote(snapshot, "; "+version+"'s restore refuses a tacctl.yaml with a key it does not know.")
 	inv.rollbackSyntaxKeyNote(version)
+}
+
+// rollbackBlocksNote says, after a rollback that converted the blocks 0.2.31
+// added the forms of, where the originals are and how each comes back.
+func (inv *invocation) rollbackBlocksNote(version string, plan *lifecycle.RollbackPlan) {
+	n, _ := plan.BlocksConverted()
+	inv.echo("")
+	inv.echo(strconv.Itoa(n) + " configuration " + plural(n, "block", "blocks") + " " + plural(n, "holds", "hold") + " a statement " + version + " refuses (an add line of an snmp block, the policy-options block): " + plural(n, "it is", "they are") + " no longer managed, and " + version + " reads the files that are left.")
+	inv.echo("The original of each, whole, is in " + plan.BlocksKeptDir() + " (0600), beside the snapshot the rollback took first. Nothing was deleted from a device, and no add line became a set line.")
+	inv.echo("Once " + rollbackFrom + " is installed again, put each block back (the file is read and checked as for any 'set'):")
+	for _, c := range plan.BlocksRestoreCommands() {
+		inv.echo("  " + c)
+	}
+	inv.echo("Until then, state no 'add snmp community' line and no policy-options block: " + version + " refuses both, and 'config validate' says so.")
 }

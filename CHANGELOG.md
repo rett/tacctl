@@ -6,9 +6,9 @@ current behaviour; this file is where history lives.
 ## 0.2.31 (unreleased)
 
 1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**
-   So far this release changes no stored file 0.2.30 reads strictly, so 0.2.30
-   reads everything it writes: the rollback converts no file, removes no key
-   and no field, takes no snapshot and needs no `--yes`. The file transfer
+   This release changes no stored file 0.2.30 reads strictly but the two forms
+   of a Junos block (see item 5), so 0.2.30 reads everything else it writes:
+   the rollback converts no other file, removes no key and no field. The file transfer
    settings of `console.yaml` (`settings.file_transfer`) stay, 0.2.30 has them,
    and so do the limits of the stored reports, the chassis `members` of the
    pull records and every report in the users' homes, the PDF ones included,
@@ -105,6 +105,28 @@ current behaviour; this file is where history lives.
    added to apart. The management address recipe in `docs/devices/planning.md`,
    `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`
    and the manual page say so.
+
+5. **The rollback converts the Junos blocks 0.2.31 added.** An `add snmp
+   community` line of an `snmp` block and the `policy-options` block are forms
+   `tacctl rollback 0.2.30` (and every older target but 0.2.3) cannot leave
+   as they are: the older release refuses the name `policy-options` in the
+   lists of `tacctl.yaml` (`config validate` reports an error) and the whole
+   `snmp` block that holds an `add` line. After the snapshot, the rollback
+   takes `policy-options` out of every list (a list left empty is removed),
+   moves the `policy-options` files out of the block store, writes each `add`
+   line as a `#` comment (never as a `set` line, which would own the community
+   and delete its other clients) and moves an `snmp` block that states
+   nothing else, with `snmp` out of its list. The original of every converted
+   block is kept whole in `/etc/tacctl/blocks-rolled-back` (0600), which no
+   release reads; nothing is deleted from a device. The dry run names what stops
+   being managed (community strings elided as `<secret:N>`), `--apply` needs
+   `--yes`, names the command that puts each block back after the next upgrade
+   (`tacctl scope block <scope> juniper set <block> --file <original>`) and is
+   idempotent. An `add` line over a community another block states with `set`
+   is named in a warning of its own: the older plan would list the client as an
+   extra of the community. Tested against the real 0.2.30 build: its `config
+   validate` refuses the state before and reads it after. `docs/install/upgrading.md`
+   (Rolling back, To 0.2.30) and the manual page (`rollback`) say so.
 
 ## 0.2.30 (2026-11-10)
 

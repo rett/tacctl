@@ -711,7 +711,8 @@ that sets something, which writes the key again (run the rollback again if one
 was run), and the snapshot may be restored with this release only.
 .IP
 .B "rollback 0.2.30"
-converts nothing: this release so far changed no stored file 0.2.30 reads strictly
+converts the two forms of a Junos block this release added (see below) and
+nothing else: this release changed no other stored file 0.2.30 reads strictly
 (the list of the targets, the note of
 .B "device config plan"
 that says a back\-out is not kept, the command a scope's nudge suggests and the
@@ -735,7 +736,8 @@ pull records, every report in the users' homes, the PDF ones included, and the m
 and
 .B fonts\-dejavu\-core
 stay installed), takes no snapshot and needs no
-.BR \-\-yes .
+.B \-\-yes
+unless a block has one of those forms.
 It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
@@ -745,6 +747,58 @@ After the upgrade the note of
 .B "device config plan"
 and the nudge of a scope are those of 0.2.30; every user keeps the name it has,
 whatever it is.
+.IP
+The Junos blocks of this release, which every older release refuses: the
+.B policy\-options
+block (its name in
+.B blocks.<scope>.juniper
+and
+.B blocks_device.<device>.juniper
+is not a block there) and an
+.B "add snmp community <string> clients <prefix> [restrict]"
+line of an
+.B snmp
+block. Every target but 0.2.3 converts them after the snapshot, with a warning
+(\c
+.B \-\-apply
+needs
+.BR \-\-yes ):
+the name
+.B policy\-options
+leaves every list of
+.I tacctl.yaml
+(a list left empty is removed) and its file moves out of the block store, each
+.B add
+line of an
+.B snmp
+block is written as a
+.B #
+comment (never as a
+.B set
+line, which would own the community and delete its other clients), and a block
+that states nothing else moves whole, with
+.B snmp
+out of its list. The original of each, whole, is kept in
+.I /etc/tacctl/blocks\-rolled\-back
+(0600; the next rollback uses
+.IR blocks\-rolled\-back\-2 ),
+which no release reads. Nothing is deleted from a device. The dry run names what
+stops being managed with each community string as
+.BR <secret:N> ,
+and names an
+.B add
+line over a community that another block states with
+.B set
+(the older plan lists that client as an extra of the community). After the
+upgrade to this release again,
+.B "tacctl scope block <scope> juniper set <block> \-\-file <original>"
+(or
+.BR "tacctl device block <device> set <block> \-\-file <original>" )
+puts a block back; the command is printed for each. The audit line names the
+counts
+.B block\-files=
+and
+.BR block\-lists= .
 .IP
 .B "rollback 0.2.29"
 converts nothing: 0.2.30 and this release changed no stored file 0.2.29 reads strictly
