@@ -320,7 +320,9 @@ current behaviour; this file is where history lives.
     attached filter. A filter the block names and the pull did not read is held
     back as unread (pull again), never taken for missing and created whole. The
     back-out deletes the terms the plan created, puts back the replaced action
-    and the order of the other terms. `apply` allows exactly the lines of the
+    and the order of the other terms; a filter created whole goes with one
+    delete, after a comment line that says to look first (it takes every term
+    added since, and the commit fails while the filter is attached). `apply` allows exactly the lines of the
     rendering and the one delete of a terminating action it replaces, on the
     command line and over NETCONF. `tacctl rollback 0.2.30` moves the `firewall`
     files out of the store like the `policy-options` ones (item 5). Left for a

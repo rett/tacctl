@@ -9582,7 +9582,10 @@ and the line of an apply says it per filter or list, the reason once, so a devic
 with nothing typed is not read as already right. A pull recorded before the block was
 set says to pull again, and a filter the block names that the pull did not look
 at is held back as unread, not created whole. The back\-out deletes the terms the
-plan created and puts back the action and the order it replaced.
+plan created and puts back the action and the order it replaced; a filter the
+plan created whole goes with one delete, after a comment line that says to look
+at it first (the delete takes every term added since, and the commit fails while
+the filter is attached to an interface).
 .B "\-\-section firewall"
 takes the section alone in
 .BR "device config plan" ,
