@@ -53,9 +53,9 @@
     },
     {
       "section": "policy-options",
-      "text": "set policy-options prefix-list manager-ip 203.0.113.9/32",
+      "text": "set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
       "remove": [
-        "delete policy-options prefix-list manager-ip 203.0.113.9/32"
+        "delete policy-options prefix-list mgmt-hosts 203.0.113.9/32"
       ],
       "own": true
     }
@@ -116,7 +116,7 @@
   "cleanup_left": [
     {
       "section": "policy-options",
-      "text": "set policy-options prefix-list manager-ip 203.0.113.9/32",
+      "text": "set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
       "why": "the policy-options block only adds, it never removes"
     }
   ]

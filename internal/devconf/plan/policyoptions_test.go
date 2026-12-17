@@ -59,7 +59,7 @@ func TestPolicyOptionsPlanAdds(t *testing.T) {
 		t.Fatalf("policy-options: %+v", sp)
 	}
 	got := lines(d, "policy-options")
-	want := []string{"set policy-options prefix-list manager-ip 192.0.2.50/32", "set policy-options prefix-list manager-v6 2001:db8:a::/48"}
+	want := []string{"set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list snmp-pollers 2001:db8:a::/48"}
 	if !slices.Equal(got, want) {
 		t.Errorf("lines %q, want %q", got, want)
 	}
@@ -68,7 +68,7 @@ func TestPolicyOptionsPlanAdds(t *testing.T) {
 		t.Errorf("the section's why: %q", why)
 	}
 	// the device's own entries and lists are kept and are not in the plan
-	wantKept(t, d, "policy-options", "prefix-list manager-ip 203.0.113.9/32")
+	wantKept(t, d, "policy-options", "prefix-list mgmt-hosts 203.0.113.9/32")
 	for _, k := range d.Kept {
 		if k.Section == "policy-options" && (strings.Contains(k.Text, "voice-nets") || strings.Contains(k.Text, "policy-statement") || strings.Contains(k.Text, "community")) {
 			t.Errorf("a statement of another list is in the section: %+v", k)
@@ -77,8 +77,8 @@ func TestPolicyOptionsPlanAdds(t *testing.T) {
 	noPODelete(t, d, "plain")
 	// the section reads ok once the entries are on the device
 	d2, _ := poPlan(t, func(c *JunosConfig) {
-		c.Add("set policy-options prefix-list manager-ip 192.0.2.50/32")
-		c.Add("set policy-options prefix-list manager-v6 2001:db8:a::/48")
+		c.Add("set policy-options prefix-list mgmt-hosts 192.0.2.50/32")
+		c.Add("set policy-options prefix-list snmp-pollers 2001:db8:a::/48")
 	}, poOpt)
 	if sp := d2.Of("policy-options"); sp.State != StateNoChange || len(lines(d2, "policy-options")) != 0 {
 		t.Errorf("a device that holds the entries: %+v %q", sp, lines(d2, "policy-options"))
@@ -89,8 +89,8 @@ func TestPolicyOptionsPlanAdds(t *testing.T) {
 // entry compares equal to the block's.
 func TestPolicyOptionsComparesPrefixesCanonically(t *testing.T) {
 	d, _ := poPlan(t, func(c *JunosConfig) {
-		c.Add("set policy-options prefix-list manager-ip 192.0.2.50/32")
-		c.Add("set policy-options prefix-list manager-v6 2001:DB8:A:0::/48")
+		c.Add("set policy-options prefix-list mgmt-hosts 192.0.2.50/32")
+		c.Add("set policy-options prefix-list snmp-pollers 2001:DB8:A:0::/48")
 	}, poOpt)
 	if got := lines(d, "policy-options"); len(got) != 0 {
 		t.Errorf("the plan has %q", got)
@@ -102,8 +102,8 @@ func TestPolicyOptionsComparesPrefixesCanonically(t *testing.T) {
 // person is told.
 func TestPolicyOptionsDeactivatedEntryIsNotPresent(t *testing.T) {
 	for name, deact := range map[string]string{
-		"entry":  "deactivate policy-options prefix-list manager-ip 198.51.100.0/24",
-		"list":   "deactivate policy-options prefix-list manager-ip",
+		"entry":  "deactivate policy-options prefix-list mgmt-hosts 198.51.100.0/24",
+		"list":   "deactivate policy-options prefix-list mgmt-hosts",
 		"prefix": "deactivate policy-options prefix-list",
 		"all":    "deactivate policy-options",
 	} {
@@ -207,7 +207,7 @@ func TestPolicyOptionsBackout(t *testing.T) {
 			got = append(got, l.Text)
 		}
 	}
-	for _, want := range []string{"delete policy-options prefix-list manager-v6", "delete policy-options prefix-list manager-ip 192.0.2.50/32"} {
+	for _, want := range []string{"delete policy-options prefix-list snmp-pollers", "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("the back-out lacks %q: %q", want, got)
 		}
@@ -245,13 +245,13 @@ func TestPolicyOptionsBackout(t *testing.T) {
 func TestPolicyOptionsShapeIsTheSameForTheSameChange(t *testing.T) {
 	only := Options{Scope: "lab", Sections: []string{"policy-options"}}
 	a, _ := poPlan(t, func(c *JunosConfig) {
-		c.Add("set policy-options prefix-list manager-v6 2001:db8:a::/48")
-		c.Add("set policy-options prefix-list manager-ip 203.0.113.21/32")
+		c.Add("set policy-options prefix-list snmp-pollers 2001:db8:a::/48")
+		c.Add("set policy-options prefix-list mgmt-hosts 203.0.113.21/32")
 	}, only)
 	b, _ := poPlan(t, func(c *JunosConfig) {
-		c.Add("set policy-options prefix-list manager-v6 2001:db8:a::/48")
-		c.Add("set policy-options prefix-list manager-ip 203.0.113.22/32")
-		c.Add("set policy-options prefix-list manager-ip 203.0.113.23/32")
+		c.Add("set policy-options prefix-list snmp-pollers 2001:db8:a::/48")
+		c.Add("set policy-options prefix-list mgmt-hosts 203.0.113.22/32")
+		c.Add("set policy-options prefix-list mgmt-hosts 203.0.113.23/32")
 		c.Add("set policy-options prefix-list lab-other 192.0.2.0/24")
 	}, only)
 	ha, la := Shape(a)
@@ -259,13 +259,13 @@ func TestPolicyOptionsShapeIsTheSameForTheSameChange(t *testing.T) {
 	if ha == "" || ha != hb || !slices.Equal(la, lb) {
 		t.Errorf("shapes differ:\n%s %q\n%s %q", ha, la, hb, lb)
 	}
-	if !slices.Contains(la, "set policy-options prefix-list manager-ip 192.0.2.50/32") {
+	if !slices.Contains(la, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32") {
 		t.Errorf("the shape lacks the entry: %q", la)
 	}
 	// a device that lacks something else has another shape
 	c, _ := poPlan(t, func(c *JunosConfig) {
-		c.Add("set policy-options prefix-list manager-v6 2001:db8:a::/48")
-		c.Remove("set policy-options prefix-list manager-ip 198.51.100.0/24")
+		c.Add("set policy-options prefix-list snmp-pollers 2001:db8:a::/48")
+		c.Remove("set policy-options prefix-list mgmt-hosts 198.51.100.0/24")
 	}, only)
 	if hc, _ := Shape(c); hc == ha {
 		t.Errorf("a different change has the same shape %s", hc)
@@ -278,24 +278,24 @@ func TestPolicyOptionsAllowedOnlyWhatTheRenderingStates(t *testing.T) {
 	exp := expectedSections(t, fixtureNamed(t, poFixture).expected)
 	a := Allow{Vendor: "juniper", Expected: exp, Sections: []string{"policy-options"}}
 	for _, s := range []string{
-		"set policy-options prefix-list manager-ip 192.0.2.50/32",
-		"set policy-options prefix-list manager-ip 198.51.100.0/24",
-		"set policy-options prefix-list manager-v6 2001:db8:a::/48",
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+		"set policy-options prefix-list mgmt-hosts 198.51.100.0/24",
+		"set policy-options prefix-list snmp-pollers 2001:db8:a::/48",
 	} {
 		if err := a.Check(s); err != nil {
 			t.Errorf("%s refused: %v", s, err)
 		}
 	}
 	for _, s := range []string{
-		"set policy-options prefix-list manager-ip 203.0.113.77/32",   // another entry of a list the block names
+		"set policy-options prefix-list mgmt-hosts 203.0.113.77/32",   // another entry of a list the block names
 		"set policy-options prefix-list other-list 192.0.2.50/32",     // another list
-		"set policy-options prefix-list manager-ip 192.0.2.0/24",      // not the block's entry
-		"set policy-options prefix-list manager-ip",                   // the list itself
-		"delete policy-options prefix-list manager-ip 192.0.2.50/32",  // never a delete
-		"delete policy-options prefix-list manager-ip",                //
-		"delete policy-options prefix-list manager-v6",                //
+		"set policy-options prefix-list mgmt-hosts 192.0.2.0/24",      // not the block's entry
+		"set policy-options prefix-list mgmt-hosts",                   // the list itself
+		"delete policy-options prefix-list mgmt-hosts 192.0.2.50/32",  // never a delete
+		"delete policy-options prefix-list mgmt-hosts",                //
+		"delete policy-options prefix-list snmp-pollers",              //
 		"set policy-options policy-statement x then accept",           // other statements
-		"set policy-options prefix-list manager-ip 192.0.2.50/32 foo", // a longer path
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32 foo", // a longer path
 	} {
 		if err := a.Check(s); err == nil {
 			t.Errorf("%s allowed", s)
@@ -311,20 +311,20 @@ func TestPolicyOptionsNeverDeletes(t *testing.T) {
 	exp := expectedSections(t, f.expected)
 	base := ParseJunos(capture(t, f.raw))
 	own := []string{
-		"set policy-options prefix-list manager-ip 203.0.113.9/32",
-		"set policy-options prefix-list manager-ip 203.0.113.10/32",
-		"set policy-options prefix-list manager-ip 2001:db8:ffff::/48",
-		"set policy-options prefix-list manager-v6 2001:db8:b::/48",
+		"set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
+		"set policy-options prefix-list mgmt-hosts 203.0.113.10/32",
+		"set policy-options prefix-list mgmt-hosts 2001:db8:ffff::/48",
+		"set policy-options prefix-list snmp-pollers 2001:db8:b::/48",
 		"set policy-options prefix-list voice-nets 203.0.113.0/24",
 		"set policy-options prefix-list empty-list",
 		"set policy-options community lab-community members 65000:100",
 		"set policy-options policy-statement lab-export term 1 then accept",
-		"set policy-options prefix-list manager-ip 192.0.2.50/32",
-		"set policy-options prefix-list manager-ip 198.51.100.0/24",
-		"set policy-options prefix-list manager-v6 2001:db8:a::/48",
-		"deactivate policy-options prefix-list manager-ip 192.0.2.50/32",
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+		"set policy-options prefix-list mgmt-hosts 198.51.100.0/24",
+		"set policy-options prefix-list snmp-pollers 2001:db8:a::/48",
+		"deactivate policy-options prefix-list mgmt-hosts 192.0.2.50/32",
 		"deactivate policy-options prefix-list voice-nets",
-		"deactivate policy-options prefix-list manager-v6",
+		"deactivate policy-options prefix-list snmp-pollers",
 		"deactivate policy-options",
 		"deactivate policy-options policy-statement lab-export",
 	}
@@ -396,11 +396,11 @@ func TestPolicyOptionsNeverDeletes(t *testing.T) {
 // the compare (another entry, a removed one, another list) is not.
 func TestPolicyOptionsLandedCompare(t *testing.T) {
 	d := Delta{Vendor: "junos", Lines: []Line{
-		{Section: "policy-options", Op: OpSet, Text: "set policy-options prefix-list manager-ip 192.0.2.50/32"},
-		{Section: "policy-options", Op: OpSet, Text: "set policy-options prefix-list manager-v6 2001:db8:a::/48"},
+		{Section: "policy-options", Op: OpSet, Text: "set policy-options prefix-list mgmt-hosts 192.0.2.50/32"},
+		{Section: "policy-options", Op: OpSet, Text: "set policy-options prefix-list snmp-pollers 2001:db8:a::/48"},
 	}}
-	landed := "[edit policy-options]\n+   prefix-list manager-v6 {\n+       2001:db8:a::/48;\n+   }\n" +
-		"[edit policy-options prefix-list manager-ip]\n     198.51.100.0/24;\n+    192.0.2.50/32;\n"
+	landed := "[edit policy-options]\n+   prefix-list snmp-pollers {\n+       2001:db8:a::/48;\n+   }\n" +
+		"[edit policy-options prefix-list mgmt-hosts]\n     198.51.100.0/24;\n+    192.0.2.50/32;\n"
 	c, err := ParseCompareFor(landed, d)
 	if err != nil {
 		t.Fatal(err)
@@ -412,10 +412,10 @@ func TestPolicyOptionsLandedCompare(t *testing.T) {
 		t.Errorf("statements: %v", c.Stmts)
 	}
 	for name, text := range map[string]string{
-		"another entry":  "[edit policy-options prefix-list manager-ip]\n+    203.0.113.77/32;\n",
+		"another entry":  "[edit policy-options prefix-list mgmt-hosts]\n+    203.0.113.77/32;\n",
 		"another list":   "[edit policy-options]\n+   prefix-list voice-nets {\n+       203.0.113.0/24;\n+   }\n",
-		"a removed one":  "[edit policy-options prefix-list manager-ip]\n-    198.51.100.0/24;\n",
-		"a removed list": "[edit policy-options]\n-   prefix-list manager-ip {\n-       198.51.100.0/24;\n-   }\n",
+		"a removed one":  "[edit policy-options prefix-list mgmt-hosts]\n-    198.51.100.0/24;\n",
+		"a removed list": "[edit policy-options]\n-   prefix-list mgmt-hosts {\n-       198.51.100.0/24;\n-   }\n",
 	} {
 		c, err := ParseCompareFor(text, d)
 		if err != nil {
@@ -423,6 +423,150 @@ func TestPolicyOptionsLandedCompare(t *testing.T) {
 		}
 		if un := c.Unexplained(d); len(un) == 0 {
 			t.Errorf("%s: explained by the delta", name)
+		}
+	}
+}
+
+// poLists is a rendering of the policy-options section with the lists given
+// (name -> prefixes), in the fixture's place of the section.
+func poLists(t *testing.T, lists map[string][]string) []devices.Section {
+	t.Helper()
+	f := fixtureNamed(t, poFixture)
+	exp := expectedSections(t, f.expected)
+	var names []string
+	for n := range lists {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for i := range exp {
+		if exp[i].Name != devconf.SectionPolicyOptions {
+			continue
+		}
+		exp[i].Lines, exp[i].Secret, exp[i].Block, exp[i].Origin = nil, nil, nil, nil
+		for _, n := range names {
+			for _, p := range lists[n] {
+				exp[i].Lines = append(exp[i].Lines, "set policy-options prefix-list "+n+" "+p)
+				exp[i].Secret = append(exp[i].Secret, false)
+				exp[i].Block = append(exp[i].Block, true)
+				exp[i].Origin = append(exp[i].Origin, "scope block lab juniper policy-options")
+			}
+		}
+	}
+	return exp
+}
+
+// A block names several lists, whatever their names: each is planned, shaped
+// and backed out on its own, the entries of a list that the device holds are
+// not typed, a list the block does not name is never read, compared or
+// changed, and the same list in two devices' renderings is two plans.
+func TestPolicyOptionsSeveralLists(t *testing.T) {
+	f := fixtureNamed(t, poFixture)
+	lists := map[string][]string{
+		"mgmt-hosts":   {"192.0.2.50/32", "192.0.2.51/32"},
+		"snmp-pollers": {"198.51.100.0/24"},
+		"voice-nets":   {"203.0.113.0/24"},
+		"backup-srv":   {"2001:db8:20::/48"},
+	}
+	exp := poLists(t, lists)
+	only := Options{Scope: "lab", Device: "jsw1", Sections: []string{"policy-options"}}
+	plan := func(have ...string) Delta {
+		c := ParseJunos(capture(t, f.raw))
+		poDrop(c)
+		for _, h := range have {
+			c.Add(h)
+		}
+		return planText(t, f, exp, c.Text(), only)
+	}
+	// a device that has none of them, a device that has some, one with
+	// others of its own and one that has all
+	none := plan()
+	if got := lines(none, "policy-options"); len(got) != 5 {
+		t.Errorf("none: %q", got)
+	}
+	some := plan("set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list voice-nets 203.0.113.0/24")
+	want := []string{
+		"set policy-options prefix-list backup-srv 2001:db8:20::/48",
+		"set policy-options prefix-list mgmt-hosts 192.0.2.51/32",
+		"set policy-options prefix-list snmp-pollers 198.51.100.0/24",
+	}
+	if got := lines(some, "policy-options"); !slices.Equal(got, want) {
+		t.Errorf("some: %q, want %q", got, want)
+	}
+	own := plan("set policy-options prefix-list lab-own 192.0.2.0/24", "set policy-options prefix-list mgmt-hosts 203.0.113.99/32",
+		"set policy-options prefix-list other-list 2001:db8:99::/48")
+	if got := lines(own, "policy-options"); len(got) != 5 {
+		t.Errorf("own: %q", got)
+	}
+	wantKept(t, own, "policy-options", "mgmt-hosts 203.0.113.99/32")
+	for _, k := range own.Kept {
+		if k.Section == "policy-options" && (strings.Contains(k.Text, "lab-own") || strings.Contains(k.Text, "other-list")) {
+			t.Errorf("a list the block does not name is read as managed: %+v", k)
+		}
+	}
+	all := plan(strings.Split(strings.TrimSpace(strings.Join(func() []string {
+		var out []string
+		for n, ps := range lists {
+			for _, p := range ps {
+				out = append(out, "set policy-options prefix-list "+n+" "+p)
+			}
+		}
+		return out
+	}(), "\n")), "\n")...)
+	if sp := all.Of("policy-options"); sp.State != StateNoChange {
+		t.Errorf("all: %+v", sp)
+	}
+	for _, d := range []Delta{none, some, own, all} {
+		noPODelete(t, d, "several lists")
+	}
+
+	// the back-out names each list on its own: the entry for a list the
+	// device had, the whole list for one the plan created
+	var bo []string
+	for _, l := range some.Backout {
+		if strings.Contains(l.Text, "policy-options") {
+			bo = append(bo, l.Text)
+		}
+	}
+	slices.Sort(bo)
+	wantBo := []string{
+		"delete policy-options prefix-list backup-srv",
+		"delete policy-options prefix-list mgmt-hosts 192.0.2.51/32",
+		"delete policy-options prefix-list snmp-pollers",
+	}
+	if !slices.Equal(bo, wantBo) {
+		t.Errorf("back-out %q, want %q", bo, wantBo)
+	}
+
+	// the shape is the change, list by list: two devices with different
+	// holdings and the same missing entries have one shape, a device
+	// missing another list's entry has another
+	a := plan("set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list voice-nets 203.0.113.0/24")
+	b := plan("set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list voice-nets 203.0.113.0/24",
+		"set policy-options prefix-list lab-own 192.0.2.0/24")
+	ha, _ := Shape(a)
+	hb, _ := Shape(b)
+	if ha == "" || ha != hb {
+		t.Errorf("shapes %s %s", ha, hb)
+	}
+	c := plan("set policy-options prefix-list mgmt-hosts 192.0.2.50/32")
+	if hc, _ := Shape(c); hc == ha {
+		t.Errorf("a device missing another list has the same shape")
+	}
+
+	// a list the block does not name is not changed by anything: take
+	// 'voice-nets' out of the rendering, and a device that holds it
+	// has it left alone, with no line for it
+	delete(lists, "voice-nets")
+	exp = poLists(t, lists)
+	d := plan("set policy-options prefix-list voice-nets 203.0.113.0/24")
+	for _, l := range d.Lines {
+		if strings.Contains(l.Text, "voice-nets") {
+			t.Errorf("an unnamed list is typed: %q", l.Text)
+		}
+	}
+	for _, k := range d.Kept {
+		if strings.Contains(k.Text, "voice-nets") {
+			t.Errorf("an unnamed list is read: %+v", k)
 		}
 	}
 }

@@ -40,8 +40,8 @@
       "kind": "missing",
       "severity": "ACCESS",
       "section": "policy-options",
-      "what": "the prefix list manager-ip has 192.0.2.50/32",
-      "statement": "set policy-options prefix-list manager-ip 192.0.2.50/32",
+      "what": "the prefix list mgmt-hosts has 192.0.2.50/32",
+      "statement": "set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
       "action": "Fixed by region line 5.",
       "fixed": true,
       "region_lines": [
@@ -53,8 +53,8 @@
       "kind": "missing",
       "severity": "ACCESS",
       "section": "policy-options",
-      "what": "the prefix list manager-v6 has 2001:db8:a::/48",
-      "statement": "set policy-options prefix-list manager-v6 2001:db8:a::/48",
+      "what": "the prefix list snmp-pollers has 2001:db8:a::/48",
+      "statement": "set policy-options prefix-list snmp-pollers 2001:db8:a::/48",
       "action": "Fixed by region line 6.",
       "fixed": true,
       "region_lines": [
@@ -67,8 +67,8 @@
     "# snmp: the description tacctl renders",
     "set snmp description \"Core switch\"",
     "# policy-options: the prefix list entries of the policy-options block of scope 'lab'",
-    "set policy-options prefix-list manager-ip 192.0.2.50/32",
-    "set policy-options prefix-list manager-v6 2001:db8:a::/48",
+    "set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+    "set policy-options prefix-list snmp-pollers 2001:db8:a::/48",
     "show | compare | no-more",
     "commit check",
     "commit confirmed 5 comment \"tacctl plan dev-juniper-synthetic-policy-options 2026-10-10T14:20Z by alice\""
@@ -84,8 +84,8 @@
     "#   From the tacctl server:   tacctl device config pull dev-juniper-synthetic-policy-options --diff     (snmp and policy-options: ok)",
     "#   In a second terminal:     ssh dev-juniper-synthetic-policy-options, then: show cli authorization | no-more",
     "#                             show configuration snmp | no-more",
-    "#                             show configuration policy-options prefix-list manager-ip | no-more",
-    "#                             show configuration policy-options prefix-list manager-v6 | no-more",
+    "#                             show configuration policy-options prefix-list mgmt-hosts | no-more",
+    "#                             show configuration policy-options prefix-list snmp-pollers | no-more",
     "# When both checks are fine, type this one word yourself:  commit     (before the 5 minutes end)",
     "# Then type exit: the session holds the configuration lock until you do.",
     "#",
@@ -106,8 +106,8 @@
   "backout": [
     "configure exclusive",
     "# back-out: the statements as the pull showed them",
-    "delete policy-options prefix-list manager-v6",
-    "delete policy-options prefix-list manager-ip 192.0.2.50/32",
+    "delete policy-options prefix-list snmp-pollers",
+    "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32",
     "delete snmp description",
     "show | compare | no-more",
     "commit check",
@@ -140,9 +140,9 @@
     },
     {
       "section": "policy-options",
-      "text": "set policy-options prefix-list manager-ip 203.0.113.9/32",
+      "text": "set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
       "remove": [
-        "delete policy-options prefix-list manager-ip 203.0.113.9/32"
+        "delete policy-options prefix-list mgmt-hosts 203.0.113.9/32"
       ],
       "own": true
     }

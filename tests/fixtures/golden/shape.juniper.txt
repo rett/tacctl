@@ -178,19 +178,19 @@ delete system accounting events interactive-commands
 set snmp description <v>
 
 # juniper.synthetic-policy-options
-shape c88c93a4aeb7 algo 1
+shape 4b16a2cf5c52 algo 1
 [snmp]
 set snmp description <v>
 [policy-options]
-set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-v6 2001:db8:a::/48
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
 
 # juniper.synthetic-policy-options-new
-shape e38ead0103c6 algo 1
+shape 5390a6137a35 algo 1
 [snmp]
 set snmp description <v>
 [policy-options]
-set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-ip 198.51.100.0/24
-set policy-options prefix-list manager-v6 2001:db8:a::/48
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 198.51.100.0/24
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
 

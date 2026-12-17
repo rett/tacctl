@@ -14,9 +14,9 @@ import (
 )
 
 const policyOptionsText = `# the lab's managers
-set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-ip 198.51.100.0/24
-set policy-options prefix-list manager-ip6 2001:db8:10::/48
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 198.51.100.0/24
+set policy-options prefix-list mgmt-hosts6 2001:db8:10::/48
 `
 
 func parsedPolicyOptions(t *testing.T, text string) *blocks.PolicyOptionsBlock {
@@ -91,7 +91,7 @@ func TestPolicyOptionsBlockInTheWalkthroughAndManaged(t *testing.T) {
 		if !commented[head] {
 			t.Errorf("%s: no comment names the block", v.name)
 		}
-		for _, h := range []string{"show configuration policy-options prefix-list manager-ip", "show configuration policy-options prefix-list manager-ip6"} {
+		for _, h := range []string{"show configuration policy-options prefix-list mgmt-hosts", "show configuration policy-options prefix-list mgmt-hosts6"} {
 			if !strings.Contains(text, h) {
 				t.Errorf("%s: the verify commands lack %q", v.name, h)
 			}
@@ -110,8 +110,8 @@ func TestPolicyOptionsBlockInTheWalkthroughAndManaged(t *testing.T) {
 func TestPolicyOptionsBlockLayersAndBesideTheOthers(t *testing.T) {
 	lab := managedProfiles()[0]
 	req, d := policyOptionsInput(t, lab, variants[3], "")
-	sc, _ := blocks.ParsePolicyOptions("set policy-options prefix-list manager-ip 192.0.2.50/32\n")
-	dv, _ := blocks.ParsePolicyOptions("set policy-options prefix-list manager-ip 192.0.2.51/32\n")
+	sc, _ := blocks.ParsePolicyOptions("set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n")
+	dv, _ := blocks.ParsePolicyOptions("set policy-options prefix-list mgmt-hosts 192.0.2.51/32\n")
 	d.Blocks = Blocks{Scope: "lab", Device: "jsw1", PolicyOptions: blocks.ResolvePolicyOptions(nil, sc, dv),
 		ScopePolicyOptions: sc, DevicePolicyOptions: dv,
 		Layers: map[string]BlockLayer{blocks.BlockPolicyOptions: LayerScopeDevice},
@@ -157,10 +157,74 @@ func TestCiscoIgnoresThePolicyOptionsBlock(t *testing.T) {
 // A block of delete lines only renders no statement: no section.
 func TestPolicyOptionsBlockOfDeleteLinesOnly(t *testing.T) {
 	lab := managedProfiles()[0]
-	req, d := policyOptionsInput(t, lab, variants[3], "delete policy-options prefix-list manager-ip\n")
+	req, d := policyOptionsInput(t, lab, variants[3], "delete policy-options prefix-list mgmt-hosts\n")
 	for _, s := range mustManaged(t, req, d) {
 		if s.Name == "policy-options" {
 			t.Error("a policy-options section for a block with no statement")
 		}
+	}
+}
+
+// Several lists across the layers: the scope states two, a device adds to one
+// of them and states a list of its own, another device takes one list out,
+// and a third has no block of its own. Each list keeps the origin of each
+// entry.
+func TestPolicyOptionsSeveralListsAcrossTheLayers(t *testing.T) {
+	lab := managedProfiles()[0]
+	scope := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list snmp-pollers 198.51.100.0/24\n"
+	for _, c := range []struct {
+		name, device string
+		want         []string
+		origins      []string
+	}{
+		{"none of its own", "",
+			[]string{"mgmt-hosts 192.0.2.50/32", "snmp-pollers 198.51.100.0/24"}, []string{"scope", "scope"}},
+		{"adds to one and has a list of its own", "set policy-options prefix-list mgmt-hosts 203.0.113.9/32\nset policy-options prefix-list lab-only 192.0.2.0/24\n",
+			[]string{"mgmt-hosts 192.0.2.50/32", "mgmt-hosts 203.0.113.9/32", "lab-only 192.0.2.0/24", "snmp-pollers 198.51.100.0/24"}, nil},
+		{"takes a list out", "delete policy-options prefix-list snmp-pollers\n",
+			[]string{"mgmt-hosts 192.0.2.50/32"}, []string{"scope"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req, d := policyOptionsInput(t, lab, variants[3], "")
+			sc, fs := blocks.ParsePolicyOptions(scope)
+			if blocks.HasErrors(fs) {
+				t.Fatal(fs)
+			}
+			var dv *blocks.PolicyOptionsBlock
+			layers := LayerScope
+			if c.device != "" {
+				var dfs []blocks.Finding
+				dv, dfs = blocks.ParsePolicyOptions(c.device)
+				if blocks.HasErrors(dfs) {
+					t.Fatal(dfs)
+				}
+				layers = LayerScopeDevice
+			}
+			d.Blocks = Blocks{Scope: "lab", Device: "jsw1", PolicyOptions: blocks.ResolvePolicyOptions(nil, sc, dv),
+				ScopePolicyOptions: sc, DevicePolicyOptions: dv, Layers: map[string]BlockLayer{blocks.BlockPolicyOptions: layers}}
+			sec, ok := sectionOf(mustManaged(t, req, d), "policy-options")
+			if !ok {
+				t.Fatal("no section")
+			}
+			var got []string
+			for _, l := range sec.Lines {
+				got = append(got, strings.TrimPrefix(l, "set policy-options prefix-list "))
+			}
+			slices.Sort(got)
+			want := slices.Clone(c.want)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("lines %q, want %q", got, want)
+			}
+			for i, l := range sec.Lines {
+				wantOrigin := "scope block lab juniper policy-options"
+				if c.device != "" && strings.Contains(c.device, strings.TrimPrefix(l, "set policy-options prefix-list ")) {
+					wantOrigin = "device block jsw1 policy-options"
+				}
+				if i < len(sec.Origin) && sec.Origin[i] != wantOrigin {
+					t.Errorf("%q has the origin %q, want %q", l, sec.Origin[i], wantOrigin)
+				}
+			}
+		})
 	}
 }

@@ -17,8 +17,8 @@
 ##### BACK-OUT FROM HERE: dev-juniper-synthetic-policy-options #####
 configure exclusive
 # back-out: the statements as the pull showed them
-delete policy-options prefix-list manager-v6
-delete policy-options prefix-list manager-ip 192.0.2.50/32
+delete policy-options prefix-list snmp-pollers
+delete policy-options prefix-list mgmt-hosts 192.0.2.50/32
 delete snmp description
 show | compare | no-more
 commit check

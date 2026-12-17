@@ -9138,7 +9138,8 @@ takes. A
 .B "delete policy\-options prefix\-list <name> [<prefix>]"
 line of a device's block says the list or the entry is not managed on that
 device; the device's entries are added to the scope's, an exact duplicate being
-a note. Nothing in the block is secret. The block is additive and never removes:
+a note. The list names are the owner's own and a block holds any number of lists:
+tacctl gives no name a meaning. Nothing in the block is secret. The block is additive and never removes:
 .B "device config plan"
 types the entries a device lacks and keeps, and lists, what the device holds
 beside; its back-out deletes exactly what the plan added (the whole list when

@@ -13,17 +13,17 @@ import (
 )
 
 const (
-	poFile = "# the manager address every Junos device of the scope takes\n" +
-		"set policy-options prefix-list manager-ip 192.0.2.50/32\n" +
-		"set policy-options prefix-list manager-ip 2001:db8::/32\n" +
+	poFile = "# the addresses every Junos device of the scope takes\n" +
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n" +
+		"set policy-options prefix-list mgmt-hosts 2001:db8::/32\n" +
 		"set policy-options prefix-list monitors 198.51.100.0/24\n"
-	poDeviceFile = "set policy-options prefix-list manager-ip 203.0.113.9/32\n" +
+	poDeviceFile = "set policy-options prefix-list mgmt-hosts 203.0.113.9/32\n" +
 		"set policy-options prefix-list lab-only 192.0.2.0/24\n"
 	poAdoptCmd = "show configuration policy-options | display set"
 	// the device's own lists: two the block may take, a policy statement and
 	// an AS path that it cannot
-	poAdoptDevice = `set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-ip 198.51.100.7/32
+	poAdoptDevice = `set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 198.51.100.7/32
 set policy-options prefix-list monitors 203.0.113.0/24
 set policy-options policy-statement export-direct term t1 from protocol direct
 set policy-options policy-statement export-direct term t1 then accept
@@ -62,8 +62,8 @@ func TestScopePolicyOptionsSetShowCheckListRemove(t *testing.T) {
 	// nothing in it is secret: show prints the statements, and --reveal
 	// asks for nothing more nor is logged as a secret read
 	out = sb.blk("", "lab", "juniper", "show", "policy-options")
-	if sb.code != 0 || !strings.Contains(out, "set policy-options prefix-list manager-ip 192.0.2.50/32\n") ||
-		!strings.Contains(out, "set policy-options prefix-list manager-ip 2001:db8::/32\n") {
+	if sb.code != 0 || !strings.Contains(out, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n") ||
+		!strings.Contains(out, "set policy-options prefix-list mgmt-hosts 2001:db8::/32\n") {
 		t.Errorf("show: %d\n%s", sb.code, out)
 	}
 	sb.blk("", "lab", "juniper", "show", "policy-options", "--reveal")
@@ -98,13 +98,13 @@ func TestScopePolicyOptionsSetShowCheckListRemove(t *testing.T) {
 func TestScopePolicyOptionsRefusals(t *testing.T) {
 	sb := newSandbox(t, true)
 	for _, c := range []struct{ name, text, err string }{
-		{"host bits", "set policy-options prefix-list manager-ip 192.0.2.50/24\n", "line 1:"},
-		{"no length", "# one\nset policy-options prefix-list manager-ip 192.0.2.50\n", "line 2:"},
+		{"host bits", "set policy-options prefix-list mgmt-hosts 192.0.2.50/24\n", "line 1:"},
+		{"no length", "# one\nset policy-options prefix-list mgmt-hosts 192.0.2.50\n", "line 2:"},
 		{"default v4", "set policy-options prefix-list any 0.0.0.0/0\n", "line 1:"},
 		{"default v6", "set policy-options prefix-list any ::/0\n", "line 1:"},
 		{"bad name", "set policy-options prefix-list bad/name 192.0.2.0/24\n", "line 1:"},
 		{"other statement", "set policy-options policy-statement p term t then accept\n", "a policy-options block takes"},
-		{"not a statement", "prefix-list manager-ip 192.0.2.0/24\n", "line 1:"},
+		{"not a statement", "prefix-list mgmt-hosts 192.0.2.0/24\n", "line 1:"},
 	} {
 		f := sb.blockFile("bad.txt", c.text)
 		sb.blk("", "lab", "juniper", "set", "policy-options", "--file", f, "--yes")
@@ -169,8 +169,8 @@ func TestDevicePolicyOptionsEffectiveAddsTheDevicesEntries(t *testing.T) {
 	}
 	out = sb.devb("", "jsw1.lab.example.net", "show", "policy-options", "--effective")
 	for _, want := range []string{
-		"set policy-options prefix-list manager-ip 192.0.2.50/32",
-		"set policy-options prefix-list manager-ip 203.0.113.9/32",
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+		"set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
 		"set policy-options prefix-list lab-only 192.0.2.0/24",
 		"set policy-options prefix-list monitors 198.51.100.0/24",
 	} {
@@ -183,7 +183,7 @@ func TestDevicePolicyOptionsEffectiveAddsTheDevicesEntries(t *testing.T) {
 		sb.blockFile("d2.txt", "delete policy-options prefix-list monitors\n"), "--yes")
 	sb.expect(0, "is set", "")
 	out = sb.devb("", "jsw1.lab.example.net", "show", "policy-options", "--effective")
-	if strings.Contains(out, "set policy-options prefix-list monitors") || !strings.Contains(out, "manager-ip 192.0.2.50/32") {
+	if strings.Contains(out, "set policy-options prefix-list monitors") || !strings.Contains(out, "mgmt-hosts 192.0.2.50/32") {
 		t.Errorf("effective after a delete line:\n%s", out)
 	}
 }
@@ -227,7 +227,7 @@ func TestPolicyOptionsFilesFollowARenameAndARemoval(t *testing.T) {
 
 func TestEditPolicyOptionsFromTheTemplate(t *testing.T) {
 	b := newEditBox(t)
-	ed := b.editor("ed-po", "printf 'set policy-options prefix-list manager-ip 192.0.2.50/32\\n' >> \"$f\"")
+	ed := b.editor("ed-po", "printf 'set policy-options prefix-list mgmt-hosts 192.0.2.50/32\\n' >> \"$f\"")
 	out := b.edit("y\n", ed, "policy-options")
 	if b.sb.code != 0 || !strings.Contains(out, "The policy-options block of scope 'lab' is set (") {
 		t.Fatalf("edit: %d\n%s%s", b.sb.code, out, b.sb.stderr())
@@ -241,7 +241,7 @@ func TestEditPolicyOptionsFromTheTemplate(t *testing.T) {
 			t.Errorf("a line of the template is not a comment: %q", l)
 		}
 	}
-	if got := b.sb.read("state/blocks/lab/juniper/policy-options"); !strings.HasSuffix(got, "set policy-options prefix-list manager-ip 192.0.2.50/32\n") {
+	if got := b.sb.read("state/blocks/lab/juniper/policy-options"); !strings.HasSuffix(got, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n") {
 		t.Errorf("stored:\n%s", got)
 	}
 	if b.sb.logged("secret-read") != 0 {
@@ -259,8 +259,8 @@ func TestAdoptPolicyOptionsDraft(t *testing.T) {
 	}
 	seed := a.e.recorded("seed1")
 	for _, want := range []string{
-		"set policy-options prefix-list manager-ip 192.0.2.50/32\n",
-		"set policy-options prefix-list manager-ip 198.51.100.7/32\n",
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n",
+		"set policy-options prefix-list mgmt-hosts 198.51.100.7/32\n",
 		"set policy-options prefix-list monitors 203.0.113.0/24\n",
 	} {
 		if !strings.Contains(seed, want) {
@@ -356,7 +356,7 @@ func TestPlanPolicyOptionsOnlyAdds(t *testing.T) {
 	b := newPullBox(t)
 	b.devices([3]string{"lab-j", "192.168.1.20", "juniper"})
 	base := b.expected("lab-j")
-	have := base + "set policy-options prefix-list manager-ip 198.51.100.7/32\nset policy-options prefix-list other 203.0.113.0/24\n"
+	have := base + "set policy-options prefix-list mgmt-hosts 198.51.100.7/32\nset policy-options prefix-list other 203.0.113.0/24\n"
 	b.serve("juniper", have)
 	b.servePlain(have)
 	b.sb.blk("", "lab", "juniper", "set", "policy-options", "--file", b.sb.blockFile("s.txt", poFile), "--yes")
@@ -371,8 +371,8 @@ func TestPlanPolicyOptionsOnlyAdds(t *testing.T) {
 		}
 		for _, want := range []string{
 			"from scope block lab juniper policy-options",
-			"set policy-options prefix-list manager-ip 192.0.2.50/32\n",
-			"set policy-options prefix-list manager-ip 2001:db8::/32\n",
+			"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n",
+			"set policy-options prefix-list mgmt-hosts 2001:db8::/32\n",
 			"set policy-options prefix-list monitors 198.51.100.0/24\n",
 		} {
 			if !strings.Contains(out, want) {
@@ -380,15 +380,15 @@ func TestPlanPolicyOptionsOnlyAdds(t *testing.T) {
 			}
 		}
 		// what is on the device already is not typed, and nothing is deleted
-		if strings.Contains(out, "set policy-options prefix-list manager-ip 198.51.100.7/32") ||
+		if strings.Contains(out, "set policy-options prefix-list mgmt-hosts 198.51.100.7/32") ||
 			strings.Contains(out, "delete policy-options") {
 			t.Errorf("plan %v types or deletes what the device holds:\n%s", args, out)
 		}
 	}
 	out := b.run("device", "config", "plan", "lab-j", "--section", "policy-options", "--backout")
-	if b.sb.code != 0 || !strings.Contains(out, "delete policy-options prefix-list manager-ip 192.0.2.50/32\n") ||
+	if b.sb.code != 0 || !strings.Contains(out, "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32\n") ||
 		!strings.Contains(out, "delete policy-options prefix-list monitors\n") ||
-		strings.Contains(out, "delete policy-options prefix-list manager-ip\n") || strings.Contains(out, "prefix-list other") {
+		strings.Contains(out, "delete policy-options prefix-list mgmt-hosts\n") || strings.Contains(out, "prefix-list other") {
 		t.Errorf("back-out: %d\n%s%s", b.sb.code, out, b.sb.stderr())
 	}
 	// a device of a scope with no such block has no such section
@@ -411,7 +411,7 @@ func TestConfigValidateReportsPolicyOptions(t *testing.T) {
 		t.Errorf("valid: %d\n%s", sb.code, out)
 	}
 	// a block with a host-bits entry is an error
-	sb.write("state/blocks/lab/juniper/policy-options", "set policy-options prefix-list manager-ip 192.0.2.50/24\n", 0o600)
+	sb.write("state/blocks/lab/juniper/policy-options", "set policy-options prefix-list mgmt-hosts 192.0.2.50/24\n", 0o600)
 	out = plain(sb.run("", []string{"config", "validate"}))
 	if sb.code != 1 || !strings.Contains(out, "the policy-options block of scope lab has 1 error") {
 		t.Errorf("errors: %d\n%s", sb.code, out)

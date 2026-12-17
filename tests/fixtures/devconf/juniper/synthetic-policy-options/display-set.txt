@@ -2,7 +2,7 @@
 # os: Junos 25.4 (synthetic)
 # transport: ssh
 # command: show configuration | display inheritance no-comments | display set
-# source: synthetic (the synthetic-lab device with prefix lists of its own: manager-ip holds one entry of the block and one of its own, voice-nets, a community and a policy statement are its own)
+# source: synthetic (the synthetic-lab device with prefix lists of its own: mgmt-hosts holds one entry of the block and one of its own, voice-nets, a community and a policy statement are its own)
 # captured: 2026-12-17
 # ---
 set version 25.4R1-S2.3
@@ -96,8 +96,8 @@ set snmp community other-example authorization read-only
 set snmp trap-group example-traps targets 192.0.2.50
 set interfaces lo0 unit 0 family inet filter input MGMT-ACL
 set interfaces lo0 unit 0 family inet address 192.0.2.250/32
-set policy-options prefix-list manager-ip 203.0.113.9/32
-set policy-options prefix-list manager-ip 198.51.100.0/24
+set policy-options prefix-list mgmt-hosts 203.0.113.9/32
+set policy-options prefix-list mgmt-hosts 198.51.100.0/24
 set policy-options prefix-list voice-nets 203.0.113.0/24
 set policy-options prefix-list voice-nets 2001:db8:77::/48
 set policy-options community lab-community members 65000:100

@@ -496,11 +496,11 @@ var junosRowCases = map[string]rowCase{
 		// and lists are kept, and nothing is ever deleted
 		f := fixtureNamed(t, "juniper.synthetic-policy-options")
 		d := planJ(t, f, nil, Options{Scope: "lab"})
-		wantLine(t, d, "policy-options", "set policy-options prefix-list manager-ip 192.0.2.50/32")
-		wantLine(t, d, "policy-options", "set policy-options prefix-list manager-v6 2001:db8:a::/48")
+		wantLine(t, d, "policy-options", "set policy-options prefix-list mgmt-hosts 192.0.2.50/32")
+		wantLine(t, d, "policy-options", "set policy-options prefix-list snmp-pollers 2001:db8:a::/48")
 		noLine(t, d, "policy-options", "delete")
 		noLine(t, d, "policy-options", "198.51.100.0/24")
-		wantKept(t, d, "policy-options", "prefix-list manager-ip 203.0.113.9/32")
+		wantKept(t, d, "policy-options", "prefix-list mgmt-hosts 203.0.113.9/32")
 	},
 	"junos.mgmt-acl.filter": func(t *testing.T) {
 		f := fixtureNamed(t, "juniper.synthetic-lab")

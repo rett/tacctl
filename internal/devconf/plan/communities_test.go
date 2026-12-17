@@ -271,7 +271,7 @@ var keptExamples = map[string]struct {
 	"junos.system.ntp-server":                  {stmt: "set system ntp server ntp.example.net", unmanaged: true},
 	"junos.system.ntp-key":                     {stmt: "set system ntp authentication-key 9 value", unmanaged: true},
 	"junos.system.ntp-trusted-key":             {stmt: "set system ntp trusted-key 9", unmanaged: true},
-	"junos.policy-options.prefix-list":         {stmt: "set policy-options prefix-list manager-ip 203.0.113.77/32", unmanaged: true},
+	"junos.policy-options.prefix-list":         {stmt: "set policy-options prefix-list mgmt-hosts 203.0.113.77/32", unmanaged: true},
 	"junos.mgmt-acl.filter":                    {stmt: "set firewall family inet filter OTHER-ACL term t then accept", unmanaged: false},
 	"ios.aaa.method-list":                      {stmt: "aaa authentication login OTHER local", unmanaged: false},
 	"ios.aaa.console-list":                     {stmt: "aaa authentication login OTHER local", unmanaged: false},

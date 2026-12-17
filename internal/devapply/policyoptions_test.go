@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	poEntry = "set policy-options prefix-list manager-ip 192.0.2.50/32"
-	poNew   = "set policy-options prefix-list manager-v6 2001:db8:a::/48"
+	poEntry = "set policy-options prefix-list mgmt-hosts 192.0.2.50/32"
+	poNew   = "set policy-options prefix-list snmp-pollers 2001:db8:a::/48"
 )
 
 // poKnobs is the fixture's configuration with prefix lists of the device's
@@ -59,7 +59,7 @@ func poApply(t *testing.T, d *device, p *planner) Outcome {
 
 func TestBothPolicyOptionsApplied(t *testing.T) {
 	t.Parallel()
-	both(t, poKnobs(t, "set policy-options prefix-list manager-ip 203.0.113.9/32"), func(t *testing.T, d *device) {
+	both(t, poKnobs(t, "set policy-options prefix-list mgmt-hosts 203.0.113.9/32"), func(t *testing.T, d *device) {
 		before := d.srv.Committed()
 		p := &planner{desired: poLines()}
 		o := poApply(t, d, p)
@@ -70,7 +70,7 @@ func TestBothPolicyOptionsApplied(t *testing.T) {
 		after := d.srv.Committed()
 		for _, want := range []string{poEntry, poNew,
 			// what the device had stays
-			"set policy-options prefix-list manager-ip 203.0.113.9/32", "set policy-options prefix-list voice-nets 203.0.113.0/24",
+			"set policy-options prefix-list mgmt-hosts 203.0.113.9/32", "set policy-options prefix-list voice-nets 203.0.113.0/24",
 			"set policy-options policy-statement lab-export term 1 then accept"} {
 			if !strings.Contains(after, want+"\n") {
 				t.Errorf("the committed configuration lacks %q:\n%s", want, after)
@@ -95,15 +95,15 @@ func TestBothPolicyOptionsApplied(t *testing.T) {
 func TestBothPolicyOptionsAllowList(t *testing.T) {
 	t.Parallel()
 	for name, line := range map[string]plan.Line{
-		"an entry the block does not state": {Section: "policy-options", Op: plan.OpSet, Text: "set policy-options prefix-list manager-ip 203.0.113.77/32"},
+		"an entry the block does not state": {Section: "policy-options", Op: plan.OpSet, Text: "set policy-options prefix-list mgmt-hosts 203.0.113.77/32"},
 		"another list":                      {Section: "policy-options", Op: plan.OpSet, Text: "set policy-options prefix-list voice-nets 192.0.2.50/32"},
-		"a delete of an entry":              {Section: "policy-options", Op: plan.OpDelete, Text: "delete policy-options prefix-list manager-ip 203.0.113.9/32"},
+		"a delete of an entry":              {Section: "policy-options", Op: plan.OpDelete, Text: "delete policy-options prefix-list mgmt-hosts 203.0.113.9/32"},
 		"a delete of a list":                {Section: "policy-options", Op: plan.OpDelete, Text: "delete policy-options prefix-list voice-nets"},
 		"another statement":                 {Section: "policy-options", Op: plan.OpSet, Text: "set policy-options policy-statement lab-export term 2 then reject"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			both(t, poKnobs(t, "set policy-options prefix-list manager-ip 203.0.113.9/32"), func(t *testing.T, d *device) {
+			both(t, poKnobs(t, "set policy-options prefix-list mgmt-hosts 203.0.113.9/32"), func(t *testing.T, d *device) {
 				before := d.srv.Committed()
 				o := check(t, d, &planner{desired: desiredLines()}, func(in *Input) {
 					in.Allow.Expected = append(in.Allow.Expected, poRendering()...)
@@ -138,8 +138,8 @@ func TestBothPolicyOptionsOneShape(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			a := newDevice(t, poKnobs(t, "set policy-options prefix-list manager-ip 203.0.113.9/32"))
-			b := newDevice(t, poKnobs(t, "set policy-options prefix-list manager-ip 203.0.113.21/32", "set policy-options prefix-list manager-ip 203.0.113.22/32",
+			a := newDevice(t, poKnobs(t, "set policy-options prefix-list mgmt-hosts 203.0.113.9/32"))
+			b := newDevice(t, poKnobs(t, "set policy-options prefix-list mgmt-hosts 203.0.113.21/32", "set policy-options prefix-list mgmt-hosts 203.0.113.22/32",
 				"set policy-options prefix-list lab-other 192.0.2.0/24"))
 			store := t.TempDir()
 			var shapes []string
@@ -173,4 +173,53 @@ func TestBothPolicyOptionsOneShape(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A block of several lists: each is typed on its own, the lists and the
+// entries the device has stay, and a list the rendering does not name is
+// neither typed nor touched, on both transports.
+func TestBothPolicyOptionsSeveralLists(t *testing.T) {
+	t.Parallel()
+	const (
+		pollers = "set policy-options prefix-list snmp-pollers 198.51.100.0/24"
+		backup  = "set policy-options prefix-list backup-srv 2001:db8:20::/48"
+		second  = "set policy-options prefix-list mgmt-hosts 192.0.2.51/32"
+	)
+	own := poKnobs(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list lab-own 192.0.2.0/24")
+	rendering := []devices.Section{{Name: "policy-options", Lines: []string{poEntry, second, pollers, backup, "set policy-options prefix-list voice-nets 203.0.113.0/24"},
+		Secret: []bool{false, false, false, false, false}, Block: []bool{true, true, true, true, true}}}
+	lines := []plan.Line{
+		{Section: "policy-options", Op: plan.OpSet, Text: second},
+		{Section: "policy-options", Op: plan.OpSet, Text: pollers},
+		{Section: "policy-options", Op: plan.OpSet, Text: backup},
+	}
+	both(t, own, func(t *testing.T, d *device) {
+		o := apply(t, d, &planner{desired: lines}, func(in *Input) { in.Allow.Expected = append(in.Allow.Expected, rendering...) })
+		wantExit(t, o, ExitApplied, ResultApplied)
+		if o.Counts != (Counts{Set: 3}) {
+			t.Errorf("counts %+v", o.Counts)
+		}
+		after := d.srv.Committed()
+		for _, want := range []string{poEntry, second, pollers, backup,
+			"set policy-options prefix-list lab-own 192.0.2.0/24", "set policy-options prefix-list voice-nets 203.0.113.0/24"} {
+			if !strings.Contains(after, want+"\n") {
+				t.Errorf("the committed configuration lacks %q:\n%s", want, after)
+			}
+		}
+		// a list the rendering does not name is refused whole, before a session
+		before := d.srv.Committed()
+		o = check(t, d, &planner{desired: desiredLines()}, func(in *Input) {
+			in.Allow.Expected = append(in.Allow.Expected, rendering[0])
+			in.Allow.Expected[len(in.Allow.Expected)-1].Lines = []string{poEntry}
+			in.Allow.Expected[len(in.Allow.Expected)-1].Secret = []bool{false}
+			in.Allow.Expected[len(in.Allow.Expected)-1].Block = []bool{true}
+			in.Plan = func(context.Context, string, netIP) (plan.Delta, error) {
+				return deltaOf(plan.Line{Section: "policy-options", Op: plan.OpSet, Text: backup}), nil
+			}
+		})
+		wantExit(t, o, ExitFailed, ResultFailed)
+		if d.srv.Committed() != before || indexOf(o.Log, plan.ApplyConfigureExclusive) >= 0 {
+			t.Errorf("a session was opened or the device changed: %q", o.Log)
+		}
+	})
 }

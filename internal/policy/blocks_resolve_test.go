@@ -435,8 +435,8 @@ func TestResolvePolicyOptionsBlockWithTheDevicesOwn(t *testing.T) {
 	c, _ := newConf(t, "")
 	store := blocks.NewStore(t.TempDir())
 	scope, dev := blocks.ScopeLevel("lab"), blocks.DeviceLevel("sw1")
-	scopeText := "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list other 198.51.100.0/24\n"
-	devText := "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list manager-ip 192.0.2.51/32\ndelete policy-options prefix-list other\n"
+	scopeText := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list other 198.51.100.0/24\n"
+	devText := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list mgmt-hosts 192.0.2.51/32\ndelete policy-options prefix-list other\n"
 	if err := store.Write(scope, blocks.VendorJuniper, blocks.BlockPolicyOptions, []byte(scopeText)); err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestResolvePolicyOptionsBlockWithTheDevicesOwn(t *testing.T) {
 	if err != nil || b == nil || l != (BlockLayers{Scope: true, Device: true}) {
 		t.Fatalf("%v %v %v", b, l, err)
 	}
-	want := "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list manager-ip 192.0.2.51/32"
+	want := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list mgmt-hosts 192.0.2.51/32"
 	if got := strings.Join(blocks.PolicyOptionsStatements(b), "\n"); got != want {
 		t.Errorf("statements:\n%s\nwant\n%s", got, want)
 	}
@@ -470,7 +470,7 @@ func TestResolvePolicyOptionsBlockWithTheDevicesOwn(t *testing.T) {
 		t.Errorf("cisco layer text: %v", err)
 	}
 	// an error names the device and the verb
-	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockPolicyOptions, []byte("set policy-options prefix-list manager-ip 0.0.0.0/0\n")); err != nil {
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockPolicyOptions, []byte("set policy-options prefix-list mgmt-hosts 0.0.0.0/0\n")); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = ResolvePolicyOptionsBlock(store, c, "lab", "sw1")

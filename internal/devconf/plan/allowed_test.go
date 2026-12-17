@@ -194,8 +194,8 @@ var allowedRowCases = map[string]allowedCase{
 		// a set under the hierarchy, never a delete (the plan only adds); the
 		// entries the rendering does not state are held in
 		// TestPolicyOptionsAllowedOnlyWhatTheRenderingStates
-		ok: []string{`set policy-options prefix-list manager-ip 192.0.2.50/32`},
-		bad: []string{`delete policy-options prefix-list manager-ip 192.0.2.50/32`, `delete policy-options prefix-list manager-ip`,
+		ok: []string{`set policy-options prefix-list mgmt-hosts 192.0.2.50/32`},
+		bad: []string{`delete policy-options prefix-list mgmt-hosts 192.0.2.50/32`, `delete policy-options prefix-list mgmt-hosts`,
 			`delete policy-options prefix-list`, `delete policy-options`,
 			`set policy-options policy-statement x term 1 then accept`, `set policy-options community x members 65000:1`},
 	},

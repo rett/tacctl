@@ -445,10 +445,14 @@ func policyOptionsTemplate(level string) string {
 		"# <name>), and an entry added to a list that a discard term reads is a source that",
 		"# term refuses: look at the term's action first.",
 		"#",
+		"# A block holds any number of lists, and the names are yours: tacctl gives none a",
+		"# meaning.",
+		"#",
 		"# Example (remove the '# ' to use it):",
 		"#",
-		"# set policy-options prefix-list manager-ip 192.0.2.50/32",
-		"# set policy-options prefix-list manager-ip 2001:db8:10::/48",
+		"# set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+		"# set policy-options prefix-list mgmt-hosts 2001:db8:10::/48",
+		"# set policy-options prefix-list snmp-pollers 198.51.100.0/24",
 	}
 	return strings.Join(l, "\n") + "\n"
 }

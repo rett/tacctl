@@ -16,24 +16,24 @@ func findingTexts(fs []Finding) string {
 
 func TestParsePolicyOptionsAcceptsListsAndEntries(t *testing.T) {
 	text := `# the managers
-set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-ip 198.51.100.0/24
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 198.51.100.0/24
 
-set policy-options prefix-list manager-ip6 2001:db8:10::/48
-set policy-options prefix-list manager-ip 203.0.113.7/32
+set policy-options prefix-list mgmt-hosts6 2001:db8:10::/48
+set policy-options prefix-list mgmt-hosts 203.0.113.7/32
 `
 	b, fs := ParsePolicyOptions(text)
 	if len(fs) != 0 {
 		t.Fatalf("findings: %v", findingTexts(fs))
 	}
-	if got := strings.Join(b.ListNames(), ","); got != "manager-ip,manager-ip6" {
+	if got := strings.Join(b.ListNames(), ","); got != "mgmt-hosts,mgmt-hosts6" {
 		t.Errorf("lists = %q", got)
 	}
 	want := []string{
-		"set policy-options prefix-list manager-ip 192.0.2.50/32",
-		"set policy-options prefix-list manager-ip 198.51.100.0/24",
-		"set policy-options prefix-list manager-ip 203.0.113.7/32",
-		"set policy-options prefix-list manager-ip6 2001:db8:10::/48",
+		"set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+		"set policy-options prefix-list mgmt-hosts 198.51.100.0/24",
+		"set policy-options prefix-list mgmt-hosts 203.0.113.7/32",
+		"set policy-options prefix-list mgmt-hosts6 2001:db8:10::/48",
 	}
 	if got := PolicyOptionsStatements(b); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("statements:\n%s", strings.Join(got, "\n"))
@@ -89,7 +89,7 @@ func TestParsePolicyOptionsRefusals(t *testing.T) {
 }
 
 func TestParsePolicyOptionsNames(t *testing.T) {
-	for _, n := range []string{"a", "manager-ip", "Mgmt_IP.1", strings.Repeat("a", 64), "9lives"} {
+	for _, n := range []string{"a", "mgmt-hosts", "Mgmt_IP.1", strings.Repeat("a", 64), "9lives"} {
 		if _, fs := ParsePolicyOptions("set policy-options prefix-list " + n + " 192.0.2.1/32\n"); HasErrors(fs) {
 			t.Errorf("%q: %s", n, findingTexts(fs))
 		}
@@ -204,10 +204,10 @@ func TestPolicyOptionsIsKnownForJuniperOnly(t *testing.T) {
 }
 
 func TestAdoptPolicyOptions(t *testing.T) {
-	raw := `set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-ip 198.51.100.0/24
-set policy-options prefix-list manager-ip 192.0.2.77/24
-set policy-options prefix-list manager-ip 0.0.0.0/0
+	raw := `set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 198.51.100.0/24
+set policy-options prefix-list mgmt-hosts 192.0.2.77/24
+set policy-options prefix-list mgmt-hosts 0.0.0.0/0
 set policy-options prefix-list dead 203.0.113.1/32
 set policy-options prefix-list v6 2001:db8::/32
 set policy-options prefix-list dyn apply-path "system syslog host <*>"
@@ -217,9 +217,9 @@ set policy-options community C members 65000:1
 deactivate policy-options prefix-list dead 203.0.113.1/32
 set system host-name x
 `
-	same, _ := ParsePolicyOptions("set policy-options prefix-list manager-ip 198.51.100.0/24\n")
+	same, _ := ParsePolicyOptions("set policy-options prefix-list mgmt-hosts 198.51.100.0/24\n")
 	res := AdoptPolicyOptions(raw, same, nil, LayerScope)
-	want := "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list v6 2001:db8::/32\n"
+	want := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list v6 2001:db8::/32\n"
 	if res.Text != want {
 		t.Errorf("draft:\n%s", res.Text)
 	}
@@ -253,5 +253,43 @@ func TestPolicyOptionsTemplateIsCommentsOnly(t *testing.T) {
 		if tpl == "\n" || !strings.Contains(tpl, fmt.Sprintf("this %s", map[Layer]string{LayerScope: "scope", LayerDevice: "device"}[layer])) {
 			t.Errorf("template: %q", tpl)
 		}
+	}
+}
+
+// A device with several lists: every list is adopted, each under its own name
+// and with its own entries, for the owner to prune; in a device's block what
+// the scope's block states is left out entry by entry, and a list the scope
+// states in part is kept for the rest.
+func TestAdoptPolicyOptionsTakesEveryList(t *testing.T) {
+	raw := `set policy-options prefix-list voice-nets 203.0.113.0/24
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 192.0.2.51/32
+set policy-options prefix-list snmp-pollers 198.51.100.0/24
+set policy-options prefix-list a.b_c-9 2001:db8:20::/48
+set policy-options prefix-list lab-own 192.0.2.0/24
+`
+	res := AdoptPolicyOptions(raw, nil, nil, LayerScope)
+	if res.Objects != 5 || res.Statements != 6 {
+		t.Errorf("counts: %d lists, %d entries", res.Objects, res.Statements)
+	}
+	b, fs := ParsePolicyOptions(res.Text)
+	if HasErrors(fs) || len(b.Lists) != 5 {
+		t.Fatalf("draft: %v\n%s", findingTexts(fs), res.Text)
+	}
+	for _, n := range []string{"voice-nets", "mgmt-hosts", "snmp-pollers", "a.b_c-9", "lab-own"} {
+		if b.List(n) == nil {
+			t.Errorf("the list %s is not in the draft:\n%s", n, res.Text)
+		}
+	}
+	if l := b.List("mgmt-hosts"); l == nil || len(l.Entries) != 2 {
+		t.Errorf("mgmt-hosts: %+v", l)
+	}
+	// in a device's block the scope's entries are not repeated
+	same, _ := ParsePolicyOptions("set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list snmp-pollers 198.51.100.0/24\n")
+	res = AdoptPolicyOptions(raw, nil, same, LayerDevice)
+	b, _ = ParsePolicyOptions(res.Text)
+	if b.List("snmp-pollers") != nil || b.List("mgmt-hosts") == nil || len(b.List("mgmt-hosts").Entries) != 1 ||
+		b.List("mgmt-hosts").Entries[0].Prefix.String() != "192.0.2.51/32" || b.List("voice-nets") == nil || b.List("lab-own") == nil {
+		t.Errorf("device draft:\n%s", res.Text)
 	}
 }

@@ -8,11 +8,11 @@
 #                               system tacplus-server 192.0.2.99
 #  2. snmp           COSMETIC   missing: the SNMP description is Core switch (set snmp description
 #                               "Core switch"). Fixed by region line 3.
-#  3. policy-options ACCESS     missing: the prefix list manager-ip has 192.0.2.50/32 (set
-#                               policy-options prefix-list manager-ip 192.0.2.50/32). Fixed by region
+#  3. policy-options ACCESS     missing: the prefix list mgmt-hosts has 192.0.2.50/32 (set
+#                               policy-options prefix-list mgmt-hosts 192.0.2.50/32). Fixed by region
 #                               line 5.
-#  4. policy-options ACCESS     missing: the prefix list manager-v6 has 2001:db8:a::/48 (set
-#                               policy-options prefix-list manager-v6 2001:db8:a::/48). Fixed by
+#  4. policy-options ACCESS     missing: the prefix list snmp-pollers has 2001:db8:a::/48 (set
+#                               policy-options prefix-list snmp-pollers 2001:db8:a::/48). Fixed by
 #                               region line 6.
 # Consistent: roles, mgmt-acl. Not planned: netconf, breakglass (walkthrough Steps 6 and 7).
 # Kept: snmp 2 statements of the device's own (communities, trap groups): left alone, listed by device
@@ -40,8 +40,8 @@ configure exclusive
 # snmp: the description tacctl renders
 set snmp description "Core switch"
 # policy-options: the prefix list entries of the policy-options block of scope 'lab'
-set policy-options prefix-list manager-ip 192.0.2.50/32
-set policy-options prefix-list manager-v6 2001:db8:a::/48
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
 show | compare | no-more
 commit check
 commit confirmed 5 comment "tacctl plan dev-juniper-synthetic-policy-options 2026-10-10T14:20Z by alice"
@@ -56,8 +56,8 @@ commit confirmed 5 comment "tacctl plan dev-juniper-synthetic-policy-options 202
 #   From the tacctl server:   tacctl device config pull dev-juniper-synthetic-policy-options --diff     (snmp and policy-options: ok)
 #   In a second terminal:     ssh dev-juniper-synthetic-policy-options, then: show cli authorization | no-more
 #                             show configuration snmp | no-more
-#                             show configuration policy-options prefix-list manager-ip | no-more
-#                             show configuration policy-options prefix-list manager-v6 | no-more
+#                             show configuration policy-options prefix-list mgmt-hosts | no-more
+#                             show configuration policy-options prefix-list snmp-pollers | no-more
 # When both checks are fine, type this one word yourself:  commit     (before the 5 minutes end)
 # Then type exit: the session holds the configuration lock until you do.
 #

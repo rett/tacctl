@@ -53,9 +53,9 @@
 | set snmp contact "NOC <noc@example.net>"
 | set snmp description "Core switch"
 [policy-options]
-+ set policy-options prefix-list manager-ip 192.0.2.50/32
-+ set policy-options prefix-list manager-ip 198.51.100.0/24
-+ set policy-options prefix-list manager-v6 2001:db8:a::/48
++ set policy-options prefix-list mgmt-hosts 192.0.2.50/32
++ set policy-options prefix-list mgmt-hosts 198.51.100.0/24
++ set policy-options prefix-list snmp-pollers 2001:db8:a::/48
 [netconf] not rendered
 [breakglass]
 * set system login user lab-admin class RW-CLASS authentication encrypted-password '<HASH>'

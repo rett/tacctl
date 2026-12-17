@@ -65,9 +65,9 @@ func poOps(r SectionResult) []string {
 }
 
 func TestPolicyOptionsSectionIsTheNamedListsOnly(t *testing.T) {
-	sec := poRendering(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\n")
-	device := "set policy-options prefix-list manager-ip 192.0.2.50/32\n" +
-		"set policy-options prefix-list manager-ip 203.0.113.9/32\n" +
+	sec := poRendering(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n")
+	device := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n" +
+		"set policy-options prefix-list mgmt-hosts 203.0.113.9/32\n" +
 		"set policy-options prefix-list voice-nets 203.0.113.0/24\n" +
 		"set policy-options community lab members 65000:1\n" +
 		"set policy-options policy-statement lab term 1 then accept\n"
@@ -76,7 +76,7 @@ func TestPolicyOptionsSectionIsTheNamedListsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := ex.Sections[SectionPolicyOptions].Lines
-	want := []string{"set policy-options prefix-list manager-ip 192.0.2.50/32", "set policy-options prefix-list manager-ip 203.0.113.9/32"}
+	want := []string{"set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list mgmt-hosts 203.0.113.9/32"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the section: %q, want %q", got, want)
 	}
@@ -107,18 +107,18 @@ func TestPolicyOptionsSectionIsTheNamedListsOnly(t *testing.T) {
 }
 
 func TestPolicyOptionsMissingAndCanonical(t *testing.T) {
-	sec := poRendering(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list manager-v6 2001:db8:a::/48\n")
+	sec := poRendering(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list snmp-pollers 2001:db8:a::/48\n")
 	r := poResult(t, "", sec)
 	if got := poOps(r); len(got) != 2 || !strings.HasPrefix(got[0], string(rune(OpMissing))) {
 		t.Errorf("a device with no list: %q", got)
 	}
 	// the device prints an IPv6 prefix in capitals and uncompressed
-	r = poResult(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list manager-v6 2001:DB8:A:0::/48\n", sec)
+	r = poResult(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list snmp-pollers 2001:DB8:A:0::/48\n", sec)
 	if got := poOps(r); len(got) != 0 {
 		t.Errorf("the same prefixes in the device's form: %q", got)
 	}
 	// the same entry in another list is a different statement
-	r = poResult(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list manager-v6 2001:db8:b::/48\n", sec)
+	r = poResult(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list snmp-pollers 2001:db8:b::/48\n", sec)
 	if got := poOps(r); len(got) != 2 {
 		t.Errorf("another prefix: %q", got)
 	}
@@ -127,11 +127,11 @@ func TestPolicyOptionsMissingAndCanonical(t *testing.T) {
 // An entry deactivated on the device is not in force: it reads as missing,
 // beside the deactivate line.
 func TestPolicyOptionsInactiveEntryIsNotPresent(t *testing.T) {
-	sec := poRendering(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\n")
-	entry := "set policy-options prefix-list manager-ip 192.0.2.50/32\n"
+	sec := poRendering(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n")
+	entry := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n"
 	for name, deact := range map[string]string{
-		"entry": "deactivate policy-options prefix-list manager-ip 192.0.2.50/32\n",
-		"list":  "deactivate policy-options prefix-list manager-ip\n",
+		"entry": "deactivate policy-options prefix-list mgmt-hosts 192.0.2.50/32\n",
+		"list":  "deactivate policy-options prefix-list mgmt-hosts\n",
 		"all":   "deactivate policy-options\n",
 	} {
 		r := poResult(t, entry+deact, sec)
@@ -159,7 +159,7 @@ func TestPolicyOptionsInactiveEntryIsNotPresent(t *testing.T) {
 }
 
 func TestPolicyOptionsSectionOnlyWhereRendered(t *testing.T) {
-	device := poDevice + "set policy-options prefix-list manager-ip 192.0.2.50/32\n"
+	device := poDevice + "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n"
 	ex, err := Extract("junos", device)
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestPolicyOptionsSectionOnlyWhereRendered(t *testing.T) {
 		}
 	}
 	// with a rendering the section is there, empty when the device has none
-	sec := poRendering(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\n")
+	sec := poRendering(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n")
 	ex, err = Extract("junos", poDevice, sec)
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestPolicyOptionsSectionOnlyWhereRendered(t *testing.T) {
 // A record made before the block was set has no such section: the comparison
 // says to pull again, in the words of the block.
 func TestPolicyOptionsRecordFromBeforeTheBlock(t *testing.T) {
-	sec := poRendering(t, "set policy-options prefix-list manager-ip 192.0.2.50/32\n")
+	sec := poRendering(t, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n")
 	ex, err := Extract("junos", poDevice)
 	if err != nil {
 		t.Fatal(err)
@@ -244,9 +244,9 @@ func TestReadHierarchyPolicyOptions(t *testing.T) {
 	if got := HierarchyCommand("cisco", "policy-options"); got != "" {
 		t.Errorf("an IOS device has a command: %q", got)
 	}
-	r := &mapRunner{out: map[string]string{cmd: "set policy-options prefix-list manager-ip 192.0.2.50/32\r\nset policy-options prefix-list manager-ip 198.51.100.0/24\r\n"}}
+	r := &mapRunner{out: map[string]string{cmd: "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\r\nset policy-options prefix-list mgmt-hosts 198.51.100.0/24\r\n"}}
 	got, err := ReadHierarchy(context.Background(), r, "juniper", "policy-options")
-	if err != nil || got != "set policy-options prefix-list manager-ip 192.0.2.50/32\nset policy-options prefix-list manager-ip 198.51.100.0/24\n" {
+	if err != nil || got != "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list mgmt-hosts 198.51.100.0/24\n" {
 		t.Errorf("the read: %q %v", got, err)
 	}
 	got, err = ReadHierarchy(context.Background(), &mapRunner{out: map[string]string{}}, "juniper", "policy-options")
