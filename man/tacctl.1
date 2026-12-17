@@ -9321,7 +9321,20 @@ could see the hierarchy (its class has routing\-control; a local account of
 is not known): a section read empty by a login that could not see it is
 withheld with that reason, nothing of it being compared, planned or backed out
 until a pull by a login that can, and one read empty by a pull that does not
-know is planned with a warning that names the doubt.
+know is planned with a warning that names the doubt. A back\-out undoes the
+lines its plan typed and nothing else: a list not read or withheld is not in
+it, and a later plan from the same pull may have replaced it. Only
+.B "device config plan"
+keeps a back\-out: a device that
+.B "device config apply"
+changed and that was never planned has none; undo it with the device's own
+.B "show system commit"
+and
+.BR rollback ,
+or by typing the
+.B delete
+lines (a confirmed commit still pending is undone by the device when its window
+ends).
 .B "\-\-section policy\-options"
 takes the section alone in
 .BR "device config plan" ,
