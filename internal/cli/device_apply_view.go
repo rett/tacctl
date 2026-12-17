@@ -176,6 +176,11 @@ func (o *applyOutcome) line() string {
 		if h := heldWords(o.Delta.HeldBack()); h != "" {
 			s += "; " + h
 		}
+		// a device that differs elsewhere stays different: the line says so
+		// beside a "no change" (D342)
+		if w := blocksOnlyWords(o.Delta.BlocksOnly, o.Delta.OtherDifferences); w != "" {
+			s += "; " + w
+		}
 	}
 	if w := o.viaWords(); w != "" {
 		s += " [" + w + "]"
@@ -301,8 +306,12 @@ type applyJSON struct {
 	Lines []string `json:"lines,omitempty"`
 	// HeldBack are the statements a guard did not type, per filter or list and
 	// reason (the line of the device says them too).
-	HeldBack   []plan.Held `json:"held_back,omitempty"`
-	DurationMS int64       `json:"duration_ms"`
+	HeldBack []plan.Held `json:"held_back,omitempty"`
+	// BlocksOnly is set for a run of --blocks; OtherDifferences are the
+	// differences it left (not planned, not proved), D342.
+	BlocksOnly       bool  `json:"blocks_only,omitempty"`
+	OtherDifferences int   `json:"other_differences,omitempty"`
+	DurationMS       int64 `json:"duration_ms"`
 	// Timings is the time of each phase of the device in this phase of the
 	// run, with --timing.
 	Timings *timingsJSON `json:"timings,omitempty"`
@@ -337,6 +346,7 @@ func (o *applyOutcome) json(j applyJSON) applyJSON {
 	j.Confirmed, j.DurationMS = o.ConfirmedOn, o.Duration.Milliseconds()
 	if o.HasDelta {
 		j.HeldBack = heldBackJSON(o.Delta.HeldBack())
+		j.BlocksOnly, j.OtherDifferences = o.Delta.BlocksOnly, o.Delta.OtherDifferences
 	}
 	j.Via, j.ViaReason = string(o.Via), o.ViaReason
 	if o.Out != nil {
@@ -435,6 +445,9 @@ func reviewNotes(o *applyOutcome) []string {
 	}
 	if h := heldWords(d.HeldBack()); h != "" {
 		out = append(out, "  "+h)
+	}
+	if d.BlocksOnly {
+		out = append(out, "  blocks only (--blocks): the statements of the blocks; what else tacctl renders is neither planned nor proved")
 	}
 	for _, sk := range d.Skipped {
 		out = append(out, "  not planned: "+sk.Section+": "+cleanLine(sk.Why))
@@ -876,6 +889,9 @@ func (c *applyCtl) tally() map[string]int {
 		if o.HasDelta && len(o.Delta.HeldBack()) > 0 {
 			m[heldKey]++
 		}
+		if o.HasDelta && o.Delta.BlocksOnly && o.Delta.OtherDifferences > 0 {
+			m[otherKey]++
+		}
 	}
 	return m
 }
@@ -884,6 +900,9 @@ func (c *applyCtl) tally() map[string]int {
 // device that had no change typed and one that had some typed both count.
 const heldKey = "held-back"
 
+// otherKey counts the devices of a --blocks run that differ elsewhere.
+const otherKey = "other-left"
+
 // summaryLine is the one-line count of the final words.
 func summaryLine(m map[string]int) string {
 	var parts []string
@@ -891,7 +910,7 @@ func summaryLine(m map[string]int) string {
 		{"applied", "applied"}, {"applied-by-other", "applied by someone else's commit"}, {"checked", "checked"},
 		{"no-change", "no change"}, {"rolled-back", "rolled back"}, {"pending", "PENDING"}, {"unknown", "unknown"},
 		{"failed", "failed"}, {"unsupported", "unsupported"}, {"interrupted", "interrupted"}, {"skipped", "skipped"},
-		{"not-started", "not started"}, {heldKey, "with changes held back"},
+		{"not-started", "not started"}, {heldKey, "with changes held back"}, {otherKey, "with other differences left (blocks only)"},
 	} {
 		if n := m[w.key]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n, w.text))

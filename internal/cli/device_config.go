@@ -97,6 +97,7 @@ var deviceConfigSpecs = func() map[string]Spec {
 				{Names: []string{"--max"}, Value: true}, {Names: []string{"--pause"}, Value: true},
 				{Names: []string{"--hold"}}, {Names: []string{"--no-canary"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(planSections, "|") + KindList},
+				{Names: []string{"--blocks"}},
 				// 0.2.17 D268: pull the devices first (the pull's --diff is
 				// not offered)
 				{Names: []string{"--pull"}},
