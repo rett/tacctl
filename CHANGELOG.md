@@ -223,27 +223,25 @@ current behaviour; this file is where history lives.
    removal, device by device and with a reason, while the other devices go on,
    where it would lock people out: a prefix list left with no entry while
    statements of the configuration use it (or have its name as a word, and
-   may); a firewall filter applied on the device that would take traffic that
-   must keep passing away from a term that let it through, when it is not
-   certain to accept it afterwards; and the last permit client of an SNMP
+   may); a firewall filter applied on the device that is not proved to let the
+   traffic that must keep passing through without the entry (the rule is in
+   item 10); and the last permit client of an SNMP
    community (a community with none answers every address). The traffic is
    the person's login from the address tacctl reaches the device from (tcp to
-   ssh, to the registry's port when that is another, and to NETCONF's port
+   ssh, to the registry's port when that is another, to the ports the device's
+   own ssh and NETCONF services are set to, and to NETCONF's port
    where the device or the scope uses NETCONF, both the packet that opens the
    connection and those within it) and the answers of each authentication
-   server (tacplus from tcp port 49 or the port the rendering states, radius
+   server, those of the rendering and those of the device's own configuration
+   (tacplus from tcp port 49 or the port stated, radius
    from its udp ports), the mirror image for an output filter. The filters
    are read the way real routing-engine filters are written: protocol and
    next-header, port, source-port and destination-port (numbers, names,
    ranges and the `-except` forms), `tcp-established` and `tcp-initial`, the
-   terms in order, `except` lists. A term for another protocol or port does
-   not cloud the answer, and a list that only an snmp term reads does not hold
-   a removal that cannot affect the login; a condition tacctl does not model
-   (a flag, a fragment, an icmp type) makes a term a maybe, and a term that
-   may have accepted counts. A filter in a list of several on one unit, one
-   that a statement tacctl does not read as an application may apply, and one
-   a deactivate line covers in a way that is not told apart hold the removal
-   back too. A plan without `--from` checks the servers only and says the
+   terms in order, `except` by the longest match. A term for another protocol or
+   port does not cloud the answer, and a list that only an snmp term reads does
+   not hold a removal that cannot affect the login. A plan without `--from`
+   checks the servers only and says the
    login was not checked; the plan of an apply, which has the address of its
    connection, never types the removal without it. It holds the
    removal back, naming it and never typing it, when the pull cannot show the
@@ -287,49 +285,67 @@ current behaviour; this file is where history lives.
     when the block states where it stands and that place exists on the device
     (otherwise it is withheld, with the reason, since a term typed at the end
     would stand behind the catch-all); a changed terminating action is the delete
-    of the old one and the set of the new one in one commit; a term of the
-    device with a match the block does not state keeps it, named in a warning
-    (narrower than the block reads); a filter the device lacks is created whole,
-    with the warning that it filters nothing until it is attached. Everything
-    else of the device's filters is kept and listed, and `--converge` deletes
-    nothing of it. In one commit the prefix list entries come first, then the
-    terms, then the `insert` lines; a term that reads a list the device does not
-    hold and the plan does not create is withheld. The lock-out guard
-    evaluates the filters as the whole plan leaves them, on every attachment (`lo0`, a
-    management port, `irb`, a data interface, `input-list`, nowhere), for the
-    login of `--from` (ssh and NETCONF) and the TACACS+ and RADIUS answers, and
-    withholds every typed line that touches a filter (its terms, and the
-    entries added or removed in the lists it reads) when a flow the filter
-    accepted, or may have, would be refused or no longer be certain to be accepted
-    (the judgement is one for the whole plan, so two changes that are harmless
-    alone and cut the login off together are held together, and a term that
-    would read a list nothing creates any longer goes with them); an entry or
-    list deactivated on the device counts as absent; it warns for a new term
-    after a catch-all, for a filter attached nowhere and for ssh accepted from
-    every address, and `apply` without `--from` withholds the change of an
-    attached filter. A filter the block names and the pull did not read is held
-    back as unread (pull again), never taken for missing and created whole. The
-    back-out deletes the terms the plan created, puts back the replaced action
-    and the order of the other terms. `apply` allows exactly the lines of the
-    rendering and the one delete of a terminating action it replaces, on the
-    command line and over NETCONF. `tacctl rollback 0.2.30` moves the `firewall`
-    files out of the store like the `policy-options` ones (item 5). Left for a
-    later release: `absent firewall` lines, moving a term that already stands on
-    the device, and `block adopt firewall` (refused with a message). Tested on
-    filters of terms by protocol and port, icmp, established, a catch-all and an
-    `input-list`, both transports, with a test for every guard that fails without it.
-    The manual page, `docs/devices/configuration.md`, `docs/devices/planning.md`,
-    `docs/cli/scope.md`, `docs/cli/device.md` and `docs/install/upgrading.md` say so.
+    of the old one (in any form, `reject tcp-reset` too) and the set of the new
+    one in one commit; a term of the device with a match the block does not
+    state keeps it, named in a warning (narrower than the block reads); a filter
+    the device lacks is created whole, with the warning that it filters nothing
+    until it is attached. The `insert` lines may stand in any order, and
+    `0.0.0.0/0` and `::/0` are taken in a term (a prefix list refuses them).
+    Everything else of the device's filters is kept and listed, and `--converge`
+    deletes nothing of it. In one commit the prefix list entries come first,
+    then the terms, then the `insert` lines; a term that reads a list the device
+    does not hold and the plan does not create is withheld. The lock-out guard
+    types a change of a filter that is applied only when it is proved not to
+    stop the login of `--from` (ssh and NETCONF) or the TACACS+ and RADIUS
+    answers, and withholds it with the reason when it is not. The filters and
+    lists as the pull recorded them are judged against what the whole plan
+    leaves, in every place (`lo0`, a management port, `irb`, a data interface,
+    an `input-list`, a filter nested in another, a statement or a group that
+    names the filter). A change is proved harmless when it can only widen what
+    the filter accepts (new terms that state `accept`, an entry added to a list
+    that only accepting terms read, one taken from a list that only discarding
+    terms read), when the traffic certainly does not match what changes, when
+    the filter certainly accepts it afterwards, or when it certainly did not
+    before and the filter alone decides. What tacctl cannot tell counts against
+    the change: a match it does not model, the device's own address, a filter of
+    a family it does not evaluate, the interfaces of a device whose login is not
+    shown them. Two changes that are harmless alone and cut the login off
+    together are held together, one that stands in the way alone is held alone,
+    and a term that would read a list nothing creates any longer goes with it.
+    An entry or list deactivated on the device counts as absent. A filter the
+    device writes in the older form (`firewall filter <name>`) is read and not
+    changed, one that is applied and not shown by the read is never created, and
+    a term that uses a policer the device does not have is withheld. It warns
+    for a new term after a catch-all, for a filter attached nowhere, for ssh
+    accepted from every address and where the read does not show which
+    authentication servers the device uses, and `apply` without the address of
+    the login withholds the change of an attached filter unless it can only
+    widen. A filter the block names and the pull did not read is held back as
+    unread (pull again), never taken for missing and created whole. The back-out
+    deletes the terms the plan created, puts back the replaced action and the
+    order of the other terms. `apply` allows exactly the lines of the rendering
+    and the one delete of a terminating action it replaces, on the command line
+    and over NETCONF. `tacctl rollback 0.2.30` moves the `firewall` files out of
+    the store like the `policy-options` ones (item 5). Left for a later release:
+    `absent firewall` lines, moving a term that already stands on the device,
+    and `block adopt firewall` (refused with a message). Tested on filters of
+    terms by protocol and port, icmp, established, a catch-all and an
+    `input-list`, both transports, with a test for every guard that fails
+    without it. The manual page, `docs/devices/configuration.md`,
+    `docs/devices/planning.md`, `docs/cli/scope.md`, `docs/cli/device.md` and
+    `docs/install/upgrading.md` say so.
 
 11. **A prefix list entry that a plan adds is checked against the filters that
     read the list, with the rest of the plan.** An address added to a list that a `then discard` or
     `then reject` term of an attached filter reads can cut off the login of the
     person applying the plan or the answers of an authentication server.
-    `device config plan` and `apply` evaluate the filter before and after the
-    addition, and judge it with every other change of the plan to the filter
+    `device config plan` and `apply` judge the addition by the rule of item 10,
+    with every other change of the plan to the filter
     and its lists (the entries removed by `absent` lines, the terms of the
-    `firewall` block, a second list: item 10), and withhold the entry with the
-    reason when an accepted flow would be refused; a pull recorded before the
+    `firewall` block, a second list), and withhold the entry with the
+    reason when it is not proved harmless, or when the login of the read is not
+    shown the filters. An entry of a list that only accepting terms read is always
+    typed; a pull recorded before the
     lists were followed to their filters types the entry in a plan with a warning that
     says to pull again (an apply plans from its own read and holds the entry
     back without that), and a list used by more statements than a pull
