@@ -69,18 +69,21 @@ type Section struct {
 
 // The sections, in the order Managed returns them.
 const (
-	sectionAAA        = "aaa"
-	sectionRoles      = "roles"
-	sectionMgmtACL    = "mgmt-acl"
-	sectionSNMP       = "snmp"
-	sectionSystem     = "system"
-	sectionNetconf    = "netconf"
-	sectionBreakGlass = "breakglass"
+	sectionAAA     = "aaa"
+	sectionRoles   = "roles"
+	sectionMgmtACL = "mgmt-acl"
+	sectionSNMP    = "snmp"
+	sectionSystem  = "system"
+	// sectionPolicyOptions is the Junos policy-options block's section: its
+	// prefix list entries, present only when a block is in force.
+	sectionPolicyOptions = "policy-options"
+	sectionNetconf       = "netconf"
+	sectionBreakGlass    = "breakglass"
 )
 
 // Managed returns the managed sections expected for one device, built from
 // the same inputs as its walkthrough, in the order aaa, roles, mgmt-acl,
-// snmp, system, netconf, breakglass. A section tacctl renders no statement
+// snmp, system, policy-options, netconf, breakglass. A section tacctl renders no statement
 // for (SNMP not configured, no management ACL, the NETCONF step commented
 // out, no break-glass user, and the system section of a scope with no system
 // block) is left out, so a device is never told it lacks what tacctl does not
@@ -275,6 +278,11 @@ func managedJuniper(req Request, d Data) []Section {
 	s.addFrom(sectionSystem, sys, setOf(sys))
 	s.origins(sectionSystem, d.Blocks.systemOrigins())
 	s.forbid(sectionSystem, d.Blocks.systemAbsent(), d.Blocks.systemForbidOrigins())
+	// The policy-options block's prefix lists, after the system block: a
+	// section of its own, present only when a block is in force.
+	po := junosStatements(v["POLICY_OPTIONS_BLOCK"])
+	s.addFrom(sectionPolicyOptions, po, setOf(po))
+	s.origins(sectionPolicyOptions, d.Blocks.policyOptionsOrigins())
 	switch d.Netconf.State {
 	case NetconfEnable:
 		s.add(sectionNetconf, junosStatements(v["NETCONF_BLOCK"]))

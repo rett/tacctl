@@ -58,6 +58,9 @@ var liveNames = map[string]string{
 	// the device registry's and the hosts' names (kind devices)
 	"devices": "jsw1\nsw1\n",
 	"hosts":   "web1\nweb2\n",
+	// the blocks of the vendor of a device: policy-options is Junos only
+	"device-blocks jsw1": "snmp\nsystem\npolicy-options\n",
+	"device-blocks sw1":  "snmp\nsystem\n",
 }
 
 // The scenarios of the hand-written completion's tests, now answered by the
@@ -132,11 +135,11 @@ func TestCompleteScenarios(t *testing.T) {
 		{[]string{"scope", "block", "lab", "juniper", "s"}, []string{"show", "set"}},
 		{[]string{"scope", "block", "lab", "juniper", "e"}, []string{"edit"}},
 		// edit takes a block; adopt takes a device, then a block
-		{[]string{"scope", "block", "lab", "juniper", "edit", ""}, []string{"snmp", "system", "--yes"}},
+		{[]string{"scope", "block", "lab", "juniper", "edit", ""}, []string{"snmp", "system", "policy-options", "--yes"}},
 		{[]string{"scope", "block", "lab", "juniper", "adopt", ""}, []string{"jsw1", "sw1", "--yes"}},
-		{[]string{"scope", "block", "lab", "juniper", "adopt", "jsw1", ""}, []string{"snmp", "system", "--yes"}},
+		{[]string{"scope", "block", "lab", "juniper", "adopt", "jsw1", ""}, []string{"snmp", "system", "policy-options", "--yes"}},
 		{[]string{"scope", "block", "lab", "juniper", "adopt", "jsw1", "snmp", ""}, []string{"--yes"}},
-		{[]string{"scope", "block", "lab", "juniper", "show", ""}, []string{"snmp", "system", "--reveal"}},
+		{[]string{"scope", "block", "lab", "juniper", "show", ""}, []string{"snmp", "system", "policy-options", "--reveal"}},
 		{[]string{"scope", "block", "lab", "juniper", "set", "snmp", ""}, []string{"--file", "--yes"}},
 		{[]string{"scope", "block", "lab", "juniper", "check", "snmp", "--against", ""}, []string{"jsw1", "sw1"}},
 		{[]string{"scope", "block", "lab", "juniper", "check", "snmp", ""}, []string{"--file", "--against"}},
@@ -151,9 +154,15 @@ func TestCompleteScenarios(t *testing.T) {
 		{[]string{"device", "config", "plan", "--restore-point=disk0:", "--restore"}, nil},
 		{[]string{"device", "block", ""}, []string{"jsw1", "sw1"}},
 		{[]string{"device", "block", "jsw1", ""}, []string{"list", "show", "check", "set", "remove", "edit", "adopt"}},
-		{[]string{"device", "block", "jsw1", "adopt", ""}, []string{"snmp", "system", "--yes"}},
+		{[]string{"device", "block", "jsw1", "adopt", ""}, []string{"snmp", "system", "policy-options", "--yes"}},
+		{[]string{"device", "block", "sw1", "adopt", ""}, []string{"snmp", "system", "--yes"}},
+		{[]string{"device", "block", "sw1", "show", ""}, []string{"snmp", "system", "--reveal", "--effective"}},
+		{[]string{"scope", "block", "lab", "cisco", "show", ""}, []string{"snmp", "system", "--reveal"}},
+		{[]string{"scope", "block", "lab", "cisco", "edit", ""}, []string{"snmp", "system", "--yes"}},
+		{[]string{"scope", "block", "lab", "cisco", "adopt", "sw1", ""}, []string{"snmp", "system", "--yes"}},
+		{[]string{"scope", "block", "lab", "cisco", "set", "p"}, nil},
 		{[]string{"device", "block", "jsw1", "edit", "snmp", ""}, []string{"--yes"}},
-		{[]string{"device", "block", "jsw1", "show", ""}, []string{"snmp", "system", "--reveal", "--effective"}},
+		{[]string{"device", "block", "jsw1", "show", ""}, []string{"snmp", "system", "policy-options", "--reveal", "--effective"}},
 		{[]string{"device", "block", "jsw1", "check", "system", ""}, []string{"--file", "--against"}},
 		{[]string{"scope", "prefixes", "lab", ""}, []string{"list", "add", "remove", "move"}},
 		{[]string{"scope", "prefixes", "lab", "remove", ""}, []string{"--all", "--force"}},

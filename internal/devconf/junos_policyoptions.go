@@ -1,0 +1,78 @@
+package devconf
+
+// The Junos policy-options section: the prefix lists the policy-options block
+// names, as 'display set' prints them and as the block renders them, in one
+// compared form.
+//
+//   - Only the lists the rendering names are extracted: the device's other
+//     lists, and every other statement of policy-options (a policy-statement,
+//     a community), are its own and are never part of the section, so they can
+//     never make it differ. The other entries of a list the rendering names
+//     are extracted too, and are the device's own (unmanaged: unmanaged.go).
+//   - A prefix is compared canonically: Junos prints 192.0.2.50/32, an IPv6
+//     prefix in lower case and compressed, and the rendering's text, written
+//     any other way the grammar admits, is brought to the same form
+//     (canonPolicyPrefix).
+//   - An entry that is inactive on the device does not read as present: a
+//     'deactivate' line that covers it (the entry, its list, the prefix-list
+//     statement or the whole of policy-options) takes its 'set' statement out
+//     of the section, and the deactivate line stays in it, as a statement the
+//     rendering does not have. The comparison then says the entry is missing
+//     and that something is deactivated; the plan never types an 'activate'.
+
+import (
+	"net/netip"
+	"slices"
+)
+
+// canonPolicyPrefix puts the prefix of a 'policy-options prefix-list <name>
+// <prefix>' statement in the form the device prints it. Anything else, and a
+// word that is not a prefix, is left as it is.
+func canonPolicyPrefix(s []token) {
+	if len(s) != 4 || s[0].s != "policy-options" || s[1].s != "prefix-list" || s[3].quoted {
+		return
+	}
+	if pfx, err := netip.ParsePrefix(s[3].s); err == nil {
+		s[3].s = pfx.String()
+	}
+}
+
+// activePolicyOptions is the statements of the policy-options section without
+// the 'set' statements a deactivate line of the device covers, and with the
+// deactivate lines that cover more than a list (the whole prefix-list
+// statement, or the whole of policy-options), which the section's own
+// classification cannot name.
+func activePolicyOptions(got, section []stmt) []stmt {
+	var covers [][]string
+	var broad []stmt
+	for _, x := range got {
+		if len(x.path) == 0 || x.path[0] != "policy-options" || len(x.text) < 11 || x.text[:11] != "deactivate " {
+			continue
+		}
+		if len(x.path) >= 2 && x.path[1] != "prefix-list" {
+			continue // another statement of the hierarchy: not the lists'
+		}
+		covers = append(covers, x.path)
+		if len(x.path) < 3 {
+			broad = append(broad, x)
+		}
+	}
+	if len(covers) == 0 {
+		return section
+	}
+	var out []stmt
+	for _, x := range section {
+		if x.text[:4] == "set " && slices.ContainsFunc(covers, func(c []string) bool {
+			return len(c) <= len(x.path) && slices.Equal(c, x.path[:len(c)])
+		}) {
+			continue
+		}
+		out = append(out, x)
+	}
+	for _, b := range broad {
+		if !slices.ContainsFunc(out, func(x stmt) bool { return x.stem == b.stem }) {
+			out = append(out, b)
+		}
+	}
+	return out
+}

@@ -1296,10 +1296,16 @@ func IOSNotManagedLines(b *IOSSNMPBlock, elided bool) []string {
 }
 
 // LintFor is LintBlock for the vendor's grammar of a block: the Doc is
-// *SNMPBlock (juniper snmp), *SystemBlock (juniper system), *IOSSNMPBlock
-// (cisco snmp) or *IOSSystemBlock (cisco system). A vendor or block with no
-// grammar is an error.
+// *SNMPBlock (juniper snmp), *SystemBlock (juniper system),
+// *PolicyOptionsBlock (juniper policy-options), *IOSSNMPBlock (cisco snmp) or
+// *IOSSystemBlock (cisco system). A vendor or block with no grammar is an
+// error.
 func LintFor(vendor, block, text string, layer Layer) (Doc, []Finding, error) {
+	if verr := ValidateVendor(vendor); verr == nil {
+		if err := ValidateBlockFor(vendor, block); err != nil {
+			return nil, nil, err
+		}
+	}
 	switch {
 	case vendor == VendorCisco && block == BlockSNMP:
 		b, fs := LintIOSSNMP(text, layer)

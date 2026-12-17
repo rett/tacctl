@@ -307,6 +307,11 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 		}
 	}
 	for _, w := range d.Withheld {
+		if w == deactivatedWithheldPrefix+stem {
+			return "Not typed: it is deactivated on the device, and a set does not make it live: activate it by hand (the warning names the line)."
+		}
+	}
+	for _, w := range d.Withheld {
 		if strings.HasSuffix(w, stem) || strings.HasPrefix(w, stem) {
 			switch {
 			case strings.HasPrefix(w, "the access-class binding"):
@@ -327,6 +332,9 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 		left := "Left alone"
 		if it.Section == devconf.SectionSystem {
 			left = "Left alone (the system block only adds, it never removes)"
+		}
+		if it.Section == devconf.SectionPolicyOptions {
+			left = "Left alone (the policy-options block only adds, it never removes)"
 		}
 		if e, ok := extraOf[it.Section+"|"+stem]; ok && len(e.Remove) > 0 && e.Guard == "" {
 			return left + ". To remove it later" + removeText(e.Remove)
@@ -390,6 +398,10 @@ func severityOf(vendor, section, stem, kind string) string {
 		}
 		return SevAccess
 	case "mgmt-acl":
+		return SevAccess
+	case devconf.SectionPolicyOptions:
+		// a prefix list is read by a filter or a policy: an address the list
+		// lacks may be one a filter then turns away
 		return SevAccess
 	}
 	return SevCosmetic
@@ -480,6 +492,10 @@ func plainJunos(stem string) string {
 		if m := reMessageSize.FindStringSubmatch(t[3]); m != nil {
 			w += " of " + m[1] + " lines, " + m[2] + " characters"
 		}
+	case len(t) == 4 && t[0] == "policy-options" && t[1] == "prefix-list":
+		w = "the prefix list " + t[2] + " has " + t[3]
+	case len(t) == 3 && t[0] == "policy-options" && t[1] == "prefix-list":
+		w = "the prefix list " + t[2]
 	case len(t) >= 3 && t[0] == "system" && t[1] == "domain-name":
 		w = "the domain name is " + rest(2)
 	case len(t) >= 3 && t[0] == "system" && t[1] == "domain-search":
@@ -689,6 +705,10 @@ func junosObjectDepths(t []string) []int {
 		return []int{4}
 	case len(t) >= 7 && t[0] == "firewall" && t[1] == "family" && t[3] == "filter" && t[5] == "term":
 		return []int{5, 7}
+	case len(t) >= 4 && t[0] == "policy-options" && t[1] == "prefix-list":
+		// a prefix list with its entries: the back-out of a list the plan
+		// created takes the list, not its entries one by one
+		return []int{3}
 	case len(t) >= 5 && t[0] == "system" && t[1] == "ntp" && (t[2] == "server" || t[2] == "authentication-key"):
 		// an NTP server with its options, a key with its type and value
 		return []int{4}
@@ -915,8 +935,14 @@ func Report(d Delta, h Header, w Wrapper) string {
 		}
 		add(fmt.Sprintf("What is irregular on %s (%s; %s fixes %d, leaves %d):", h.Device,
 			plural(len(d.Items), "item", "items"), fixer, fixed, len(d.Items)-fixed))
+		// the section's column holds the longest name (policy-options is
+		// longer than the 8 of the others)
+		secW := 8
 		for _, it := range d.Items {
-			head := fmt.Sprintf("%2d. %-8s %-10s ", it.N, it.Section, it.Severity)
+			secW = max(secW, len(it.Section))
+		}
+		for _, it := range d.Items {
+			head := fmt.Sprintf("%2d. %-*s %-10s ", it.N, secW, it.Section, it.Severity)
 			text := it.Kind + ": " + it.Words
 			if it.Statement != "" && !strings.EqualFold(it.Statement, it.Words) {
 				text += " (" + it.Statement + ")"

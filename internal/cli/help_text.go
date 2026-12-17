@@ -351,7 +351,7 @@ Usage:
       <o>--rate-limit <n>|none</o>                                (enable) The rate limit of the service, 1 to 250; none removes it
   <b>tacctl scope timeout-scale</b> <o><scope></o> [<o><n></o>|clear]           Timing scale of the scope's devices, 1 to 10, for slow or distant devices (default: the server's; a device's own wins)
   <b>tacctl scope block</b> <o><scope></o> cisco|juniper list|show|check|set|remove|edit|adopt [<o><block></o>]
-                                                           Configuration blocks of a scope (snmp and system, for Junos and IOS): community strings, trap groups and hosts, access lists, login message, domain, time zone, name servers, NTP
+                                                           Configuration blocks of a scope (snmp and system for Junos and IOS, policy-options for Junos): community strings, trap groups and hosts, access lists, login message, domain, time zone, name servers, NTP
 
 {{current}}
 

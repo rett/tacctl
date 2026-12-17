@@ -44,14 +44,54 @@ var Vendors = []string{VendorJuniper, VendorCisco}
 
 // The blocks tacctl knows.
 const (
-	BlockSNMP   = "snmp"
-	BlockSystem = "system"
+	BlockSNMP          = "snmp"
+	BlockSystem        = "system"
+	BlockPolicyOptions = "policy-options"
 )
 
-// KnownBlocks are the block names the store accepts today, in the order they
-// are listed: a table, extended when a block type exists (a name of another
-// shape is refused whatever the table says).
-var KnownBlocks = []string{BlockSNMP, BlockSystem}
+// BlockDef is one block type: its name and the vendors that have a grammar
+// for it. A block a vendor has no grammar for is refused for that vendor
+// (KnownFor), whatever the name's shape is.
+type BlockDef struct {
+	Name    string
+	Vendors []string
+}
+
+// BlockTable is the table of the block types, in the order they are listed
+// and rendered: extended when a block type exists (a name of another shape is
+// refused whatever the table says). Every place that holds one slot per
+// block (the layer arrays of a render, the names of tacctl.yaml, the words
+// of completion) reads it, so a block type is one row here and not one more
+// hard-coded slot.
+var BlockTable = []BlockDef{
+	{BlockSNMP, []string{VendorJuniper, VendorCisco}},
+	{BlockSystem, []string{VendorJuniper, VendorCisco}},
+	{BlockPolicyOptions, []string{VendorJuniper}},
+}
+
+// KnownBlocks are the block names of every vendor, in the order of
+// BlockTable (the names of a shape the store accepts at all). What a vendor
+// takes is KnownBlocksFor.
+var KnownBlocks = tableNames(nil)
+
+// tableNames are the block names of a vendor in table order (every vendor's
+// when vendor is empty).
+func tableNames(only *string) []string {
+	var out []string
+	for _, d := range BlockTable {
+		if only == nil || slices.Contains(d.Vendors, *only) {
+			out = append(out, d.Name)
+		}
+	}
+	return out
+}
+
+// KnownBlocksFor are the block names a vendor has a grammar for, in the
+// order of BlockTable.
+func KnownBlocksFor(vendor string) []string { return tableNames(&vendor) }
+
+// KnownFor reports whether the vendor has a grammar for the block.
+func KnownFor(vendor, block string) bool { return slices.Contains(KnownBlocksFor(vendor), block) }
 
 // DevicesDir is the directory of the device level under the store's root.
 // It starts with '_', so it can never be the name of a scope (a scope name
@@ -153,8 +193,20 @@ func ValidateVendor(vendor string) error {
 	return nil
 }
 
+// ValidateBlockFor checks a block name for a vendor: ValidateBlock, and a
+// block the vendor has a grammar for.
+func ValidateBlockFor(vendor, block string) error {
+	if err := ValidateBlock(block); err != nil {
+		return err
+	}
+	if !KnownFor(vendor, block) {
+		return fail("The " + block + " block is not available for vendor " + vendor + " (its blocks: " + strings.Join(KnownBlocksFor(vendor), ", ") + ").")
+	}
+	return nil
+}
+
 // ValidateBlock checks a block name: the shape [a-z0-9-]{1,32} and a name in
-// KnownBlocks.
+// KnownBlocks (some vendor's; ValidateBlockFor holds it to one vendor's).
 func ValidateBlock(block string) error {
 	if !reBlock.MatchString(block) {
 		return fail("Invalid block name '" + block + "' (lower case letters, digits and '-', at most 32).")
@@ -199,7 +251,7 @@ func (s *Store) Path(l Level, vendor, block string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := ValidateBlock(block); err != nil {
+	if err := ValidateBlockFor(vendor, block); err != nil {
 		return "", err
 	}
 	return filepath.Join(d, block), nil

@@ -271,6 +271,7 @@ var keptExamples = map[string]struct {
 	"junos.system.ntp-server":                  {stmt: "set system ntp server ntp.example.net", unmanaged: true},
 	"junos.system.ntp-key":                     {stmt: "set system ntp authentication-key 9 value", unmanaged: true},
 	"junos.system.ntp-trusted-key":             {stmt: "set system ntp trusted-key 9", unmanaged: true},
+	"junos.policy-options.prefix-list":         {stmt: "set policy-options prefix-list mgmt-hosts 203.0.113.77/32", unmanaged: true},
 	"junos.mgmt-acl.filter":                    {stmt: "set firewall family inet filter OTHER-ACL term t then accept", unmanaged: false},
 	"ios.aaa.method-list":                      {stmt: "aaa authentication login OTHER local", unmanaged: false},
 	"ios.aaa.console-list":                     {stmt: "aaa authentication login OTHER local", unmanaged: false},
@@ -376,6 +377,7 @@ func TestKeptShapesFollowTheOwnedRows(t *testing.T) {
 				ok = named && r.Kept != "" && slices.Contains([]string{devconf.SectionAAA, devconf.SectionSNMP, devconf.SectionMgmtACL}, r.Section)
 			default:
 				ok = named && (r.Section == devconf.SectionSNMP || r.Section == devconf.SectionSystem || r.Section == devconf.SectionNetconf ||
+					r.Section == devconf.SectionPolicyOptions ||
 					r.Section == devconf.SectionAAA && r.Kept != "")
 			}
 			if s.Row != "" && !ok {
@@ -434,6 +436,9 @@ func TestKeptShapesFollowTheOwnedRows(t *testing.T) {
 				fixture := "juniper.synthetic-communities"
 				if r.Section == devconf.SectionSystem {
 					fixture = "juniper.synthetic-system"
+				}
+				if r.Section == devconf.SectionPolicyOptions {
+					fixture = "juniper.synthetic-policy-options"
 				}
 				f := fixtureNamed(t, fixture)
 				e, cur, _ := f.load(t)

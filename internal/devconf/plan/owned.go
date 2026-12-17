@@ -74,6 +74,12 @@ type OwnedRow struct {
 	// object decides which applies. In Why, '<scope>' is the scope whose
 	// block it is. Every row of the system section is a block's.
 	Block bool
+	// Exact marks a row whose statements are written only as the rendering
+	// states them: the allow-list holds a set under it against the
+	// rendering's own lines, so an entry of a list the rendering names, and
+	// that it does not state, is never typed (the policy-options block's
+	// prefix lists: the device's other entries are its own).
+	Exact bool
 }
 
 // retiredLeaves are, by ModeRenderedLeaves row, the leaves of tacctl's TACACS+
@@ -229,6 +235,15 @@ var junosOwned = []OwnedRow{
 	{ID: "junos.system.ntp-trusted-key", Section: "system", Pattern: "system ntp trusted-key $", Mode: ModeAdditive, Block: true,
 		Why:  "the statements of the system block of scope <scope>",
 		Kept: "the device's other trusted NTP keys"},
+
+	// The policy-options block (Junos): prefix list entries, added where the
+	// device lacks them and nothing else. No statement under the pattern is
+	// ever deleted: the device's other entries of a list the block names, and
+	// its other lists, are its own (and the section does not hold the latter
+	// at all).
+	{ID: "junos.policy-options.prefix-list", Section: "policy-options", Pattern: "policy-options prefix-list $", Mode: ModeAdditive, Block: true, Exact: true,
+		Why:  "the prefix list entries of the policy-options block of scope <scope>",
+		Kept: "the device's other entries of those lists, and every other list and statement of policy-options"},
 
 	// The NETCONF service (0.2.10, D145): the setting's statements only. The
 	// rows of a limit come first: the first row a statement matches decides.
@@ -560,6 +575,12 @@ var classRules = []ClassRule{
 	{Prefix: "system login", Section: "roles", Bits: []string{"admin-control"}, Observed: "hidden"},
 	{Prefix: "snmp", Section: "snmp", Bits: []string{"snmp-control"}, Observed: "hidden"},
 	{Prefix: "firewall", Section: "mgmt-acl", Bits: []string{"firewall-control"}, Observed: "visible"},
+	// [A] The policy-options hierarchy (the block of that name) takes the
+	// routing bits on Junos; not observed on a lab device, the column is what
+	// the bits say of EN-CLASS (which has routing-control). A login without
+	// the bit does not see the hierarchy, and an absent list cannot be told
+	// from one it may not read: the section is withheld, not planned.
+	{Prefix: "policy-options", Section: "policy-options", Bits: []string{"routing-control"}, Observed: "visible"},
 }
 
 // ClassRules returns the class table.

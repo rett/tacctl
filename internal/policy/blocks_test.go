@@ -78,6 +78,27 @@ func TestBlocksInForce(t *testing.T) {
 	if err := WriteBlockNames(c, "lab", "wti", []string{"snmp"}); err == nil {
 		t.Error("a vendor of no block was written")
 	}
+	// the policy-options block is Junos's: never written, and never read, for IOS
+	if err := SetBlockInForce(c, "lab", "cisco", "policy-options", true); err == nil || !strings.Contains(err.Error(), "not available for vendor cisco") {
+		t.Errorf("cisco policy-options: %v", err)
+	}
+	if err := SetBlockInForce(c, "lab", "juniper", "policy-options", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetBlockInForce(c, "lab", "juniper", "snmp", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := BlockNames(c, "lab", "juniper"); !reflect.DeepEqual(got, []string{"snmp", "policy-options"}) {
+		t.Errorf("order of the table: %q", got)
+	}
+	if got := BlockNames(c, "lab", "cisco"); got != nil {
+		t.Errorf("cisco names: %q", got)
+	}
+	for _, b := range []string{"snmp", "policy-options"} {
+		if err := SetBlockInForce(c, "lab", "juniper", b, false); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// A hand edit: unknown names and keys are skipped.
 	if err := os.WriteFile(path, []byte("blocks:\n  lab:\n    juniper:\n    - snmp\n    - frob\n    - snmp\n    wti:\n    - snmp\n  devices:\n    juniper:\n    - snmp\n  1bad:\n    juniper:\n    - snmp\n"), 0o640); err != nil {
 		t.Fatal(err)

@@ -187,6 +187,12 @@ func fixtures(t testing.TB) []fixture {
 		// only), beside an owned accounting event of the device's own that
 		// the plan can delete
 		{name: "juniper.synthetic-inherit-retired", vendor: "juniper", raw: "juniper/synthetic-inherit-retired/display-set.txt", plain: "juniper/synthetic-inherit-retired/display-set-plain.txt", expected: synthExpected},
+		// 0.2.31: the synthetic lab's rendering with a scope's policy-options
+		// block (prefix lists mgmt-hosts and snmp-pollers): the device that
+		// holds one entry of the block and others of its own, and the one
+		// that holds none of it
+		{name: "juniper.synthetic-policy-options", vendor: "juniper", raw: "juniper/synthetic-policy-options/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
+		{name: "juniper.synthetic-policy-options-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
 	}
 }
 
