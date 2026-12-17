@@ -155,6 +155,17 @@ func ResolveSNMPTexts(scope, device string, scopeText, deviceText []byte) (*bloc
 	if r.Empty() {
 		return nil, BlockLayers{}, nil
 	}
+	// an absent line of the more specific layer can take the last client out
+	// of a community the other layer owns: that would open it to every address
+	if fs := blocks.OwnedWithoutClients(r); len(fs) > 0 {
+		level := blocks.ScopeLevel(scope)
+		if dv != nil {
+			level = blocks.DeviceLevel(device)
+		}
+		if err := blockFindingsError(blocks.VendorJuniper, level, blocks.BlockSNMP, fs); err != nil {
+			return nil, BlockLayers{}, err
+		}
+	}
 	return r, layers, nil
 }
 
@@ -204,8 +215,9 @@ func ResolveSystemTexts(scope, device string, scopeText, deviceText []byte) (*bl
 // of one device of it when device is not empty, as the renderers take it, with
 // the same rules as ResolveSystemBlock: nil when no layer has one in force, an
 // error (naming the scope or device and the verb that checks it) when a layer
-// cannot be rendered whole. The device's entries are added to the scope's; a
-// block of delete lines only renders nothing.
+// cannot be rendered whole. The device's entries are added to the scope's, and
+// its absent lines win over the scope's entries (and its entries over the
+// scope's absent lines); a block of delete lines only renders nothing.
 func ResolvePolicyOptionsBlock(store *blocks.Store, c *conf.Config, scope, device string) (*blocks.PolicyOptionsBlock, BlockLayers, error) {
 	scopeText, deviceText, err := layerTexts(store, c, blocks.VendorJuniper, scope, device, blocks.BlockPolicyOptions)
 	if err != nil {
@@ -237,7 +249,7 @@ func ResolvePolicyOptionsTexts(scope, device string, scopeText, deviceText []byt
 		return nil, BlockLayers{}, nil
 	}
 	r := blocks.ResolvePolicyOptions(nil, sc, dv)
-	if len(blocks.PolicyOptionsStatements(r)) == 0 {
+	if len(blocks.PolicyOptionsStatements(r)) == 0 && len(blocks.PolicyOptionsAbsent(r)) == 0 {
 		return nil, BlockLayers{}, nil
 	}
 	return r, layers, nil

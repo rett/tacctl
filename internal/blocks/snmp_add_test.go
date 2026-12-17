@@ -81,7 +81,7 @@ func TestAddRefusals(t *testing.T) {
 		{"own name", "add snmp community TACCTL-SNMP clients 192.0.2.10/32\n", 1, "a name tacctl renders itself"},
 		{"bad string", "add snmp community \"a;b\" clients 192.0.2.10/32\n", 1, "the community string"},
 		{"flag", "add snmp community example-ro clients 192.0.2.10/32 permit\n", 1, "clients takes an address with a prefix length"},
-		{"quoted add", "\"add\" snmp community example-ro clients 192.0.2.10/32\n", 1, "'set', 'add' and 'delete' statements only"},
+		{"quoted add", "\"add\" snmp community example-ro clients 192.0.2.10/32\n", 1, "'set', 'add', 'absent' and 'delete' statements only"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, fs := Lint(tc.text, LayerScope)
