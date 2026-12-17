@@ -599,6 +599,14 @@ device config diff <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         slowest device's saying `"slowest": true`)
     --section <list>, --json, --exit-code
         Only those sections; JSON; exit 2 when a device differs (none failed)
+    --blocks
+        Only the statements a scope's or a device's block states, in every section that has a
+        block (`snmp` lines the block states, `system`, `policy-options`, `firewall`; Cisco:
+        `snmp` and `system`): the rest of what tacctl renders (aaa, roles, mgmt-acl, tacctl's own
+        SNMP settings) is not compared, and the device's heading says `blocks only: N other
+        differences left` (the JSON has `blocks_only` and `other_differences`). `--section`
+        narrows it further and must name a section with a block; `--differs` with it selects the
+        devices whose blocks differ; not for a WTI unit
 
 device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vendor> | --stale
                    | --differs | --name <text> | --ip <addr|cidr|text>
@@ -622,6 +630,16 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
     --section <list>
         Only aaa, roles, mgmt-acl, snmp, system, policy-options, firewall, netconf (the report still
         names the others)
+    --blocks
+        Only the statements a scope's or a device's block states, as for `diff --blocks`: they are
+        planned, guarded, backed out and proved, and nothing else of what tacctl renders is. A
+        device whose blocks are right but that differs elsewhere reads `CONSISTENT: nothing to
+        paste; blocks only: N other differences left`. The back-out kept from the plan says it
+        covers the blocks only. When the management filter's `permit-snmp` term (it carries the
+        clients of an SNMP block too) would change, `--blocks` leaves it and warns, naming
+        `--section mgmt-acl`; a client the plan adds that a filter of the device on `lo0` or a
+        management port may turn away is a warning that names that filter. Not with `--converge`
+        or `--backout`, not for a WTI unit; `--section` must name a section with a block
     --converge
         Add the cleanup of a device with nothing else to paste: the region that removes the old
         servers and the like (a device with a first region gets that and a line to plan again after
@@ -689,6 +707,12 @@ device config apply <name>[,<name>...] | --all | --scope <scope> | --vendor <ven
         device was proved (a fresh login and the landed change), or `shapes seed` filed it on a
         person's word. The one form `--yes` answers the review of (every device's question, no
         terminal needed; the lines say `mode=scripted`)
+    --blocks
+        Compare, plan and prove only the statements of the blocks, as `plan --blocks`: a device
+        that differs elsewhere stays different, the read-back after the commit judges the block
+        statements alone, and the lines say `blocks only: N other differences left` (a device
+        whose blocks are right prints `no change; blocks only: N other differences left`). The
+        shape of the change is the hash of its own lines. Cisco devices stay refused
     --max <n>, --pause <seconds>, --no-canary
         At most n devices of a run, after `--confirmed` and in registry order (default 5; the rest
         are skipped, run it again); wait that long from one device's end to the next one's start
