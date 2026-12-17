@@ -1,0 +1,208 @@
+{
+  "name": "dev-juniper-synthetic-firewall",
+  "address": "192.0.2.21",
+  "scope": "lab",
+  "vendor": "juniper",
+  "based_on": {
+    "pulled": "2026-10-10T14:02:00Z",
+    "by": "alice",
+    "transport": "netconf",
+    "age_s": 1080,
+    "secrets_visible": true
+  },
+  "status": "needs-change",
+  "irregularities": [
+    {
+      "n": 1,
+      "kind": "extra",
+      "severity": "ACCESS",
+      "section": "aaa",
+      "what": "a TACACS+ server 192.0.2.99",
+      "statement": "set system tacplus-server 192.0.2.99 secret \u003csecret\u003e",
+      "action": "Removed by the cleanup region, line 3.",
+      "fixed": false
+    }
+  ],
+  "region": [],
+  "after": [],
+  "backout": [],
+  "left": {
+    "access": 0,
+    "monitoring": 0,
+    "cosmetic": 0
+  },
+  "extras": [
+    {
+      "section": "aaa",
+      "text": "set system tacplus-server 192.0.2.99 secret",
+      "remove": [
+        "delete system tacplus-server 192.0.2.99"
+      ]
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003cother:1\u003e authorization read-only",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003cother:2\u003e targets 192.0.2.50",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "policy-options",
+      "text": "set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
+      "remove": [
+        "delete policy-options prefix-list mgmt-hosts 203.0.113.9/32"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-mgmt"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-mgmt then accept",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-mgmt"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp from protocol udp",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-ntp"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp from destination-port ntp",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-ntp"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp then accept",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-ntp"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term deny-rest then discard",
+      "remove": [
+        "delete firewall family inet filter edge-in term deny-rest"
+      ],
+      "own": true
+    }
+  ],
+  "kept": [
+    {
+      "section": "snmp",
+      "count": 2,
+      "kinds": [
+        "communities",
+        "trap groups"
+      ]
+    },
+    {
+      "section": "policy-options",
+      "count": 1,
+      "kinds": [
+        "prefix list entries"
+      ]
+    },
+    {
+      "section": "firewall",
+      "count": 6,
+      "kinds": [
+        "terms, matches and actions of those filters"
+      ]
+    }
+  ],
+  "secrets": {
+    "present": 3,
+    "kinds": [
+      "the TACACS+ server key",
+      "the SNMP community"
+    ]
+  },
+  "skipped": [],
+  "withheld": [],
+  "warnings": [],
+  "holds_secret": false,
+  "converge": true,
+  "cleanup": [
+    "configure exclusive",
+    "# aaa: removes the servers the standard does not have",
+    "delete system tacplus-server 192.0.2.99",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl cleanup dev-juniper-synthetic-firewall 2026-10-10T14:20Z by alice\""
+  ],
+  "cleanup_after": [
+    "#",
+    "# There is no other paste for dev-juniper-synthetic-firewall: its first region is empty. Check",
+    "# that the pull is current (tacctl device config pull dev-juniper-synthetic-firewall --diff reads",
+    "# ok for aaa), that 'show system commit' shows no pending 'commit confirmed' (type the plan's",
+    "# 'commit' first), and keep a NEW ssh session as yourself open.",
+    "# Same check, same one word, typed yourself:  commit     (before the 5 minutes end)",
+    "# Then type exit: the session holds the configuration lock until you do.",
+    "# If any line printed \"error:\", do not type commit: the switch undoes the cleanup by itself in 5",
+    "# minutes. To undo it after the commit: show system commit, then rollback \u003cn\u003e of the entry just",
+    "# before the one commented \"tacctl cleanup dev-juniper-synthetic-firewall\", then commit. A removed",
+    "# server's secret is not held by tacctl: type it again.",
+    "# Locked out (the paste cut your session and no login works)? A superuser runs: tacctl breakglass hold dev-juniper-synthetic-firewall --reason \"...\"",
+    "# then log in as the device's local user (ssh or console),",
+    "# fix or back out, and the superuser runs: tacctl breakglass release dev-juniper-synthetic-firewall"
+  ],
+  "cleanup_left": [
+    {
+      "section": "policy-options",
+      "text": "set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
+      "why": "the policy-options block only adds, it never removes"
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts",
+      "why": "the firewall block only adds and changes terms, it never removes"
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-mgmt then accept",
+      "why": "the firewall block only adds and changes terms, it never removes"
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp from protocol udp",
+      "why": "the firewall block only adds and changes terms, it never removes"
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp from destination-port ntp",
+      "why": "the firewall block only adds and changes terms, it never removes"
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp then accept",
+      "why": "the firewall block only adds and changes terms, it never removes"
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term deny-rest then discard",
+      "why": "the firewall block only adds and changes terms, it never removes"
+    }
+  ]
+}

@@ -257,6 +257,13 @@ var keptShapes = map[string][]keptShape{
 		// them there. (The device's other lists are not in the section at
 		// all.)
 		{Row: "junos.policy-options.prefix-list", Pattern: "policy-options prefix-list $", keep: always},
+		// The firewall section: every statement of a filter the block names
+		// that the block does not state (another term, a match or an action of
+		// a term the block states, a flag of the filter) is the device's own.
+		// A terminating action the block changes is a delete line of the
+		// plan, not a difference of its own. (A deactivated statement is a
+		// finding.)
+		{Row: "junos.firewall.filter", Pattern: "firewall family $ filter $", keep: always},
 		// The NETCONF service (0.2.10): a limit the setting states and the
 		// device holds otherwise is a difference (the plan replaces it in
 		// place); a limit the setting states none of, the bare 'ssh' and every
@@ -452,7 +459,7 @@ func unmanaged(fam, section string, x stmt, rs *renderedSet) bool {
 		if wtiKept(section, x, rs) {
 			return true
 		}
-	} else if section != SectionSNMP && section != SectionSystem && section != SectionAAA && (fam != FamilyJunos || section != SectionNetconf && section != SectionPolicyOptions) ||
+	} else if section != SectionSNMP && section != SectionSystem && section != SectionAAA && (fam != FamilyJunos || section != SectionNetconf && section != SectionPolicyOptions && section != SectionFirewall) ||
 		strings.HasPrefix(x.stem, "deactivate ") {
 		return false
 	}

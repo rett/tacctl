@@ -198,6 +198,21 @@ func removalLists(expected []devices.Section) []string {
 	return out
 }
 
+// refLists are the lists whose uses a pull looks for: the lists of the
+// rendering's removals and the lists its entries are added to (an entry added
+// to a list that a filter reads may change what the filter does).
+func refLists(expected []devices.Section) []string {
+	out := removalLists(expected)
+	for _, l := range sectionOf(expected, SectionPolicyOptions).Lines {
+		f := strings.Fields(l)
+		if len(f) >= 4 && f[0] == "set" && f[1] == "policy-options" && f[2] == "prefix-list" && !slices.Contains(out, f[3]) {
+			out = append(out, f[3])
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // firewallFilter is the family and the name of the filter a statement of the
 // firewall hierarchy belongs to ("" when it is none): 'firewall family <f>
 // filter <name> ...', and the older 'firewall filter <name> ...' (inet).
@@ -336,6 +351,9 @@ func collectRefs(got []stmt, lists []string) *PolicyRefs {
 		switch {
 		case len(p) == 0 || p[0] == "groups" || p[0] == "apply-groups" || p[0] == "apply-groups-except":
 		case p[0] == "policy-options" && len(p) >= 3 && p[1] == "prefix-list" && slices.Contains(others, p[2]):
+			r.Other = append(r.Other, x.stem)
+		case p[0] == "policy-options" && len(p) == 1 && len(others) > 0 && strings.HasPrefix(x.text, "deactivate "):
+			// the whole hierarchy deactivated: no list is in force
 			r.Other = append(r.Other, x.stem)
 		case p[0] != "firewall":
 			applied := false

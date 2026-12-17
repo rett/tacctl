@@ -170,10 +170,11 @@ func (o *applyOutcome) line() string {
 			s = ui.Red + s + ui.NC
 		}
 	}
-	if o.Out != nil && o.Out.Exit == devapply.ExitNoChange && o.HasDelta {
-		// a removal the plan held back is no "nothing to do": say so
-		for _, h := range o.Delta.HeldRemovals() {
-			s += "; " + cleanLine(h)
+	if o.HasDelta {
+		// what a guard held back is no "nothing to do", and the rest of a
+		// change is not all of it: say so, whatever the line says before
+		if h := heldWords(o.Delta.HeldBack()); h != "" {
+			s += "; " + h
 		}
 	}
 	if w := o.viaWords(); w != "" {
@@ -189,6 +190,39 @@ func (o *applyOutcome) line() string {
 		s += " (the record was not kept: " + o.RecordErr + ")"
 	}
 	return s
+}
+
+// heldWords says what the guards of the policy-options, firewall and snmp
+// sections did not type: per filter or list and reason, the reason once and
+// the statements named, a secret's value elided as in the statements of the
+// change ("" when nothing was held back).
+func heldWords(held []plan.Held) string {
+	if len(held) == 0 {
+		return ""
+	}
+	parts := make([]string, len(held))
+	for i, h := range held {
+		st := make([]string, len(h.Statements))
+		for j, x := range h.Statements {
+			st[j] = "'" + cleanLine(x) + "'"
+		}
+		parts[i] = cleanLine(h.Subject) + ": " + cleanLine(h.Why) + ": " + strings.Join(st, ", ")
+	}
+	return "held back, not typed: " + strings.Join(parts, "; ")
+}
+
+// heldBackJSON is a device's held-back statements for --json: the strings as
+// the line says them.
+func heldBackJSON(held []plan.Held) []plan.Held {
+	var out []plan.Held
+	for _, h := range held {
+		c := plan.Held{Subject: cleanLine(h.Subject), Why: cleanLine(h.Why)}
+		for _, x := range h.Statements {
+			c.Statements = append(c.Statements, cleanLine(x))
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // viaWords is the transport as a line says it (D150): "via netconf", or "via
@@ -264,8 +298,11 @@ type applyJSON struct {
 		Time string `json:"time,omitempty"`
 	} `json:"commit,omitempty"`
 	// Lines are the statements of the change, a secret's value elided.
-	Lines      []string `json:"lines,omitempty"`
-	DurationMS int64    `json:"duration_ms"`
+	Lines []string `json:"lines,omitempty"`
+	// HeldBack are the statements a guard did not type, per filter or list and
+	// reason (the line of the device says them too).
+	HeldBack   []plan.Held `json:"held_back,omitempty"`
+	DurationMS int64       `json:"duration_ms"`
 	// Timings is the time of each phase of the device in this phase of the
 	// run, with --timing.
 	Timings *timingsJSON `json:"timings,omitempty"`
@@ -298,6 +335,9 @@ func (o *applyOutcome) json(j applyJSON) applyJSON {
 	j.Name, j.Scope, j.Vendor, j.Phase = o.Name, o.Scope, o.Vendor, o.Phase
 	j.Status = o.word()
 	j.Confirmed, j.DurationMS = o.ConfirmedOn, o.Duration.Milliseconds()
+	if o.HasDelta {
+		j.HeldBack = heldBackJSON(o.Delta.HeldBack())
+	}
 	j.Via, j.ViaReason = string(o.Via), o.ViaReason
 	if o.Out != nil {
 		j.ServiceProof = o.Out.ServiceProof
@@ -392,6 +432,9 @@ func reviewNotes(o *applyOutcome) []string {
 	}
 	for _, w := range d.Warnings {
 		out = append(out, "  warning: "+cleanLine(w))
+	}
+	if h := heldWords(d.HeldBack()); h != "" {
+		out = append(out, "  "+h)
 	}
 	for _, sk := range d.Skipped {
 		out = append(out, "  not planned: "+sk.Section+": "+cleanLine(sk.Why))
@@ -830,9 +873,16 @@ func (c *applyCtl) tally() map[string]int {
 	m := map[string]int{}
 	for _, o := range c.rows {
 		m[o.word()]++
+		if o.HasDelta && len(o.Delta.HeldBack()) > 0 {
+			m[heldKey]++
+		}
 	}
 	return m
 }
+
+// heldKey counts the devices with something held back, beside their words: a
+// device that had no change typed and one that had some typed both count.
+const heldKey = "held-back"
 
 // summaryLine is the one-line count of the final words.
 func summaryLine(m map[string]int) string {
@@ -841,7 +891,7 @@ func summaryLine(m map[string]int) string {
 		{"applied", "applied"}, {"applied-by-other", "applied by someone else's commit"}, {"checked", "checked"},
 		{"no-change", "no change"}, {"rolled-back", "rolled back"}, {"pending", "PENDING"}, {"unknown", "unknown"},
 		{"failed", "failed"}, {"unsupported", "unsupported"}, {"interrupted", "interrupted"}, {"skipped", "skipped"},
-		{"not-started", "not started"},
+		{"not-started", "not started"}, {heldKey, "with changes held back"},
 	} {
 		if n := m[w.key]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n, w.text))
@@ -878,7 +928,7 @@ func (c *applyCtl) finish(sum batch.Summary, declined bool) error {
 	if aa.pull.json {
 		s := map[string]any{"checked": m["checked"], "no_change": m["no-change"], "applied": m["applied"] + m["applied-by-other"],
 			"rolled_back": m["rolled-back"], "pending": m["pending"] + m["unknown"], "failed": m["failed"] + m["unsupported"],
-			"skipped": m["skipped"], "not_started": m["not-started"], "exit": code}
+			"skipped": m["skipped"], "not_started": m["not-started"], "held_back": m[heldKey], "exit": code}
 		switch {
 		case sum.Interrupted:
 			s["stop"] = "interrupted"

@@ -518,8 +518,8 @@ device block <name> check <block> [--file <path>|-] [--against]
 device block <name> set <block> (--file <path>|-) [--yes]
 
     Superuser; as `scope block ... set`. Only a Junos or an IOS device in a scope has blocks, and
-    `policy-options` is a Junos block: an IOS device refuses the name (and every verb that
-    names it) before anything is written. The device's entries are added to the scope's
+    `policy-options` and `firewall` are Junos blocks: an IOS device refuses the name (and every
+    verb that names it) before anything is written. The device's entries are added to the scope's
 
 device block <name> remove <block> [--yes]
 
@@ -620,7 +620,7 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         standard error, standard output staying the plan: with `--json` one `{"timings": ...}` line
         there, with every device and the slowest)
     --section <list>
-        Only aaa, roles, mgmt-acl, snmp, system, policy-options, netconf (the report still
+        Only aaa, roles, mgmt-acl, snmp, system, policy-options, firewall, netconf (the report still
         names the others)
     --converge
         Add the cleanup of a device with nothing else to paste: the region that removes the old
@@ -700,7 +700,7 @@ device config apply <name>[,<name>...] | --all | --scope <scope> | --vendor <ven
         was answered or timed out, and before the question for this one, is dropped; one typed
         ahead of the first question is its answer
     --section <list>
-        Sections: aaa, roles, mgmt-acl, snmp, system, policy-options, netconf
+        Only these sections, as `plan --section` names them
     --pull
         Read the selected Junos devices first, as `pull` does (its lines,
         records and audit lines, over `device.config.transport`: `--transport`

@@ -802,14 +802,17 @@ type jsonDelta struct {
 	Kept []Own `json:"kept,omitempty"`
 	// Secrets is present when the device has a secret the plan compared by
 	// presence, or one the pull's login could not read.
-	Secrets         *jsonSecrets `json:"secrets,omitempty"`
-	Skipped         []Skip       `json:"skipped"`
-	Withheld        []string     `json:"withheld"`
-	Warnings        []string     `json:"warnings"`
-	ByHand          []string     `json:"by_hand,omitempty"`
-	ConfirmTimeout  int          `json:"confirm_timeout,omitempty"`
-	HoldsSecret     bool         `json:"holds_secret"`
-	CommandAuthLast bool         `json:"command_authorization_last,omitempty"`
+	Secrets  *jsonSecrets `json:"secrets,omitempty"`
+	Skipped  []Skip       `json:"skipped"`
+	Withheld []string     `json:"withheld"`
+	// HeldBack is what the guards of the block's sections did not type, per
+	// filter or list and reason (Withheld has the same flat).
+	HeldBack        []Held   `json:"held_back,omitempty"`
+	Warnings        []string `json:"warnings"`
+	ByHand          []string `json:"by_hand,omitempty"`
+	ConfirmTimeout  int      `json:"confirm_timeout,omitempty"`
+	HoldsSecret     bool     `json:"holds_secret"`
+	CommandAuthLast bool     `json:"command_authorization_last,omitempty"`
 	// RestorePoint is the restore block of an IOS plan made with
 	// --restore-point (nil otherwise, and when the plan has nothing to paste).
 	RestorePoint *jsonRestorePoint `json:"restore_point,omitempty"`
@@ -846,7 +849,7 @@ func JSON(d Delta, h Header, w Wrapper) ([]byte, error) {
 		BasedOn: jsonBasedOn{Pulled: h.Pulled, By: h.PulledBy, Transport: h.Transport,
 			AgeS: int64(h.Now.Sub(h.Pulled).Seconds()), SecretsVisible: h.SecretsVisible},
 		Status: statusOf(d), Left: leftOf(d), Irregularities: []jsonItem{}, Region: []string{}, After: []string{}, Backout: []string{},
-		Extras: []jsonExtra{}, Skipped: nonNilSkip(d.Skipped), Withheld: nonNil(d.Withheld), Warnings: headlineWarnings(d), ByHand: d.ByHand,
+		Extras: []jsonExtra{}, Skipped: nonNilSkip(d.Skipped), Withheld: nonNil(d.Withheld), HeldBack: d.Held, Warnings: headlineWarnings(d), ByHand: d.ByHand,
 		HoldsSecret: d.HoldsSecret(), Kept: d.Own}
 	if out.Status == StatusCannotPlan {
 		out.Reason = d.Refusal()

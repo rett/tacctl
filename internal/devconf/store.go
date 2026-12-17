@@ -93,6 +93,10 @@ type SectionRecord struct {
 	// without them knows of no removal.
 	Removals []string    `json:"removals,omitempty"`
 	Refs     *PolicyRefs `json:"refs,omitempty"`
+	// FWRefs, on the firewall section, is what the pull recorded of where the
+	// filters of the block are applied and which prefix lists they read. A key
+	// of the record's JSON that a release without it ignores.
+	FWRefs *FirewallRefs `json:"fw_refs,omitempty"`
 }
 
 // The kinds and results of an Applied record (0.2.9, D138).

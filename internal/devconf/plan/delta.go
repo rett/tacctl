@@ -262,6 +262,9 @@ type Delta struct {
 	// pull the plan is made from did not read (the block was grown after it):
 	// nothing of them is compared, planned or backed out.
 	UnreadLists []string
+	// UnreadFilters are the filters ("<family> <name>") of the firewall block
+	// the pull did not look at: the same, for the firewall section.
+	UnreadFilters []string
 	// HierarchyDoubt is set when the policy-options section was planned from an
 	// empty read of a pull that cannot say whether its login could see the
 	// hierarchy: the warning names the doubt.
@@ -276,6 +279,9 @@ type Delta struct {
 	// device's TACACS+ path is not proven yet (the IOS command-authorization
 	// lines, D118 (12)), elided.
 	Withheld []string
+	// Held are the statements the guards of the policy-options, firewall and
+	// snmp sections did not type, per filter or list and reason (HeldBack).
+	Held []Held
 	// InheritanceChecked is false when no plain view was given: the plan
 	// then could not tell a group's statements from the device's own.
 	InheritanceChecked bool

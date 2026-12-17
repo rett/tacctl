@@ -85,6 +85,7 @@ type removalOut struct {
 	lines    []Line
 	warnings []string
 	withheld []string
+	held     []Held
 }
 
 // removalHeldPrefix starts the Delta.Withheld entry of a removal that is not
@@ -151,6 +152,11 @@ func (p *planner) junosRemovals(name string, exp devices.Section, r devconf.Sect
 		switch {
 		case it.why != "":
 			out.withheld = append(out.withheld, removalHeldPrefix+it.why+"): "+it.shown())
+			subject := snmpHeldSubject
+			if it.isPolicy() {
+				subject = listSubject(it.list())
+			}
+			out.held = addHeld(out.held, subject, it.why, "delete "+it.shown())
 			out.warnings = append(out.warnings, "not removed: '"+it.shown()+"' is required absent by the block, and "+it.why)
 			if p.removalWhy == nil {
 				p.removalWhy = map[string]string{}
@@ -413,6 +419,8 @@ type lockCtx struct {
 	// apply is set for the plan of an apply, which knows the address it
 	// connects from and never goes on without it.
 	apply bool
+	// after names the change judged ("the removal" when empty).
+	after string
 	// names are the filters' names, in the order of their statements.
 	names []filtereval.Key
 	// uses are the lists each filter names.
@@ -643,20 +651,20 @@ func (p *planner) lockContext(r devconf.SectionResult, held []jl, have map[strin
 			}
 		}
 	}
-	if p.opt.From != "" {
-		if a, err := netip.ParseAddr(p.opt.From); err == nil {
-			a = a.Unmap()
-			c.fromGiven = true
-			for _, port := range p.loginPorts() {
-				c.flows = append(c.flows, flow{what: fmt.Sprintf("the address you are logged in from (%s) reaching tcp port %d", a, port),
-					peer: a, proto: filtereval.ProtoTCP, port: port, peerOpens: true})
-			}
-		} else {
-			out.warnings = appendNew(out.warnings, "--from "+p.opt.From+" is not an address: the filters that use the lists were not checked for it")
-		}
+	var bad bool
+	c.flows, c.fromGiven, bad = p.flows()
+	if bad {
+		out.warnings = appendNew(out.warnings, "--from "+p.opt.From+" is not an address: the filters that use the lists were not checked for it")
 	}
-	c.flows = append(c.flows, p.authFlows()...)
 	return c
+}
+
+// changeWords names the change a lock-out reason speaks of.
+func (c *lockCtx) changeWords() string {
+	if c.after == "" {
+		return "the removal"
+	}
+	return c.after
 }
 
 var listRefWords = []string{"source-prefix-list", "destination-prefix-list", "prefix-list"}
@@ -731,8 +739,8 @@ func (c *lockCtx) lockout(it *remItem, cur, next filtereval.Lists, out *removalO
 					if !hit.Sure {
 						verb = "may accept"
 					}
-					msg := fmt.Sprintf("the firewall filter %s (applied on %s) %s %s by its term %s and would not after the removal: %s could be cut off",
-						k.Name, where, verb, describe(pk), hit.Term, fl.what)
+					msg := fmt.Sprintf("the firewall filter %s (applied on %s) %s %s by its term %s and would not after %s: %s could be cut off",
+						k.Name, where, verb, describe(pk), hit.Term, c.changeWords(), fl.what)
 					if at.Shared {
 						msg += " (the unit applies other filters in the same direction, which may accept it, and tacctl does not combine them)"
 					}

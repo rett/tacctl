@@ -35,7 +35,7 @@ import (
 // where the scope's or the device's NETCONF setting enables or disables the
 // service (0.2.10). The policy-options section exists only for a Junos scope
 // or device with a policy-options block.
-var planSections = []string{"aaa", "roles", "mgmt-acl", "snmp", "system", "policy-options", "netconf"}
+var planSections = []string{"aaa", "roles", "mgmt-acl", "snmp", "system", "policy-options", "firewall", "netconf"}
 
 // planOptions is what the command line asked of a plan.
 type planOptions struct {
@@ -1057,8 +1057,8 @@ func (inv *invocation) deviceConfigPlan(args []string) error {
 		case opt.plain:
 			return inv.argErr("--plain is a file of statements to load, and a WTI unit ("+names+") has none: its plan is menu steps to type and one IP tables block to paste. "+
 				"Drop --plain, or name the other devices.", usage)
-		case slices.ContainsFunc(opt.sections, func(s string) bool { return s == "roles" || s == "system" || s == "policy-options" }):
-			return inv.argErr("--section: a WTI unit ("+names+") has no roles, system or policy-options section; it has aaa, snmp and mgmt-acl. Name the other devices, or leave those sections out.", usage)
+		case slices.ContainsFunc(opt.sections, func(s string) bool { return s == "roles" || s == "system" || s == "policy-options" || s == "firewall" }):
+			return inv.argErr("--section: a WTI unit ("+names+") has no roles, system, policy-options or firewall section; it has aaa, snmp and mgmt-acl. Name the other devices, or leave those sections out.", usage)
 		}
 	}
 	// The restore point is an IOS and IOS-XE block: refused, naming the

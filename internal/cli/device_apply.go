@@ -397,8 +397,7 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	if err != nil {
 		return nil, err
 	}
-	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces, PolicyLists: ext.PolicyLists, PolicyVisible: ext.PolicyVisible,
-		Removals: ext.Removals, Refs: ext.Refs}
+	cur := currentOf(ext, fam, stored)
 	var plainView devconf.Extracted
 	if plainRaw != "" {
 		// A view that does not extract is no view (as the pull's): the plan
@@ -427,6 +426,16 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	}
 	rp.delta = d
 	return rp, nil
+}
+
+// currentOf is what the planner is given of a read: all of it (a field of the
+// read that is left out is a record the planner never sees: the firewall
+// block was once left out of every apply that way), the sections in the form
+// the store gives them back.
+func currentOf(ext devconf.Extracted, fam string, stored map[string]devices.Section) devconf.Extracted {
+	cur := ext
+	cur.Vendor, cur.Sections = fam, stored
+	return cur
 }
 
 // fingerprints are the sections the delta plans, as the device had them.

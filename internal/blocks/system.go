@@ -1234,7 +1234,7 @@ func (b *SystemBlock) String(elided bool) string {
 // --- dispatch by block name -------------------------------------------------
 
 // Doc is what the grammars of the blocks have in common: *SNMPBlock,
-// *SystemBlock, *PolicyOptionsBlock, *IOSSNMPBlock and *IOSSystemBlock.
+// *SystemBlock, *PolicyOptionsBlock, *FirewallBlock, *IOSSNMPBlock and *IOSSystemBlock.
 type Doc interface {
 	Empty() bool
 	String(elided bool) string
@@ -1258,6 +1258,9 @@ func LintBlock(block, text string, layer Layer) (Doc, []Finding, error) {
 	case BlockPolicyOptions:
 		b, fs := LintPolicyOptions(text, layer)
 		return b, fs, nil
+	case BlockFirewall:
+		b, fs := LintFirewall(text, layer)
+		return b, fs, nil
 	}
 	return nil, nil, fail("Unknown block '" + block + "' (one of: " + strings.Join(KnownBlocksFor(VendorJuniper), ", ") + ").")
 }
@@ -1271,6 +1274,8 @@ func StatementsOf(d Doc) []string {
 		return SystemStatements(b)
 	case *PolicyOptionsBlock:
 		return PolicyOptionsStatements(b)
+	case *FirewallBlock:
+		return FirewallStatements(b)
 	case *IOSSNMPBlock:
 		return IOSSNMPStatements(b)
 	case *IOSSystemBlock:

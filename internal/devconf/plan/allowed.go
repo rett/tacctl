@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rett/tacctl/internal/blocks"
 	"github.com/rett/tacctl/internal/devconf"
 	"github.com/rett/tacctl/internal/devices"
 )
@@ -210,6 +211,13 @@ func (a Allow) Check(line string) error {
 		return nil
 	}
 
+	// the lines of the firewall block beyond the sets of its row: the one
+	// insert a term states, the delete of the terminating action a changed
+	// term replaces
+	if a.firewallAllowed(verb, path, toks[1:]) {
+		return nil
+	}
+
 	// a list ('events [ login change-log ]') and the one-line forms of an NTP
 	// server or key are as many statements as the device prints
 	for _, p := range expandBrackets(path) {
@@ -278,6 +286,59 @@ func (a Allow) removalAllowed(verb string, path []string) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// firewallAllowed reports whether a statement is one of the two lines of the
+// firewall block that are not sets: the insert that puts a term where the block
+// states (exactly its words), and the delete of one terminating action of a
+// term ('then accept', 'then discard', 'then reject', 'then next term'), where
+// the rendering states another for the same term. Nothing shorter is deleted.
+// With the rendering the words are held against it; without, the tables decide
+// the shape alone.
+func (a Allow) firewallAllowed(verb string, path, whole []string) bool {
+	if len(path) < 7 || path[0] != "firewall" || path[1] != "family" || path[3] != "filter" || path[5] != "term" {
+		return false
+	}
+	if a.Sections != nil && !slices.Contains(a.Sections, devconf.SectionFirewall) {
+		return false
+	}
+	var exp *devices.Section
+	for i := range a.Expected {
+		if a.Expected[i].Name == devconf.SectionFirewall {
+			exp = &a.Expected[i]
+		}
+	}
+	switch verb {
+	case string(OpInsert):
+		if len(whole) != 10 || whole[7] != "before" && whole[7] != "after" || whole[8] != "term" {
+			return false
+		}
+		if a.Expected == nil {
+			return true
+		}
+		if exp == nil {
+			return false
+		}
+		want := joinTokens(append([]string{string(OpInsert)}, whole...))
+		return slices.ContainsFunc(exp.Inserts, func(in devices.Insert) bool { return joinTokens(splitTokens(in.Text())) == want })
+	case string(OpDelete):
+		if len(path) < 8 || path[7] != "then" || !blocks.IsTerminating(strings.Join(path[8:], " ")) {
+			return false
+		}
+		if a.Expected == nil {
+			return true
+		}
+		if exp == nil {
+			return false
+		}
+		old := strings.Join(path[8:], " ")
+		pre := "set " + strings.Join(path[:8], " ") + " "
+		return slices.ContainsFunc(exp.Lines, func(l string) bool {
+			t := strings.Join(splitTokens(strings.TrimSpace(l)), " ")
+			return strings.HasPrefix(t, pre) && blocks.IsTerminating(strings.TrimPrefix(t, pre)) && strings.TrimPrefix(t, pre) != old
+		})
 	}
 	return false
 }
@@ -390,6 +451,9 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 			if at >= 0 && a.Expected != nil && !r.names[obj] {
 				unnamed = true
 				continue
+			}
+			if r.Section == devconf.SectionFirewall && verb == string(OpInsert) {
+				continue // decided by firewallAllowed
 			}
 			if r.Exact && verb == string(OpSet) && a.Expected != nil && !a.rendered(line) {
 				// an entry the rendering does not state (of a list it does

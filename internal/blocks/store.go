@@ -47,6 +47,7 @@ const (
 	BlockSNMP          = "snmp"
 	BlockSystem        = "system"
 	BlockPolicyOptions = "policy-options"
+	BlockFirewall      = "firewall"
 )
 
 // BlockDef is one block type: its name and the vendors that have a grammar
@@ -67,6 +68,7 @@ var BlockTable = []BlockDef{
 	{BlockSNMP, []string{VendorJuniper, VendorCisco}},
 	{BlockSystem, []string{VendorJuniper, VendorCisco}},
 	{BlockPolicyOptions, []string{VendorJuniper}},
+	{BlockFirewall, []string{VendorJuniper}},
 }
 
 // KnownBlocks are the block names of every vendor, in the order of

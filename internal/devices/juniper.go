@@ -358,6 +358,11 @@ func JuniperVars(req Request, d Data) map[string]string {
 			verify += "\n  show configuration " + h
 		}
 	}
+	// the firewall block's filters
+	firewall := d.Blocks.firewallLines(scope)
+	for _, h := range firewallHierarchies(d.Blocks.Firewall) {
+		verify += "\n  show configuration " + h
+	}
 	for _, g := range groups {
 		verify += "\n  show configuration system login user " + g.class
 	}
@@ -413,6 +418,9 @@ func JuniperVars(req Request, d Data) map[string]string {
 	if len(policyOptions) > 0 {
 		snmpBlock += "\n" + strings.Join(policyOptions, "\n")
 	}
+	if len(firewall) > 0 {
+		snmpBlock += "\n" + strings.Join(firewall, "\n")
+	}
 
 	return map[string]string{
 		"SERVER_IP":            serverIP,
@@ -428,6 +436,7 @@ func JuniperVars(req Request, d Data) map[string]string {
 		"SNMP_STEP":            snmpStep,
 		"SYSTEM_BLOCK":         strings.Join(system, "\n"),
 		"POLICY_OPTIONS_BLOCK": strings.Join(policyOptions, "\n"),
+		"FIREWALL_BLOCK":       strings.Join(firewall, "\n"),
 		"NETCONF_BLOCK": JuniperNetconf(NetconfInput{Restricted: d.Restricted, MgmtFilter: terms.Len() > 0,
 			State: d.Netconf.State, ConnectionLimit: d.Netconf.ConnectionLimit, RateLimit: d.Netconf.RateLimit}),
 		// Not a template variable: the authentication-order the notes name.

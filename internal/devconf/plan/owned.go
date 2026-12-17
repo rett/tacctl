@@ -257,6 +257,16 @@ var junosOwned = []OwnedRow{
 		Why:  "the prefix list entries of the policy-options block of scope <scope>",
 		Kept: "the device's other entries of those lists, and every other list and statement of policy-options"},
 
+	// The firewall block (Junos, D339): the terms of the owner's own filters, a
+	// term the device lacks (with its place), the statements of a term it lacks
+	// and a terminating action the block changes (the device's action is
+	// deleted, the block's set). No other statement is ever deleted: the
+	// device's other terms, matches, actions and filters are its own, and the
+	// section holds only the filters the block names.
+	{ID: "junos.firewall.filter", Section: "firewall", Pattern: "firewall family $ filter $ term $", Mode: ModeAdditive, Block: true, Exact: true,
+		Why:  "the terms of the firewall block of scope <scope>",
+		Kept: "the device's other terms, matches and actions of those filters, their options, and every other filter"},
+
 	// The NETCONF service (0.2.10, D145): the setting's statements only. The
 	// rows of a limit come first: the first row a statement matches decides.
 	// What the device holds beside them is kept and listed; a disabled

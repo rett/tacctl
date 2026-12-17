@@ -1,0 +1,8 @@
+set snmp description "Core switch"
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
+set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers
+set firewall family inet filter edge-in term allow-snmp from protocol udp
+set firewall family inet filter edge-in term allow-snmp from destination-port snmp
+set firewall family inet filter edge-in term allow-snmp then accept
+insert firewall family inet filter edge-in term allow-snmp before term deny-rest

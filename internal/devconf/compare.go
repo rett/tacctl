@@ -72,6 +72,10 @@ type Extracted struct {
 	// rendering requires an entry absent from; nil when it looked for none (a
 	// record made before, or a rendering with no such removal).
 	Refs *PolicyRefs
+	// FWRefs is what the read recorded of where the filters of the firewall
+	// section are applied and which prefix lists they read; nil for a text
+	// read with no firewall block and for a record made before.
+	FWRefs *FirewallRefs
 }
 
 // Options are the optional inputs of ExtractWith.
@@ -269,6 +273,12 @@ type SectionResult struct {
 	// are left out of the comparison, and the plan says to pull. Empty for any
 	// other section and when every list was read.
 	UnreadLists []string
+	// UnreadFilters are the filters of the firewall block ("<family> <name>")
+	// the record did not look at (the block names them now, the pull did not
+	// know them): a filter the pull did not read is not a filter the device
+	// lacks, so nothing of it is compared, planned or backed out until the
+	// next pull. Empty for any other section.
+	UnreadFilters []string
 	// Hidden is a policy-options section the login of the pull could not see
 	// (its class lacks the routing bit) and that was read empty: nothing of it
 	// is compared, the device may hold lists that login was not shown.
@@ -888,6 +898,22 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 				continue
 			}
 		}
+		var unreadFilters []string
+		if n == SectionFirewall && got.Vendor == FamilyJunos && got.FWRefs != nil {
+			// The record has the statements of the filters the rendering named
+			// at the pull: a filter the block names now and the pull did not
+			// look at is unread, not missing.
+			rendered := firewallFiltersOf(expected)
+			unreadFilters = slices.DeleteFunc(slices.Clone(rendered), func(k string) bool {
+				fam, name, _ := strings.Cut(k, " ")
+				return got.FWRefs.Reads(fam, name)
+			})
+			if len(rendered) > 0 && len(unreadFilters) == len(rendered) {
+				out = append(out, SectionResult{Name: n, State: StateNA, Notes: []string{NoteUnread(n)}})
+				continue
+			}
+			e = withoutFirewallFilters(e, unreadFilters)
+		}
 		g := got.Sections[n]
 		g.Name = n
 		r, err := CompareWith(got.Vendor, e, g, got.SecretsVisible, got.Interfaces)
@@ -895,6 +921,9 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 			return nil, err
 		}
 		r.Name = n
+		if n == SectionFirewall && got.Vendor == FamilyJunos {
+			r.Notes = append(r.Notes, firewallNotes(expected, got)...)
+		}
 		if doubt {
 			r.Doubt = true
 			r.Notes = append(r.Notes, NoteHiddenDoubt)
@@ -902,6 +931,10 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 		if len(unreadLists) > 0 {
 			r.UnreadLists = unreadLists
 			r.Notes = append(r.Notes, NoteUnreadLists(unreadLists))
+		}
+		if len(unreadFilters) > 0 {
+			r.UnreadFilters = unreadFilters
+			r.Notes = append(r.Notes, NoteUnreadFilters(unreadFilters))
 		}
 		out = append(out, r)
 	}
@@ -957,12 +990,38 @@ func itThey(l []string) string {
 	return "they are"
 }
 
+// NoteUnreadFilters is the note of a firewall section whose record did not
+// look at some of the filters the block names now: the others are compared.
+func NoteUnreadFilters(filters []string) string {
+	var names []string
+	for _, k := range filters {
+		fam, name, _ := strings.Cut(k, " ")
+		names = append(names, name+" ("+fam+")")
+	}
+	return "the firewall " + filterWord(names) + " " + strings.Join(names, ", ") + " of the firewall block " +
+		isAre(names) + " newer than the pull of this record: " + itThey(names) + " not compared until the next pull"
+}
+
+func filterWord(l []string) string {
+	if len(l) == 1 {
+		return "filter"
+	}
+	return "filters"
+}
+
+// noteFirewallUnread is the same for the firewall section.
+const noteFirewallUnread = "the firewall block of this scope is newer than the pull of this record: " +
+	"the filters it names are not compared until the next pull"
+
 // NoteUnread is the note of an optional section (system, policy-options) that
 // the rendering has and the record, which was made before it, does not: it
 // says to pull again.
 func NoteUnread(section string) string {
-	if section == SectionPolicyOptions {
+	switch section {
+	case SectionPolicyOptions:
 		return notePolicyOptionsUnread
+	case SectionFirewall:
+		return noteFirewallUnread
 	}
 	return noteNoSystem
 }

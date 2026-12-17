@@ -175,7 +175,7 @@ func TestPolicyOptionsIsKnownForJuniperOnly(t *testing.T) {
 	if !KnownFor(VendorJuniper, BlockPolicyOptions) || KnownFor(VendorCisco, BlockPolicyOptions) {
 		t.Fatal("KnownFor")
 	}
-	if got := strings.Join(KnownBlocksFor(VendorJuniper), ","); got != "snmp,system,policy-options" {
+	if got := strings.Join(KnownBlocksFor(VendorJuniper), ","); got != "snmp,system,policy-options,firewall" {
 		t.Errorf("juniper: %s", got)
 	}
 	if got := strings.Join(KnownBlocksFor(VendorCisco), ","); got != "snmp,system" {

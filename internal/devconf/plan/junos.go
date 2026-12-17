@@ -457,6 +457,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 	rem := p.junosRemovals(name, exp, r, live, sets)
 	o.warnings = append(o.warnings, rem.warnings...)
 	o.withheld = append(o.withheld, rem.withheld...)
+	o.held = append(o.held, rem.held...)
 
 	// Extras.
 	for _, x := range live {
@@ -735,6 +736,8 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			}
 		}
 	}
+	// an entry added to a list that a filter reads may cut a login off
+	sets = p.guardAdditions(name, r, p.recorded(name), sets, &o)
 	o.lines = append(o.lines, orderLines...)
 	o.lines = append(o.lines, sets...)
 	o.lines = append(o.lines, deletes...)
@@ -934,6 +937,11 @@ func (p *planner) renderedTerm(exp devices.Section, filter, term string) bool {
 // termOrder lists a filter's terms in the order their statements first
 // appear.
 func termOrder(stmts []string, filter string, set bool) []string {
+	return termOrderIn(stmts, "", filter, set)
+}
+
+// termOrderIn is termOrder for the filter of one family ("" for either).
+func termOrderIn(stmts []string, family, filter string, set bool) []string {
 	var out []string
 	for _, s := range stmts {
 		t := splitTokens(s)
@@ -945,7 +953,7 @@ func termOrder(stmts []string, filter string, set bool) []string {
 			}
 			t = t[1:]
 		}
-		if len(t) >= 7 && t[0] == "firewall" && t[1] == "family" && t[3] == "filter" && t[4] == filter && t[5] == "term" {
+		if len(t) >= 7 && t[0] == "firewall" && t[1] == "family" && (family == "" || t[2] == family) && t[3] == "filter" && t[4] == filter && t[5] == "term" {
 			if !slices.Contains(out, t[6]) {
 				out = append(out, t[6])
 			}

@@ -692,11 +692,11 @@ func (inv *invocation) rollbackNextSteps029(version string, snapshot bool) {
 func (inv *invocation) rollbackBlocksNote(version string, plan *lifecycle.RollbackPlan) {
 	n, _ := plan.BlocksConverted()
 	inv.echo("")
-	inv.echo(strconv.Itoa(n) + " configuration " + plural(n, "block", "blocks") + " " + plural(n, "holds", "hold") + " a statement " + version + " refuses (an add line of an snmp block, the policy-options block): " + plural(n, "it is", "they are") + " no longer managed, and " + version + " reads the files that are left.")
+	inv.echo(strconv.Itoa(n) + " configuration " + plural(n, "block", "blocks") + " " + plural(n, "holds", "hold") + " a statement " + version + " refuses (an add line of an snmp block, the policy-options and firewall blocks): " + plural(n, "it is", "they are") + " no longer managed, and " + version + " reads the files that are left.")
 	inv.echo("The original of each, whole, is in " + plan.BlocksKeptDir() + " (0600), beside the snapshot the rollback took first. Nothing was deleted from a device, and no add line became a set line.")
 	inv.echo("Once " + rollbackFrom + " is installed again, put each block back (the file is read and checked as for any 'set'):")
 	for _, c := range plan.BlocksRestoreCommands() {
 		inv.echo("  " + c)
 	}
-	inv.echo("Until then, state no 'add snmp community' line and no policy-options block: " + version + " refuses both, and 'config validate' says so.")
+	inv.echo("Until then, state no 'add snmp community' line and no policy-options or firewall block: " + version + " refuses both, and 'config validate' says so.")
 }

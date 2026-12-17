@@ -750,11 +750,13 @@ whatever it is.
 .IP
 The Junos blocks of this release, which every older release refuses: the
 .B policy\-options
-block (its name in
+and
+.B firewall
+blocks (their names in
 .B blocks.<scope>.juniper
 and
 .B blocks_device.<device>.juniper
-is not a block there) and an
+are not blocks there) and an
 .B "add snmp community <string> clients <prefix> [restrict]"
 line of an
 .B snmp
@@ -763,11 +765,13 @@ block. Every target but 0.2.3 converts them after the snapshot, with a warning
 .B \-\-apply
 needs
 .BR \-\-yes ):
-the name
+the names
 .B policy\-options
-leaves every list of
+and
+.B firewall
+leave every list of
 .I tacctl.yaml
-(a list left empty is removed) and its file moves out of the block store, each
+(a list left empty is removed) and their files move out of the block store, each
 .B add
 line of an
 .B snmp
@@ -8914,9 +8918,10 @@ The vendors with blocks are
 .B juniper
 (the blocks
 .BR snmp ,
-.B system
+.BR system ,
+.B policy\-options
 and
-.BR policy\-options )
+.BR firewall )
 and
 .B cisco
 (IOS and IOS\-XE: the blocks
@@ -9478,6 +9483,97 @@ refused before a file or
 is touched, and Tab and
 .B ?
 do not offer it for Cisco.
+.PP
+The Junos
+.B firewall
+block states terms of the owner's own firewall filters, so that one term can be
+put into the same filter on every Junos device of a scope:
+.BR "set firewall family inet|inet6 filter <filter> term <term> from <condition>" ,
+.BR "set firewall family inet|inet6 filter <filter> term <term> then <action>" ,
+and
+.B "insert firewall family <family> filter <filter> term <term> before|after term <other>"
+for the place of a new term, one statement per line, with
+.B #
+comment lines. The conditions are a closed table (addresses, prefixes and prefix
+lists, source, destination or either, with
+.BR except ;
+protocols, ports, source and destination ports with their
+.B \-except
+forms,
+.B tcp\-established
+and
+.BR tcp\-initial ),
+the action is one of
+.BR accept ,
+.BR discard ,
+.B reject
+or
+.BR "next term" ,
+with
+.BR count ,
+.BR log ,
+.B syslog
+and
+.B policer
+words. Filter, term and list names are the owner's own choice. Any other
+statement is an error, and so is every
+.B interfaces
+statement: tacctl never attaches or detaches a filter, and no statement, flag or
+plan line does. The block only adds and changes terms. A term the device lacks
+is typed at the place its
+.B insert
+line says, and withheld, with the reason, where the block states no place or the
+term it names is not on the device. Where the device has the term, a different
+terminating action is the delete of the old one and the set of the new one in one
+commit, and a match the block does not state stays (the term is narrower than the
+block reads, and the plan says so); the rest of the device's filters is kept and
+listed, and
+.B \-\-converge
+deletes nothing of it. A filter the device lacks is created whole, with the
+warning that it filters nothing until it is attached by hand. In one commit the
+prefix list entries come first, then the terms, then the
+.B insert
+lines. The plan judges the filters as the whole plan leaves them (every typed
+line of the policy\-options and firewall sections together), on each
+attachment (the loopback, a management port,
+.BR irb ,
+a data interface, an input list, none), for the login from
+.B \-\-from
+and the answers of the authentication servers. Where a flow a filter accepted, or
+may have, would be refused or would no longer be certain to be accepted, every
+typed line that touches the filter is withheld with the reason: its terms, and
+the entries added to or removed from the prefix lists it reads. Two changes that
+are harmless alone and cut the login off together are held back together, and a
+term that would read a list nothing creates any longer goes with them. An entry,
+a list or the hierarchy deactivated on the device counts as absent. The plan
+warns for a new term after a catch\-all, for a filter attached nowhere and for
+ssh accepted from every address, and
+.B apply
+without
+.B \-\-from
+withholds the change of an attached filter. An entry added to a list that is used
+by more statements than a pull records is not typed, in a plan or an apply, as a
+removal is not. What a guard holds back is said: the report of a plan gives
+each statement not typed its reason (and the JSON has it as
+.BR held_back ),
+and the line of an apply says it per filter or list, the reason once, so a device
+with nothing typed is not read as already right. A pull recorded before the block was
+set says to pull again, and a filter the block names that the pull did not look
+at is held back as unread, not created whole. The back\-out deletes the terms the
+plan created and puts back the action and the order it replaced.
+.B "\-\-section firewall"
+takes the section alone in
+.BR "device config plan" ,
+.B diff
+and
+.BR apply ;
+.B apply
+types only the lines the rendering states and the one delete of a terminating
+action it replaces. An
+.B absent
+line, the move of a term that stands on the device and
+.B "block adopt"
+of the block are not part of this release.
 .TP
 .BI "scope block " scope " cisco|juniper list"
 The blocks of the scope: for each, whether it is in force, has no file, or is a
@@ -13258,7 +13354,7 @@ The address this server reaches the devices from (with \-\-pull; not stored).
 Read the devices first (takes the pull options).
 .TP
 \fB\-\-section\fR \fI<list>\fR
-Only these sections: aaa, roles, mgmt\-acl, snmp, system, policy\-options, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
+Only these sections: aaa, roles, mgmt\-acl, snmp, system, policy\-options, firewall, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
 .TP
 \fB\-\-json\fR
 (pull, diff, plan, list) Print JSON (a pull: one line per device, then the summary).
@@ -14387,6 +14483,22 @@ its registered name or hostname fails
 .RB ( "calls itself" ),
 another editor's staged or open configuration fails it
 .RB ( "other editors or staged changes" ).
+.PP
+A device whose plan held statements back says so on its line, after what the line
+says
+.RB ( "no change; held back, not typed:" " or " "checked: ...; held back, not typed:" ),
+per filter or list of the policy\-options and firewall blocks, the reason once and
+each statement named, in the check, the review and the apply. The summary counts
+them beside the words
+.RB ( "1 no change, 1 with changes held back" ;
+JSON
+.BR held_back ,
+in the summary and in the device's object, with
+.BR subject ,
+.B why
+and
+.BR statements ).
+Holding back changes no exit status.
 .PP
 The first Ctrl\-C starts no more devices and lets the running one finish, the
 second cancels: before the commit the candidate is discarded, after it the
@@ -19110,11 +19222,11 @@ list of name:role entries, role one of admin, operator, readonly, at most 16. De
 The break-glass local users the scope's device configurations create. Only the names and roles are kept; no credential is stored. Set with \fBtacctl scope breakglass\fR.
 .TP
 .B blocks.<scope>.<vendor>
-non\-empty list of block names (snmp, system, policy\-options). Default: none (unset).
+non\-empty list of block names (snmp, system, policy\-options, firewall). Default: none (unset).
 The configuration blocks in force for the scope and vendor (cisco or juniper), a list of snmp and system; a file under the blocks directory that this list does not name is ignored. Set with \fBtacctl scope block\fR.
 .TP
 .B blocks_device.<device>.<vendor>
-non\-empty list of block names (snmp, system, policy\-options). Default: none (unset).
+non\-empty list of block names (snmp, system, policy\-options, firewall). Default: none (unset).
 The configuration blocks in force for one device and vendor (cisco or juniper), a list of snmp and system; the device's lower case name is written with every '.' as '~' (jsw1~lab~example~net), and a file under the blocks directory that this list does not name is ignored. Set with \fBtacctl device block\fR.
 .TP
 .B snmp_scope.<scope>.version

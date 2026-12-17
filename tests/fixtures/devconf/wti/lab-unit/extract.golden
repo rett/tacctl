@@ -68,6 +68,7 @@
 | snmp trap version v2
 [system] not extracted
 [policy-options] not extracted
+[firewall] not extracted
 [netconf]
 [breakglass]
 | user localadmin level administrator

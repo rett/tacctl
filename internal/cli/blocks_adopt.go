@@ -40,6 +40,8 @@ func hierarchyOf(block string) string {
 		return "system"
 	case blocks.BlockPolicyOptions:
 		return "policy-options"
+	case blocks.BlockFirewall:
+		return "firewall"
 	}
 	return "snmp"
 }
@@ -144,6 +146,11 @@ func readHierarchyText(ctx context.Context, c *devssh.Client, vendor, hierarchy,
 func (c *blockCtx) adopt(block, device string, p Parsed) error {
 	inv := c.inv
 	a := inv.app
+	if block == blocks.BlockFirewall {
+		// the terms of a filter are the owner's own and written by hand: a
+		// read of the device's filters is not a draft of what tacctl should add
+		return inv.usageErr("The firewall block cannot be adopted: a filter's terms are written with 'edit', one at a time. Nothing was changed.")
+	}
 	if err := c.requireSuperuser("adopt"); err != nil {
 		return err
 	}

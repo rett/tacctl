@@ -518,7 +518,7 @@ func (c *blockCtx) edit(block string, p Parsed) error {
 	// when the line cannot be written).
 	// (a policy-options block holds no secret: its editor is no reveal)
 	switch {
-	case block == blocks.BlockPolicyOptions:
+	case block == blocks.BlockPolicyOptions, block == blocks.BlockFirewall:
 	case cur.exists:
 		c.logReveal(block)
 	case scopeShown:
@@ -557,6 +557,15 @@ func (c *blockCtx) editSeed(block string, cur blockFile) (seed string, scopeShow
 			"# scope's: to add one for this device alone, write its 'set' statement above; to take one of the\n" +
 			"# scope's out for this device, write 'delete policy-options prefix-list <name> <prefix>' (or the\n" +
 			"# list's name alone, to take the whole list out).\n" +
+			"#\n" + blocks.CommentOut(doc.String(false)), true
+	}
+	if block == blocks.BlockFirewall {
+		return s + "#\n" +
+			"# The terms of scope '" + c.scope + "' are below, as comments. A device's terms are added to the\n" +
+			"# scope's: the statements of a term of the same name are added to the scope's, and its action or\n" +
+			"# its place, where the device states one, replaces the scope's. To state a term for this device\n" +
+			"# alone, write its 'set' statements above; to leave one of the scope's out for this device,\n" +
+			"# write 'delete firewall family <inet|inet6> filter <name> term <name>'.\n" +
 			"#\n" + blocks.CommentOut(doc.String(false)), true
 	}
 	return s + "#\n" +

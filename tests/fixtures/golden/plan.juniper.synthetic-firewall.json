@@ -1,0 +1,262 @@
+{
+  "name": "dev-juniper-synthetic-firewall",
+  "address": "192.0.2.21",
+  "scope": "lab",
+  "vendor": "juniper",
+  "based_on": {
+    "pulled": "2026-10-10T14:02:00Z",
+    "by": "alice",
+    "transport": "netconf",
+    "age_s": 1080,
+    "secrets_visible": true
+  },
+  "status": "needs-change",
+  "irregularities": [
+    {
+      "n": 1,
+      "kind": "extra",
+      "severity": "ACCESS",
+      "section": "aaa",
+      "what": "a TACACS+ server 192.0.2.99",
+      "statement": "set system tacplus-server 192.0.2.99 secret \u003csecret\u003e",
+      "action": "Left alone. To remove it later: delete system tacplus-server 192.0.2.99",
+      "fixed": false
+    },
+    {
+      "n": 2,
+      "kind": "missing",
+      "severity": "COSMETIC",
+      "section": "snmp",
+      "what": "the SNMP description is Core switch",
+      "statement": "set snmp description \"Core switch\"",
+      "action": "Fixed by region line 3.",
+      "fixed": true,
+      "region_lines": [
+        3
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "missing",
+      "severity": "ACCESS",
+      "section": "policy-options",
+      "what": "the prefix list mgmt-hosts has 192.0.2.50/32",
+      "statement": "set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+      "action": "Fixed by region line 5.",
+      "fixed": true,
+      "region_lines": [
+        5
+      ]
+    },
+    {
+      "n": 4,
+      "kind": "missing",
+      "severity": "ACCESS",
+      "section": "policy-options",
+      "what": "the prefix list snmp-pollers has 2001:db8:a::/48",
+      "statement": "set policy-options prefix-list snmp-pollers 2001:db8:a::/48",
+      "action": "Fixed by region line 6.",
+      "fixed": true,
+      "region_lines": [
+        6
+      ]
+    },
+    {
+      "n": 5,
+      "kind": "missing",
+      "severity": "ACCESS",
+      "section": "firewall",
+      "what": "the firewall filter edge-in: 4 statements",
+      "statement": "e.g. set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers",
+      "action": "Fixed by region lines 8-11.",
+      "fixed": true,
+      "region_lines": [
+        8,
+        9,
+        10,
+        11
+      ]
+    }
+  ],
+  "region": [
+    "configure exclusive",
+    "# snmp: the description tacctl renders",
+    "set snmp description \"Core switch\"",
+    "# policy-options: the prefix list entries of the policy-options block of scope 'lab'",
+    "set policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+    "set policy-options prefix-list snmp-pollers 2001:db8:a::/48",
+    "# firewall: the filter edge-in (inet) is applied on ge-0/0/1 unit 0 family inet input",
+    "set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers",
+    "set firewall family inet filter edge-in term allow-snmp from protocol udp",
+    "set firewall family inet filter edge-in term allow-snmp from destination-port snmp",
+    "set firewall family inet filter edge-in term allow-snmp then accept",
+    "insert firewall family inet filter edge-in term allow-snmp before term deny-rest",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl plan dev-juniper-synthetic-firewall 2026-10-10T14:20Z by alice\""
+  ],
+  "after": [
+    "#",
+    "# If the first line printed \"error: configuration database modified\" or \"error: configuration",
+    "# database locked by\": nothing happened (see the note above the region); paste again once it is",
+    "# cleared. If any line printed \"error:\": do not type commit; the switch undoes this by itself in 5",
+    "# minutes.",
+    "#",
+    "# Check now. In 5 minutes the switch undoes this by itself unless you type one word.",
+    "#   From the tacctl server:   tacctl device config pull dev-juniper-synthetic-firewall --diff     (snmp, policy-options and firewall: ok)",
+    "#   In a second terminal:     ssh dev-juniper-synthetic-firewall, then: show cli authorization | no-more",
+    "#                             show configuration snmp | no-more",
+    "#                             show configuration policy-options prefix-list mgmt-hosts | no-more",
+    "#                             show configuration policy-options prefix-list snmp-pollers | no-more",
+    "#                             show configuration firewall family inet filter edge-in | no-more",
+    "# When both checks are fine, type this one word yourself:  commit     (before the 5 minutes end)",
+    "# Then type exit: the session holds the configuration lock until you do.",
+    "#",
+    "# If your session drops before that, the switch still rolls back when the time runs out (a dropped",
+    "# CLI session does not roll back at once): log in again and paste again.",
+    "# To undo it after the commit: tacctl device config plan dev-juniper-synthetic-firewall --backout",
+    "# (its own region to paste; tacctl keeps this plan's back-out: after the check pull has replaced",
+    "# the picture, the command still prints this plan's, and says which pull it undoes, until the next",
+    "# plan with changes). Without tacctl: show system commit, then rollback \u003cn\u003e of the entry just",
+    "# before the one commented \"tacctl plan dev-juniper-synthetic-firewall\" (the newest entry is that",
+    "# commit itself), then commit.",
+    "# Do not: type commit before the check; paste anything outside the banners; paste this into",
+    "# another device; keep this output in a file after the paste when it holds a secret.",
+    "# Locked out (the paste cut your session and no login works)? A superuser runs: tacctl breakglass hold dev-juniper-synthetic-firewall --reason \"...\"",
+    "# then log in as the device's local user (ssh or console),",
+    "# fix or back out, and the superuser runs: tacctl breakglass release dev-juniper-synthetic-firewall"
+  ],
+  "backout": [
+    "configure exclusive",
+    "# back-out: the statements as the pull showed them",
+    "delete firewall family inet filter edge-in term allow-snmp",
+    "# the list snmp-pollers was created by this plan and may remain, empty, after its entries are deleted",
+    "delete policy-options prefix-list snmp-pollers 2001:db8:a::/48",
+    "delete policy-options prefix-list mgmt-hosts 192.0.2.50/32",
+    "delete snmp description",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl backout dev-juniper-synthetic-firewall 2026-10-10T14:20Z by alice\""
+  ],
+  "left": {
+    "access": 1,
+    "monitoring": 0,
+    "cosmetic": 0
+  },
+  "extras": [
+    {
+      "section": "aaa",
+      "text": "set system tacplus-server 192.0.2.99 secret",
+      "remove": [
+        "delete system tacplus-server 192.0.2.99"
+      ]
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003cother:1\u003e authorization read-only",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003cother:2\u003e targets 192.0.2.50",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    },
+    {
+      "section": "policy-options",
+      "text": "set policy-options prefix-list mgmt-hosts 203.0.113.9/32",
+      "remove": [
+        "delete policy-options prefix-list mgmt-hosts 203.0.113.9/32"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-mgmt"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-mgmt then accept",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-mgmt"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp from protocol udp",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-ntp"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp from destination-port ntp",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-ntp"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term allow-ntp then accept",
+      "remove": [
+        "delete firewall family inet filter edge-in term allow-ntp"
+      ],
+      "own": true
+    },
+    {
+      "section": "firewall",
+      "text": "set firewall family inet filter edge-in term deny-rest then discard",
+      "remove": [
+        "delete firewall family inet filter edge-in term deny-rest"
+      ],
+      "own": true
+    }
+  ],
+  "kept": [
+    {
+      "section": "snmp",
+      "count": 2,
+      "kinds": [
+        "communities",
+        "trap groups"
+      ]
+    },
+    {
+      "section": "policy-options",
+      "count": 1,
+      "kinds": [
+        "prefix list entries"
+      ]
+    },
+    {
+      "section": "firewall",
+      "count": 6,
+      "kinds": [
+        "terms, matches and actions of those filters"
+      ]
+    }
+  ],
+  "secrets": {
+    "present": 3,
+    "kinds": [
+      "the TACACS+ server key",
+      "the SNMP community"
+    ]
+  },
+  "skipped": [],
+  "withheld": [],
+  "warnings": [
+    "no usable --from address was given: whether the firewall filters that use the prefix list mgmt-hosts still accept the address you are logged in from was not checked (--from \u003caddress\u003e); apply checks it with the address it connects from",
+    "no usable --from address was given: whether the firewall filter edge-in (applied on ge-0/0/1 unit 0 family inet input) still accepts the address you are logged in from was not checked (--from \u003caddress\u003e); apply checks it with the address it connects from"
+  ],
+  "confirm_timeout": 5,
+  "holds_secret": false
+}
