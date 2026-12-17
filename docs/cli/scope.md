@@ -240,9 +240,10 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     name of the port), insert lines that contradict each other (their order does not matter) and
     a term the block both states and deletes, each with its line; a term with no insert line is a
     note (a device that lacks it withholds it); `--against` also prints the terms withheld for the
-    device (no place, a list or a policer the device lacks). For a Junos `snmp` block with `add snmp community <string> clients <prefix>
-    [restrict]` lines (one client of a community the block does not own: see
-    "Configuration blocks: add-only SNMP clients" in the configuration page) the findings name an
+    device (no place, a list or a policer the device lacks). For a Junos `snmp` block with
+    `add snmp community <string> clients <prefix> [restrict]` lines (one client of a community the
+    block does not own: see "Configuration blocks: add-only SNMP clients" in the configuration
+    page) the findings name an
     `add` that takes anything but `clients`, a `/0` prefix, and a community stated with `set` and
     with `add` in one file (both lines); the communities the block owns and the ones it only adds
     to are counted apart. An `absent policy-options prefix-list <name> <prefix>` line or an
