@@ -520,6 +520,20 @@ current behaviour; this file is where history lives.
     check of a placeholder exists for a community string, and the example of
     every template has to pass the check uncommented. `docs/cli/scope.md` and
     the manual page say so.
+19. **A `firewall` block no longer types a line that changes nothing, or a
+    policer beside a three-color policer.** Where the block states
+    `from source-address 192.0.2.0/24` and the device's term has
+    `from source-address 192.0.2.0/24 except`, the plan typed a `set` that
+    changes nothing on the device (a set of a match does not take the flag
+    off). The line is held back with the reason and typed nowhere; the block
+    states the match with `except`, or the device's entry is deleted by hand.
+    Where the device's term has a `three-color-policer` action, a `then
+    policer <name>` of the block is held back too, with the reason: a term
+    takes one policer action, and whether Junos adds the `policer` beside it or
+    replaces it is not confirmed from the documentation, so the plan types
+    neither. The first follows the model the plan keeps of the flag and has not
+    been confirmed on a device. `docs/devices/configuration.md` and the manual
+    page say so.
 
 ## 0.2.30 (2026-11-10)
 

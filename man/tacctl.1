@@ -9563,7 +9563,20 @@ or
 name replaces the device's (a term holds one of each; the plan says so in a
 warning and the back\-out puts the old name back; this follows the syntax
 Juniper documents and has not been confirmed on a device), and a match the block does not state stays (the term is narrower than the
-block reads, and the plan says so); the rest of the device's filters is kept and
+block reads, and the plan says so). Two statements are held back with their reason
+and typed nowhere: a match the block states without
+.B except
+where the device's term has it with
+.B except
+(a set of the same match does not take the flag off, so the line would change
+nothing; delete it on the device, or state the match with
+.BR except ),
+and a
+.B policer
+beside a
+.B three\-color\-policer
+the device's term holds (a term takes one policer action, and tacctl has not
+confirmed on a device whether the device would add or replace); the rest of the device's filters is kept and
 listed, and
 .B \-\-converge
 deletes nothing of it. A filter the device lacks is created whole, with the
