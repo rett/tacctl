@@ -206,6 +206,11 @@ func (p *planner) backoutDelete(l Line, path, lab []string, exists func([]string
 			n = base
 		}
 	}
+	if n >= 5 && len(lab) >= 5 && lab[0] == "snmp" && lab[1] == "community" && lab[3] == "clients" && p.addedLabel(lab[2]) {
+		// a client the plan added to a community the device had: the others
+		// may have gone since the pull, and the last one cannot go
+		push(Line{Op: OpComment, Text: addedBackoutNote})
+	}
 	text := "delete " + joinTokens(path[:n])
 	u := Line{Op: OpDelete, Text: text}
 	if l.Secret && l.Elided != "" {

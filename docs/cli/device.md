@@ -511,7 +511,9 @@ device block <name> show <block> [--effective] [--reveal]
 device block <name> check <block> [--file <path>|-] [--against]
 
     As `scope block ... check`, for the device's own block; `--against` plans this device with the
-    text in force
+    text in force. A device's `set snmp community` replaces the scope's object of that string
+    whole, its `add` lines included; its own `add` lines are added to the scope's clients of that
+    community
 
 device block <name> set <block> (--file <path>|-) [--yes]
 

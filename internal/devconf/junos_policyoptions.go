@@ -37,6 +37,20 @@ func canonPolicyPrefix(s []token) {
 	}
 }
 
+// canonSNMPClient puts the prefix of a 'snmp community <string> clients
+// <prefix> [restrict]' statement in the form the device prints it (an IPv6
+// prefix in lower case and compressed), so that the client an add line states
+// and the one the device holds compare as one. Anything else, and a word that
+// is not a prefix, is left as it is.
+func canonSNMPClient(s []token) {
+	if len(s) < 5 || s[0].s != "snmp" || s[1].s != "community" || s[3].s != "clients" || s[4].quoted {
+		return
+	}
+	if pfx, err := netip.ParsePrefix(s[4].s); err == nil {
+		s[4].s = pfx.String()
+	}
+}
+
 // activePolicyOptions is the statements of the policy-options section without
 // the 'set' statements a deactivate line of the device covers, and with the
 // deactivate lines that cover more than a list (the whole prefix-list

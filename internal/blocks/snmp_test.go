@@ -86,8 +86,8 @@ func TestParseRefusals(t *testing.T) {
 		line int
 		frag string
 	}{
-		{"not set or delete", "edit snmp\n", 1, "'set' and 'delete' statements only"},
-		{"commit", "commit\n", 1, "'set' and 'delete' statements only"},
+		{"not set or delete", "edit snmp\n", 1, "'set', 'add' and 'delete' statements only"},
+		{"commit", "commit\n", 1, "'set', 'add' and 'delete' statements only"},
 		{"other hierarchy", "set system host-name x\n", 1, "only 'set snmp"},
 		{"set alone", "set\n", 1, "only 'set snmp"},
 		{"snmp alone", "set snmp\n", 1, "needs community, trap-group or trap-options"},
@@ -157,7 +157,7 @@ func TestParseRefusals(t *testing.T) {
 		{"too long", "set snmp community " + strings.Repeat("a", 65) + " authorization read-only\n", 1, "longer than 64"},
 		{"long line", "set snmp community s1 clients 192.0.2.0/24 " + strings.Repeat("x", 1000) + "\n", 1, "longer than 1000"},
 		{"quoted keyword", "set snmp community s1 \"authorization\" read-only\n", 1, "word 5 is not one of"},
-		{"quoted set", "\"set\" snmp community s1 authorization read-only\n", 1, "'set' and 'delete' statements only"},
+		{"quoted set", "\"set\" snmp community s1 authorization read-only\n", 1, "'set', 'add' and 'delete' statements only"},
 		{"delete other", "delete system host-name\n", 1, "only 'delete snmp"},
 		{"delete bare", "delete snmp\n", 1, "only 'delete snmp"},
 		{"delete v3", "delete snmp v3\n", 1, "word 3 is not one of community"},

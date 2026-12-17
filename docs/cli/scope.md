@@ -232,7 +232,12 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     from its last pull (nothing is written, no device is reached). For `policy-options` the
     findings name a host bit, a missing prefix length, a default route (`0.0.0.0/0`, `::/0`), a name
     outside letters, digits, `-`, `_` and `.` (64 at most) and any other `policy-options`
-    statement, each with its line. Exit 1 on an error
+    statement, each with its line. For a Junos `snmp` block with `add snmp community <string>
+    clients <prefix> [restrict]` lines (one client of a community the block does not own: see
+    "Configuration blocks: add-only SNMP clients" in the configuration page) the findings name an
+    `add` that takes anything but `clients`, a `/0` prefix, and a community stated with `set` and
+    with `add` in one file (both lines); the communities the block owns and the ones it only adds
+    to are counted apart. Exit 1 on an error
 
 scope block <name> cisco|juniper set <block> (--file <path>|-) [--yes]
 

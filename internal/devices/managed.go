@@ -46,6 +46,12 @@ type Section struct {
 	// block's; else Block[i] belongs to Lines[i]. Every line of the system
 	// section is a block's.
 	Block []bool
+	// Added marks, per line, a statement of a block that only adds to a
+	// community the block does not own (an 'add snmp community <string> clients'
+	// line, D336): the planner sets it when the device lacks it and removes
+	// nothing of that community. Nil when no line is one; else Added[i]
+	// belongs to Lines[i], and only a Block line can be marked.
+	Added []bool
 	// Origin names, per line, the block a statement of a block was written in
 	// ("scope block lab juniper system", "device block sw1 system"; "" for a
 	// line no layer states, and for a line that is not a block's). Nil when
@@ -152,6 +158,26 @@ func (s *sections) addFrom(name string, lines []string, block map[string]bool) {
 	}
 	sec.Block = from
 	s.out = append(s.out, sec)
+}
+
+// added sets the Added marks of the named section (the last one added) from
+// the set of its statements that only add to a community.
+func (s *sections) added(name string, lines map[string]bool) {
+	if len(lines) == 0 || len(s.out) == 0 {
+		return
+	}
+	sec := &s.out[len(s.out)-1]
+	if sec.Name != name || sec.Block == nil {
+		return
+	}
+	for i, l := range sec.Lines {
+		if sec.Block[i] && lines[l] {
+			if sec.Added == nil {
+				sec.Added = make([]bool, len(sec.Lines))
+			}
+			sec.Added[i] = true
+		}
+	}
 }
 
 // origins sets the Origin of the block's lines of the named section (the last
@@ -270,6 +296,7 @@ func managedJuniper(req Request, d Data) []Section {
 	// in the same step: its statements are the live lines of the same
 	// block, marked as the block's.
 	s.addFrom(sectionSNMP, junosStatements(v["SNMP_STEP"]), d.blockSNMPSet())
+	s.added(sectionSNMP, d.Blocks.snmpAdded())
 	s.origins(sectionSNMP, d.Blocks.snmpOrigins())
 	// The scope's system block follows in the same step: a section of its
 	// own, present only when a block is in force (so the device's own login

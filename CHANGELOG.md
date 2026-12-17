@@ -68,6 +68,44 @@ current behaviour; this file is where history lives.
    the first Junos device that would change. `docs/cli/scope.md` and the
    manual page (`scope`) say so.
 
+4. **A Junos `snmp` block can add one client to a community it does not own.**
+   `add snmp community <string> clients <prefix> [restrict]` in a scope's or a
+   device's Junos `snmp` block states ONE client: the plan types `set snmp
+   community <string> clients <prefix>` where the device lacks it and deletes
+   nothing of the community, `--converge` removes nothing of it, and the
+   management filter's `permit-snmp` term permits an added unrestricted IPv4
+   client as it does a `set` one. `set` keeps its meaning (the community is
+   owned whole) and a block without an `add` line renders, plans and backs out
+   byte for byte as before. `add` takes `clients` only (anything else is an
+   error that says what it takes), refuses `/0` as the `policy-options` block
+   does, and an `add` and a `set` of one community in one file are an error
+   that names both lines. In the layers an `add` over a scope's `set` adds the
+   client to the owned set, an `add` over an `add` is the union, and a device's
+   `set` replaces the scope's object whole, its `add` lines included. The plan
+   holds a line back, names it with the reason and the way out, and goes on
+   with the other devices, where the community has no client and no
+   `client-list-name` on the device (it is open to every address and the first
+   client would shut the other pollers out: state it with `set`, or add the
+   client by hand), where it uses a `client-list-name` (add the address to that
+   list; a `policy-options` block does it for a prefix list), where the device
+   holds the same prefix with the other `restrict` setting or only `restrict`
+   clients, where the community has no statement under it or only deactivated
+   permit clients (it answers every address, so it is open, not absent), where a
+   configuration group supplies the community or a statement of it, where the
+   community or the client is deactivated, and where the
+   pull was read with a login that sees secrets masked. A device that lacks the
+   community gets it from the line, read-only by the Junos default, with a
+   warning in the plan and the review. The back-out deletes exactly the client
+   entries the plan added from a community the device had (a comment says to
+   look at the remaining clients first) and the whole community when the plan
+   created it. Community strings stay secret everywhere (marks in `show`,
+   `--effective`, `check`, the plans and the golden files; `--reveal` is
+   logged), `adopt` says which communities it leaves because the block only
+   adds to them, and `list` and `check` count the owned communities and the ones
+   added to apart. The management address recipe in `docs/devices/planning.md`,
+   `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`
+   and the manual page say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**

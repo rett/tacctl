@@ -242,6 +242,28 @@ func (b Blocks) snmpStatements() []string {
 	return blocks.Statements(b.SNMP)
 }
 
+// snmpAdded is the set of the statements of the Junos snmp block that only
+// add a client to a community the device owns (the communities stated with
+// add lines), as snmpStatements gives them; nil when there is none.
+func (b Blocks) snmpAdded() map[string]bool {
+	if b.SNMP == nil {
+		return nil
+	}
+	var out map[string]bool
+	for _, c := range b.SNMP.Communities {
+		if !c.Added {
+			continue
+		}
+		for _, s := range blocks.Statements(&blocks.SNMPBlock{Communities: []*blocks.Community{c}}) {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[s] = true
+		}
+	}
+	return out
+}
+
 // ciscoSNMPStatements are the lines of the IOS snmp block, in the order
 // blocks.IOSSNMPStatements gives them (an access list's header and entries
 // first, the entries indented by two blanks as the walkthrough indents them);

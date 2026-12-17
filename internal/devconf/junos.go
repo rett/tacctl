@@ -350,6 +350,7 @@ func junosCanon(lines []string, marks []bool, lb *labels) []stmt {
 				}
 			}
 			canonPolicyPrefix(s)
+			canonSNMPClient(s)
 			stem, secret := junosStem(s, marked, lb)
 			x := stmt{text: head + " " + renderTokens(s), secret: secret}
 			x.stem = x.text

@@ -74,9 +74,12 @@ type keptShape struct {
 var (
 	// another community: its label is '<other:N>' (the bare mark of an
 	// older record cannot be told apart, so it is not), or the label of a
-	// string the rendering names only as a trap group
+	// string the rendering names only as a trap group; a community the
+	// rendering only adds clients to (an add line of the block, D336) is the
+	// device's own beside the clients stated: every other statement of it is
+	// kept
 	otherCommunity = func(name string, _ []string, exp *renderedSet) bool {
-		return IsOtherLabel(name) || IsLabel(name) && !exp.community[name]
+		return IsOtherLabel(name) || IsLabel(name) && (!exp.community[name] || exp.added[name])
 	}
 	// a trap group the rendering (a block) does not name: another's label,
 	// or the label of a string the rendering has as a community only. The
@@ -188,6 +191,10 @@ var (
 var keptShapes = map[string][]keptShape{
 	FamilyJunos: {
 		{Row: "junos.snmp.community", Pattern: "snmp community $", keep: otherCommunity},
+		// the communities the block only adds clients to (D336) are shaped by
+		// the same test as the others: it keeps what the rendering does not
+		// state under them
+		{Row: "junos.snmp.added-client", Pattern: "snmp community $", keep: otherCommunity},
 		{Row: "junos.snmp.trap-group", Pattern: "snmp trap-group $", keep: otherTrapGroup},
 		{Row: "junos.snmp.trap-options", Pattern: "snmp trap-options $", keep: notRendered},
 		{Row: "junos.snmp.client-list", Pattern: "snmp client-list $", keep: notRendered},
@@ -353,6 +360,10 @@ type renderedSet struct {
 	// those under 'snmp trap-group' that a configuration block sets (the
 	// structured settings have no trap group).
 	community, trapGroup map[string]bool
+	// added are the labels of the communities the rendering only adds clients
+	// to (devices.Section.Added): the device owns them, and the statements
+	// under them that the rendering does not state are its own.
+	added map[string]bool
 	// hosts are the trap hosts the rendering sets, by SNMPHostID (address, vrf,
 	// kind, udp-port and the label of their community; IOS).
 	hosts map[string]bool
@@ -375,7 +386,7 @@ func (r *renderedSet) has(prefix []string) bool {
 // newRenderedSet is the rendering of a section as the shapes read it. lb is
 // the comparison's labels (nil for a record of an older tacctl).
 func newRenderedSet(fam string, section devices.Section, exp []stmt, lb *labels) *renderedSet {
-	rs := &renderedSet{community: map[string]bool{}, trapGroup: map[string]bool{}, hosts: map[string]bool{}, ntp: map[string]bool{}}
+	rs := &renderedSet{community: map[string]bool{}, trapGroup: map[string]bool{}, added: map[string]bool{}, hosts: map[string]bool{}, ntp: map[string]bool{}}
 	for _, e := range exp {
 		rs.words = append(rs.words, stmtWords(fam, e))
 	}
@@ -409,6 +420,9 @@ func newRenderedSet(fam string, section devices.Section, exp []stmt, lb *labels)
 			switch ts[1].s {
 			case "community":
 				rs.community[lb.of(ts[2].s)] = true
+				if i < len(section.Added) && section.Added[i] {
+					rs.added[lb.of(ts[2].s)] = true
+				}
 			case "trap-group":
 				if i < len(section.Block) && section.Block[i] {
 					rs.trapGroup[lb.of(ts[2].s)] = true
