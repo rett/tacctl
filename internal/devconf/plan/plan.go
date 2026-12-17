@@ -31,6 +31,13 @@ type Options struct {
 	// From is the address the person is logged in from (--from), for the
 	// management-filter check of D97; empty: not given.
 	From string
+	// Apply is set for the plan of an apply: its From is the address the
+	// transport connects from, which it always knows, and the removals the
+	// lock-out guard cannot check without it are not typed.
+	Apply bool
+	// SSHPort is the port the device is reached on (the registry's), for the
+	// lock-out guard of the removals; 0 is 22.
+	SSHPort int
 	// Scope names the scope in the sensitivity line of the header.
 	Scope string
 	// MgmtMode is the scope's management filter mode for a Junos device
@@ -323,7 +330,7 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		if name == devconf.SectionSystem && len(p.expected(name).Lines) == 0 && len(p.expected(name).Forbid) == 0 {
 			continue
 		}
-		if name == devconf.SectionPolicyOptions && len(p.expected(name).Lines) == 0 {
+		if name == devconf.SectionPolicyOptions && len(p.expected(name).Lines) == 0 && len(p.expected(name).Removals) == 0 {
 			continue
 		}
 		// and the netconf section where the scope leaves the service alone
@@ -553,6 +560,9 @@ type planner struct {
 	// badSource are the statements (section|text) that are the source of the
 	// AAA client and name nothing the device holds (D314).
 	badSource map[string]bool
+	// removalWhy says, per required-absent statement (section|stem), why the
+	// plan does not take it away on this device.
+	removalWhy map[string]string
 }
 
 func (p *planner) expected(name string) devices.Section {

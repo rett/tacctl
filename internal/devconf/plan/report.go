@@ -89,6 +89,9 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 			it.Lines = slices.Clone(answers[name+"|"+stem])
 			it.Fixed = len(it.Lines) > 0
 			it.Words = p.words(d.Vendor, stem)
+			if l.Required {
+				it.Words += " (the block requires it absent)"
+			}
 			if kind == KindMissing {
 				// a line that fixes it by replacing another one: different
 				var device []string
@@ -300,6 +303,9 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 		return "Not fixed: " + sp.Why + "."
 	case sp.State == StateSkipped:
 		return "Not fixed: " + firstSentence(sp.Why) + "."
+	}
+	if why, ok := p.removalWhy[requiredKey(it.Section, stem)]; ok {
+		return "Not removed: " + why + "."
 	}
 	for _, w := range d.Withheld {
 		if w == cmdAuthWithheldPrefix+stem {

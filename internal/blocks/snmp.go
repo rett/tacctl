@@ -1086,7 +1086,7 @@ func Check(b *SNMPBlock, layer Layer) []Finding {
 			add(a.Line, SevNote, "community %d: the block owns the community with set, which removes every client the block does not state: the absent line of %s is redundant", n, a.Prefix)
 		default:
 			add(a.Line, SevNote, "community %d: the plan removes the client %s from each device that has it, never the community; it refuses where the community would be left with no permit client (it would answer every address), "+
-				"and says so where the device's configuration cannot be read well enough to tell; drop the line once no device has the client (tacctl block check --against, tacctl device config diff --scope)", n, a.Prefix)
+				"and says so where the device's configuration cannot be read well enough to tell; drop the line once no device has the client (tacctl scope block <name> <vendor> check --against <device>, tacctl device config diff --scope <scope>)", n, a.Prefix)
 			add(a.Line, SevNote, "community %d carries a community string, a secret, on line %d", n, a.Line)
 		}
 	}

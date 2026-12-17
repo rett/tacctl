@@ -375,7 +375,7 @@ func CheckPolicyOptions(b *PolicyOptionsBlock, layer Layer) []Finding {
 		default:
 			add(a.Line, "an absent line: the plan deletes %s from each device that has it, with guards (it is not removed from a list that would be left empty while the device refers to it, "+
 				"nor where an attached filter would stop accepting the address tacctl reaches the device from); "+
-				"drop the line once no device has the entry (tacctl block check --against, tacctl device config diff --scope)", what)
+				"drop the line once no device has the entry (tacctl scope block <name> <vendor> check --against <device>, tacctl device config diff --scope <scope>)", what)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })

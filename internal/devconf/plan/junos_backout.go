@@ -116,6 +116,12 @@ func (p *planner) junosBackout(d Delta) []Line {
 		case "set":
 			p.backoutSet(l, path, lab, before, secret, exists, push, note)
 		case "delete":
+			if l.Removal {
+				// an entry a block's absent line takes away: typed again as the
+				// pull had it, flag included, and nothing when it did not show it
+				p.removalBackout(l, lab, before, push)
+				continue
+			}
 			if !restore(lab) && l.Secret {
 				// a leaf under a community whose name tacctl does not
 				// hold: the device's own name is needed

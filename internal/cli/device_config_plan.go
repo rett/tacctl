@@ -268,7 +268,7 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 	}
 
 	opt := plan.Options{Sections: r.opt.sections, Secrets: r.opt.secrets, NoSecrets: r.opt.noSecrets, From: r.opt.from,
-		Scope: e.Scope, Device: name, Converge: r.opt.converge}
+		Scope: e.Scope, Device: name, Converge: r.opt.converge, SSHPort: e.SSHPort()}
 	if e.Vendor == "juniper" {
 		// the mode the rendering of the mgmt-acl section followed (0.2.20)
 		opt.MgmtMode = r.inv.readMgmtACLMode(e.Scope)

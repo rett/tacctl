@@ -181,6 +181,9 @@ type jl struct {
 	secret bool
 	path   []string
 	deact  bool
+	// required marks a device statement the rendering requires to be absent
+	// (an 'absent' line of a block).
+	required bool
 }
 
 func parseJunosLines(r devconf.SectionResult) []jl {
@@ -190,7 +193,7 @@ func parseJunosLines(r devconf.SectionResult) []jl {
 			continue
 		}
 		stem := stemOf(l)
-		x := jl{op: l.Op, stem: stem, secret: l.Secret}
+		x := jl{op: l.Op, stem: stem, secret: l.Secret, required: l.Required}
 		rest := stem
 		switch {
 		case strings.HasPrefix(stem, "set "):
@@ -449,9 +452,15 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		}
 	}
 
+	// The entries the block requires to be absent (D337): their deletes, or the
+	// reason there is none, and nothing else of them is an extra.
+	rem := p.junosRemovals(name, exp, r, live, sets)
+	o.warnings = append(o.warnings, rem.warnings...)
+	o.withheld = append(o.withheld, rem.withheld...)
+
 	// Extras.
 	for _, x := range live {
-		if x.op != devconf.OpExtra {
+		if x.op != devconf.OpExtra || x.required {
 			continue
 		}
 		if x.deact {
@@ -729,6 +738,10 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 	o.lines = append(o.lines, orderLines...)
 	o.lines = append(o.lines, sets...)
 	o.lines = append(o.lines, deletes...)
+	o.lines = append(o.lines, rem.lines...)
+	if len(rem.lines) > 0 {
+		o.why = appendNew(o.why, "the entries the absent lines of the "+p.blocksWords(name)+" require absent (one entry each, deleted under guards; never a whole list or community)")
+	}
 	o.lines = append(o.lines, inserts...)
 	o.kept = kept
 	for _, row := range rows {
