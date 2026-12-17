@@ -640,7 +640,11 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
     --from <address>, --exit-code
         The address you are logged in from (the cleanup keeps it; a Junos management filter that the
         device applies to `lo0` must permit it, or its section is refused, in either filter mode);
-        exit 2 when a device needs a change
+        exit 2 when a device needs a change. It is also the address the guards of an `absent` line
+        keep reachable: a removal that would take its ssh login (and NETCONF) away from a term of
+        a filter applied on the device is refused (without it, or with something that is not an
+        address, the plan warns and checks only the authentication servers; `apply` uses the
+        address of its connection and does not type the removal without it)
     --restore-point[=<fs>]
         (IOS and IOS-XE only) A restore point before the region, in a banner pair of its own: `copy
         running-config <fs>tacctl-<device>-<time>.cfg` on the file system named (`flash:`,

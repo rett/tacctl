@@ -237,7 +237,14 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     "Configuration blocks: add-only SNMP clients" in the configuration page) the findings name an
     `add` that takes anything but `clients`, a `/0` prefix, and a community stated with `set` and
     with `add` in one file (both lines); the communities the block owns and the ones it only adds
-    to are counted apart. Exit 1 on an error
+    to are counted apart. An `absent policy-options prefix-list <name> <prefix>` line or an
+    `absent snmp community <string> clients <prefix>` line (one entry that must not be on the
+    device: see "Configuration blocks: `absent` lines" in the configuration page) is an error when
+    it names a whole list or community, has a `/0` prefix, is stated twice, or the same entry is
+    also stated with `set`, `add` or `delete` in one file (both lines); an `snmp` block is also an
+    error when its `absent` lines leave an owned community with no client. With `--against` the
+    section shows the entry as required absent, and the device's own plan shows a refusal or a
+    hold with its reason. Exit 1 on an error
 
 scope block <name> cisco|juniper set <block> (--file <path>|-) [--yes]
 

@@ -208,6 +208,71 @@ current behaviour; this file is where history lives.
    the reader to print what the plan had just replaced). `docs/devices/planning.md`
    and the manual page say so.
 
+9. **`absent` lines remove one prefix-list entry or one SNMP client from a
+   Junos device, with guards against a lock-out.** The `policy-options` block
+   takes `absent policy-options prefix-list <name> <prefix>` and the `snmp`
+   block takes `absent snmp community <string> clients <prefix>`: the line
+   says the entry must not be there, and `device config plan` and `apply`
+   delete exactly that entry and nothing else. Nothing is removed otherwise:
+   the block stays add-only, `--converge` deletes nothing, `delete` keeps its
+   meaning (not managed on this device), the same entry in an `absent` line and
+   in a `set` or `add` line of one block is an error, a device block wins over
+   the scope block both ways, and an `absent` line never names a whole list or
+   community (`block check` says to delete it by hand). The plan refuses a
+   removal, device by device and with a reason, while the other devices go on,
+   where it would lock people out: a prefix list left with no entry while
+   statements of the configuration use it (or have its name as a word, and
+   may); a firewall filter applied on the device that would take traffic that
+   must keep passing away from a term that let it through, when it is not
+   certain to accept it afterwards; and the last permit client of an SNMP
+   community (a community with none answers every address). The traffic is
+   the person's login from the address tacctl reaches the device from (tcp to
+   ssh, to the registry's port when that is another, and to NETCONF's port
+   where the device or the scope uses NETCONF, both the packet that opens the
+   connection and those within it) and the answers of each authentication
+   server (tacplus from tcp port 49 or the port the rendering states, radius
+   from its udp ports), the mirror image for an output filter. The filters
+   are read the way real routing-engine filters are written: protocol and
+   next-header, port, source-port and destination-port (numbers, names,
+   ranges and the `-except` forms), `tcp-established` and `tcp-initial`, the
+   terms in order, `except` lists. A term for another protocol or port does
+   not cloud the answer, and a list that only an snmp term reads does not hold
+   a removal that cannot affect the login; a condition tacctl does not model
+   (a flag, a fragment, an icmp type) makes a term a maybe, and a term that
+   may have accepted counts. A filter in a list of several on one unit, one
+   that a statement tacctl does not read as an application may apply, and one
+   a deactivate line covers in a way that is not told apart hold the removal
+   back too. A plan without `--from` checks the servers only and says the
+   login was not checked; the plan of an apply, which has the address of its
+   connection, never types the removal without it. It holds the
+   removal back, naming it and never typing it, when the pull cannot show the
+   facts: a list the pull did not read, a section that is not visible, an
+   entry a configuration group supplies, a deactivated entry, list or
+   hierarchy, a pull read masked, an empty read that is doubtful, a pull made
+   before the line was in the block. The policy-options record now holds the
+   references that name a list (a word after `source-prefix-list`,
+   `destination-prefix-list`, `prefix-list`, `prefix-list-filter` or
+   `client-list-name`; a statement that only has the name as a word is
+   recorded cut before it, never with the rest, so no secret is kept), which
+   an older record lacks (the plan then says to pull again). The plan types the additions before
+   the deletes; the back-out puts the entry back with the flag the pull showed
+   (`restrict` included), the kept back-out follows the same rules, and
+   community strings stay marks everywhere. `device config plan` and the review
+   of `apply` show the removals under a heading of their own with their count,
+   `--section policy-options` and `--section snmp` include them, `device config
+   diff` shows `+ ... (required absent)` for an entry still on the device, and
+   the allow-list of `apply` admits a delete only for exactly the entry the
+   rendering requires absent. The shared lock-out function
+   (`internal/devconf/filtereval`) is pure and is the one the `firewall` block
+   will use. `tacctl rollback 0.2.30` keeps an `absent snmp` line like an `add`
+   line (a `#` comment, never a `set`) and counts the `absent` lines of the
+   policy-options block it moves out. Replacing an address is: add the new one,
+   roll out, verify, then `absent` the old one, roll out, and drop the line once
+   no device has it (`tacctl scope block <scope> juniper check <block>
+   --against <device>`, `tacctl device config diff --scope <scope>`). The
+   manual page, `docs/devices/configuration.md`, `docs/devices/planning.md`,
+   `docs/cli/scope.md` and `docs/install/upgrading.md` say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**
