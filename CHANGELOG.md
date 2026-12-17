@@ -287,7 +287,11 @@ current behaviour; this file is where history lives.
     when the block states where it stands and that place exists on the device
     (otherwise it is withheld, with the reason, since a term typed at the end
     would stand behind the catch-all); a changed terminating action is the delete
-    of the old one and the set of the new one in one commit; a term of the
+    of the old one and the set of the new one in one commit; a term holds one
+    `count` and one `policer` (two of either in one term are an error, a device's
+    block replaces the scope's), so another name replaces the device's, which
+    the plan says in a warning and the back-out undoes (as Juniper documents the
+    statements; not confirmed on a device); a term of the
     device with a match the block does not state keeps it, named in a warning
     (narrower than the block reads); a filter the device lacks is created whole,
     with the warning that it filters nothing until it is attached. Everything

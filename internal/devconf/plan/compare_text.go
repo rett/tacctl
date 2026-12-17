@@ -44,6 +44,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/rett/tacctl/internal/blocks"
 )
 
 // CompareStmt is one statement of a compare: an Op ('+' added, '-' removed,
@@ -708,6 +710,10 @@ func deltaStatementsOf(d Delta, label func(string) string) []deltaStatement {
 // source-address of a term, a client) is never replaced by a set of another:
 // its removal is explained by a matching delete.
 func replacedInPlace(path []string) bool {
+	if len(path) == 10 && path[0] == "firewall" && path[1] == "family" && path[3] == "filter" && path[5] == "term" && path[7] == "then" &&
+		blocks.FirewallSingle(strings.Join(path[8:], " ")) != "" {
+		return true // the counter or the policer of a term
+	}
 	for _, r := range junosOwned {
 		pat := strings.Fields(r.Pattern)
 		if _, _, ok := matchPrefix(pat, path); !ok {

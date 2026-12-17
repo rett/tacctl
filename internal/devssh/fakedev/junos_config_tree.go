@@ -224,6 +224,8 @@ var jSingleKeys = []string{
 	"system login class * idle-timeout",
 	"snmp community * authorization", "snmp community * client-list-name",
 	"snmp trap-group * version",
+	// as Juniper documents a term's actions; not confirmed on a device
+	"firewall family * filter * term * then count", "firewall family * filter * term * then policer",
 	"system host-name", "system accounting destination tacplus server * secret",
 	"system login message", "system domain-name", "system time-zone", "system login idle-timeout",
 	"system ntp boot-server", "system ntp source-address",

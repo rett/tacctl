@@ -9509,13 +9509,14 @@ the action is one of
 .B reject
 or
 .BR "next term" ,
-with
-.BR count ,
-.BR log ,
-.B syslog
+with one
+.BR "count <name>" ,
+one
+.BR "policer <name>" ,
+.B log
 and
-.B policer
-words. Filter, term and list names are the owner's own choice. Any other
+.BR syslog .
+Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice. Any other
 statement is an error, and so is every
 .B interfaces
 statement: tacctl never attaches or detaches a filter, and no statement, flag or
@@ -9525,7 +9526,13 @@ is typed at the place its
 line says, and withheld, with the reason, where the block states no place or the
 term it names is not on the device. Where the device has the term, a different
 terminating action is the delete of the old one and the set of the new one in one
-commit, and a match the block does not state stays (the term is narrower than the
+commit, another
+.B count
+or
+.B policer
+name replaces the device's (a term holds one of each; the plan says so in a
+warning and the back\-out puts the old name back; this follows the syntax
+Juniper documents and has not been confirmed on a device), and a match the block does not state stays (the term is narrower than the
 block reads, and the plan says so); the rest of the device's filters is kept and
 listed, and
 .B \-\-converge

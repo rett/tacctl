@@ -136,6 +136,28 @@ func TestApplyOfAHeldBackAdditionNamesTheList(t *testing.T) {
 	}
 }
 
+// The fake device holds one counter in a term, as Junos is documented to: the
+// apply replaces the device's and says so, and a second check has nothing to do.
+func TestApplyReplacesTheCounterOfATerm(t *testing.T) {
+	b := newApplyBox(t)
+	b.register("example-sw1")
+	b.ownConfig("set firewall family inet filter scratch term a then count old\nset firewall family inet filter scratch term a then accept\n")
+	b.block("firewall", "set firewall family inet filter scratch term a then count new\n")
+	if code, out, errs := b.apply("example-sw1", "--section", "firewall", "--check"); code != 0 || !strings.Contains(out, "(firewall: 1 set, 0 delete)") {
+		t.Fatalf("check: exit %d\n%s\n%s", code, out, errs)
+	}
+	b.sb.cfgRun("", []string{"device", "config", "shapes", "seed", "example-sw1", "--yes"}, nil, "SUDO_USER=alice")
+	if code, out, errs := b.apply("example-sw1", "--section", "firewall", "--confirmed", "--yes"); code != 0 {
+		t.Fatalf("apply: exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := b.committed(); !strings.Contains(got, "then count new") || strings.Contains(got, "count old") {
+		t.Errorf("the device:\n%s", got)
+	}
+	if code, out, _ := b.apply("example-sw1", "--section", "firewall", "--check"); code != 0 || !strings.Contains(out, "example-sw1  no change") {
+		t.Errorf("again: exit %d\n%s", code, out)
+	}
+}
+
 // A device with nothing held back says nothing of it, in the line, the
 // summary and the JSON.
 func TestApplyWithNothingHeldBackSaysNothingOfIt(t *testing.T) {

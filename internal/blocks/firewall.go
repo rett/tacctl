@@ -14,7 +14,12 @@ package blocks
 // or either, with 'except'; a protocol (a next-header in inet6); a port,
 // source port or destination port with the '-except' of each; tcp-established
 // and tcp-initial. An action is one terminating word (accept, discard, reject,
-// next term) and any number of count <name>, log, syslog and policer <name>.
+// next term), one count <name>, one policer <name>, log and syslog. A counter
+// and a policer are one each because Juniper documents them as leaves of a
+// term's 'then' ('count counter-name;', 'policer policer-name;'): setting a
+// second name replaces the first. That is the documented syntax, not something
+// confirmed on a device. The matches are lists (several values, an or), log,
+// syslog and the tcp flags have no value.
 // One statement states one value, and several values are several statements
 // (Junos reads them as an or). A number a name exists for is refused, and so is
 // a value of which Junos prints one name for several, so that a statement
@@ -136,6 +141,16 @@ var FirewallTerminating = []string{"accept", "discard", "reject", "next term"}
 // IsTerminating reports whether the words of a 'then' statement are a
 // terminating action.
 func IsTerminating(words string) bool { return slices.Contains(FirewallTerminating, words) }
+
+// FirewallSingle is the keyword of a 'then' statement that holds one value in a
+// term ("count" or "policer"), so that setting another name replaces the one
+// there; "" for any other action.
+func FirewallSingle(words string) string {
+	if k, v, ok := strings.Cut(words, " "); ok && v != "" && slices.Contains(fwSecondActs, k) {
+		return k
+	}
+	return ""
+}
 
 const firewallTakes = "a firewall block takes 'set firewall family <inet|inet6> filter <name> term <name> from <match>', " +
 	"'... term <name> then <action>', 'insert firewall family <inet|inet6> filter <name> term <name> before|after term <name>' " +
@@ -406,6 +421,12 @@ func (p *fwParser) set(t []string) {
 			return
 		}
 	}
+	if k := FirewallSingle(words); rest[0] == "then" && k != "" {
+		if i := slices.IndexFunc(tm.Then, func(s FWStmt) bool { return FirewallSingle(s.Words) == k }); i >= 0 {
+			p.errf("term %s has two %s actions, '%s' (line %d) and '%s': a term holds one, and the second would replace the first", term, k, tm.Then[i].Words, tm.Then[i].Line, words)
+			return
+		}
+	}
 	*list = append(*list, FWStmt{Words: words, Line: p.line})
 }
 
@@ -664,9 +685,9 @@ func LintFirewall(text string, layer Layer) (*FirewallBlock, []Finding) {
 
 // ResolveFirewall is the block a device is rendered from: the default's
 // filters, then the scope's, then the device's. A term two layers state is one
-// term: the matches are the union, the non-terminating actions the union, the
-// terminating action the more specific layer's, and its insert line the more
-// specific layer's. A delete line of a layer takes the less specific layers'
+// term: the matches are the union, log and syslog the union, the terminating
+// action, the counter, the policer and the insert line the more specific
+// layer's. A delete line of a layer takes the less specific layers'
 // filter or term it names out; a layer's own statements are applied after its
 // delete lines. Any of the three may be nil. The result is a new block, and its
 // NotManaged holds every layer's delete lines, the least specific first.
@@ -699,6 +720,9 @@ func ResolveFirewall(def, scope, dev *FirewallBlock) *FirewallBlock {
 				for _, s := range t.Then {
 					if IsTerminating(s.Words) {
 						dt.Then = slices.DeleteFunc(dt.Then, func(x FWStmt) bool { return IsTerminating(x.Words) })
+					}
+					if k := FirewallSingle(s.Words); k != "" {
+						dt.Then = slices.DeleteFunc(dt.Then, func(x FWStmt) bool { return FirewallSingle(x.Words) == k })
 					}
 					if !slices.ContainsFunc(dt.Then, func(x FWStmt) bool { return x.Words == s.Words }) {
 						dt.Then = append(dt.Then, s)

@@ -102,6 +102,8 @@ func TestParseFirewallRefuses(t *testing.T) {
 		{pre + "then count", "counter"},
 		{pre + "then next", "is not one this block takes"},
 		{pre + "then accept\n" + pre + "then discard", "two terminating actions"},
+		{pre + "then count a\n" + pre + "then count b", "has two count actions, 'count a' (line 1) and 'count b': a term holds one"},
+		{pre + "then policer a\n" + pre + "then log\n" + pre + "then policer b", "has two policer actions, 'policer a' (line 1)"},
 		{pre + "when accept", "'from <match>' or 'then <action>'"},
 		{"insert firewall family inet filter F term T before term T", "itself"},
 		{"insert firewall family inet filter F term T beside term U", "before|after term"},
@@ -229,6 +231,28 @@ set firewall family inet filter F term e then accept`
 	// the delete lines of both layers are kept, the less specific first
 	if len(r.NotManaged) != 2 {
 		t.Errorf("not managed = %v", r.NotManaged)
+	}
+}
+
+// A counter and a policer are one each in a term, so the device's replace the
+// scope's; log and syslog are added.
+func TestFirewallLayersReplaceTheCounterAndThePolicer(t *testing.T) {
+	const pre = "set firewall family inet filter F term a then "
+	scope, fs := ParseFirewall(pre + "count one\n" + pre + "policer slow\n" + pre + "log\n" + pre + "accept\n")
+	if len(fs) != 0 {
+		t.Fatalf("scope: %s", findingTexts(fs))
+	}
+	dev, fs := ParseFirewall(pre + "count two\n" + pre + "syslog\n")
+	if len(fs) != 0 {
+		t.Fatalf("device: %s", findingTexts(fs))
+	}
+	got := strings.Join(FirewallStatements(ResolveFirewall(nil, scope, dev)), "\n")
+	want := pre + "policer slow\n" + pre + "log\n" + pre + "accept\n" + pre + "count two\n" + pre + "syslog"
+	if got != want {
+		t.Errorf("resolved:\n%s\nwant\n%s", got, want)
+	}
+	if n := len(scope.Filter("inet", "F").Term("a").Then); n != 4 {
+		t.Errorf("the scope's block was changed: %d actions", n)
 	}
 }
 

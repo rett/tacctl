@@ -43,7 +43,7 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 		// finding ("different"), listed once
 		plus := map[string]bool{}
 		for _, l := range r.Lines {
-			if l.Op == devconf.OpExtra && !l.Unmanaged {
+			if l.Op == devconf.OpExtra && (!l.Unmanaged || name == devconf.SectionFirewall) {
 				plus[stemOf(l)] = true
 			}
 		}
