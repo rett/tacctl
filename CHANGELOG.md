@@ -378,7 +378,11 @@ current behaviour; this file is where history lives.
     a device whose blocks are right; the JSON has `blocks_only` and
     `other_differences`). `--section` narrows the selection and must name a
     section with a block (exit 2 otherwise); `--differs` with it selects the
-    devices whose blocks differ; it is refused with `--converge` and
+    devices whose blocks differ, and keeps a device whose block the pull has
+    not read whole (a block set, a list or a filter added after the pull, a
+    hierarchy its login could not see: the plan says to pull), and with
+    `apply --pull` a device left out says `pulled, and the blocks of the fresh
+    pull match what tacctl renders`; it is refused with `--converge` and
     `--backout` and for a WTI unit. A community a block owns whole still loses
     what the block does not state, with the same warning. The management
     filter's `permit-snmp` term carries the clients of an SNMP block too and

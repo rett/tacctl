@@ -606,7 +606,8 @@ device config diff <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         SNMP settings) is not compared, and the device's heading says `blocks only: N other
         differences left` (the JSON has `blocks_only` and `other_differences`). `--section`
         narrows it further and must name a section with a block; `--differs` with it selects the
-        devices whose blocks differ; not for a WTI unit
+        devices whose blocks differ, and keeps one whose block the pull has not read whole (a
+        block, a list or a filter added after the pull); not for a WTI unit
 
 device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vendor> | --stale
                    | --differs | --name <text> | --ip <addr|cidr|text>
@@ -733,7 +734,8 @@ device config apply <name>[,<name>...] | --all | --scope <scope> | --vendor <ven
         (interrupted, a refused password, `--max-failures`) ends the run with
         nothing checked. `--stale` and `--differs` then select from the fresh
         records (the others are `skipped ...: pulled, and the fresh pull
-        matches what tacctl renders`, JSON `left_out.match_after_pull`, or,
+        matches what tacctl renders` (`the blocks of the fresh pull match
+        what tacctl renders` with `--blocks`), JSON `left_out.match_after_pull`, or,
         when a device cannot be compared, `could not be compared ...`, JSON
         `left_out.not_compared_after_pull`; neither is checked), so `--pull
         --differs` applies to the devices that differ now; without them every

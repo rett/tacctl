@@ -9623,7 +9623,9 @@ prints it as such.
 .B \-\-section
 narrows the selection and must name a section with a block;
 .B \-\-differs
-with it selects the devices whose blocks differ. It is refused with
+with it selects the devices whose blocks differ, and keeps one whose block the
+pull has not read whole (a block set, or a list or a filter added, after the
+pull: the plan says to pull). It is refused with
 .BR \-\-converge ,
 with
 .B \-\-backout
@@ -14497,7 +14499,10 @@ ends the run with nothing checked. Then
 and
 .B \-\-differs
 select from the records the pull has just written
-.RB ( "skipped <n> (<names>): pulled, and the fresh pull matches what tacctl renders" ;
+.RB ( "skipped <n> (<names>): pulled, and the fresh pull matches what tacctl renders"
+(with
+.BR \-\-blocks :
+.IR "the blocks of the fresh pull match what tacctl renders" ) ;
 JSON
 .BR left_out.match_after_pull ;
 a device that cannot be compared is
