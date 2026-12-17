@@ -589,6 +589,23 @@ func (inv *invocation) callerClass(expected []devices.Section) *plan.Class {
 	return &plan.Class{Name: g.JuniperClass, Permissions: perms}
 }
 
+// policyVisible is whether the login a pull reads under could see the
+// policy-options hierarchy of a Junos device: the class of the person's own
+// login has the routing bit or has not. nil when it cannot be told (a local
+// account, a class the rendering does not name, another vendor): the record
+// then does not know, and an empty section is planned with a warning.
+func (inv *invocation) policyVisible(vendor string, expected []devices.Section, local bool) *bool {
+	if vendor != "juniper" || local {
+		return nil
+	}
+	c := inv.callerClass(expected)
+	if c == nil {
+		return nil
+	}
+	v := c.Sees(devconf.SectionPolicyOptions)
+	return &v
+}
+
 // --- the output ----------------------------------------------------------------------
 
 // cannotText is what a device that could not be planned prints in place of

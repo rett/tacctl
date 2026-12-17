@@ -9315,7 +9315,13 @@ added to the block after it is named by
 and
 .B "block check \-\-against"
 and left out of the compare, the plan and the back-out until the next pull, the
-lists that were read being planned as usual.
+lists that were read being planned as usual. It also records whether its login
+could see the hierarchy (its class has routing\-control; a local account of
+.B \-\-login
+is not known): a section read empty by a login that could not see it is
+withheld with that reason, nothing of it being compared, planned or backed out
+until a pull by a login that can, and one read empty by a pull that does not
+know is planned with a warning that names the doubt.
 .B "\-\-section policy\-options"
 takes the section alone in
 .BR "device config plan" ,

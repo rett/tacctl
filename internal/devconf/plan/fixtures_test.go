@@ -219,6 +219,12 @@ func (f fixture) load(t testing.TB) (exp []devices.Section, cur, plain devconf.E
 	if err != nil {
 		t.Fatalf("%s: %v", f.name, err)
 	}
+	if f.vendor == "juniper" {
+		// a pull knows what its login could see: the fixture's class says it
+		// (no class is a superuser's)
+		seen := f.class.Sees(devconf.SectionPolicyOptions)
+		cur.PolicyVisible = &seen
+	}
 	plain = cur
 	if f.plain != "" {
 		plain, err = devconf.Extract(f.vendor, capture(t, f.plain), exp...)

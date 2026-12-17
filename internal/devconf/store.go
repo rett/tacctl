@@ -79,6 +79,12 @@ type SectionRecord struct {
 	// read (Extracted.PolicyLists), sorted. A key of the record's JSON that a
 	// release without it ignores; a record without it has read no list.
 	Lists []string `json:"lists,omitempty"`
+	// Visible, on the policy-options section only, is whether the login of the
+	// pull could see the hierarchy: its class has the routing bit (true), has
+	// not (false), or the pull could not tell (a local account of --login, a
+	// class the rendering does not name: absent). Ignored by a release without
+	// it; a record without it does not know.
+	Visible *bool `json:"visible,omitempty"`
 }
 
 // The kinds and results of an Applied record (0.2.9, D138).
@@ -305,6 +311,10 @@ func (r *Records) Put(name string, rec Record) {
 		c.Sections = make(map[string]SectionRecord, len(rec.Sections))
 		for k, v := range rec.Sections {
 			v.Lists = slices.Clone(v.Lists)
+			if v.Visible != nil {
+				vis := *v.Visible
+				v.Visible = &vis
+			}
 			c.Sections[k] = v
 		}
 	}

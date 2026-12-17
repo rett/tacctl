@@ -650,6 +650,10 @@ func (c *Class) allows(bits []string) bool {
 	return true
 }
 
+// Sees reports whether the class sees the hierarchy of a section: it has the
+// bits the section needs. A nil class sees everything.
+func (c *Class) Sees(section string) bool { return c.allows(Needs(section)) }
+
 // canSee reports whether the class sees the hierarchy of a Junos statement
 // (its path); when not, it returns the row that hides it.
 func (c *Class) canSee(path []string) (bool, ClassRule) {

@@ -93,7 +93,7 @@ func (r *Record) Extracted(secs map[string]devices.Section) Extracted {
 		fam = r.Vendor
 	}
 	return Extracted{Vendor: fam, Sections: secs, SecretsVisible: r.SecretsVisible, Interfaces: r.Interfaces,
-		PolicyLists: slices.Clone(r.Sections[SectionPolicyOptions].Lists)}
+		PolicyLists: slices.Clone(r.Sections[SectionPolicyOptions].Lists), PolicyVisible: r.Sections[SectionPolicyOptions].Visible}
 }
 
 // SetSections keeps the fingerprint and the comparison state of every
@@ -108,6 +108,7 @@ func (r *Record) SetSections(got Extracted, results []SectionResult) error {
 		rec := SectionRecord{SHA256: sum, State: string(res.State), Unmanaged: res.Unmanaged}
 		if res.Name == SectionPolicyOptions {
 			rec.Lists = slices.Clone(got.PolicyLists)
+			rec.Visible = got.PolicyVisible
 		}
 		m[res.Name] = rec
 	}

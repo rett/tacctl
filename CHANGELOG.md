@@ -167,7 +167,11 @@ current behaviour; this file is where history lives.
    does not state, a `delete` and any other statement are refused before a
    session opens, on the command line and over NETCONF alike). An entry the
    device holds deactivated is not typed and is named, with the way out; a
-   login class that cannot see the hierarchy has the section withheld. A pull
+   login class that cannot see the hierarchy has the section withheld, and so
+   is the section a pull read empty because its own login could not see the
+   hierarchy (the pull records whether its login could; a local account's does
+   not know, and a section read empty then is planned with a warning that
+   names the doubt). A pull
    records which lists it read: a list added to the block after the pull is
    named by `plan`, `diff` and `check --against` and left out of the compare,
    the plan and the back-out until the next pull, and a record that does not

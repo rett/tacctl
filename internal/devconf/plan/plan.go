@@ -144,6 +144,34 @@ func UnreadListsWhy(device string, lists []string) string {
 		"nothing of them is compared, planned or backed out; " + pull + "them"
 }
 
+// HiddenWhy is the reason of a policy-options section whose pull was made by a
+// login that could not see the hierarchy: the empty section it read says
+// nothing of the device's lists, and a plan of it would type entries the
+// device may hold and, backed out, delete them.
+func HiddenWhy(device string) string {
+	name := device
+	if name == "" {
+		name = "<name>"
+	}
+	return "the login of the pull of this device could not see the policy-options hierarchy (its class lacks routing-control), " +
+		"so the section was read empty and the device may hold lists it was not shown: nothing of it is compared, planned or backed out; " +
+		"run `tacctl device config pull " + name + "` as a login with routing-control to plan it"
+}
+
+// HierarchyDoubtWhy is the warning of a plan of a policy-options section that
+// was read empty by a pull that cannot say whether its login could see the
+// hierarchy.
+func HierarchyDoubtWhy(device string) string {
+	name := device
+	if name == "" {
+		name = "<name>"
+	}
+	return "the policy-options section of this device was read empty, and the pull cannot say whether its login could see the hierarchy " +
+		"(a local account, or a class tacctl does not know): the device may hold lists of the block that were not shown, " +
+		"so entries typed here may already be there and the back-out would delete them; " +
+		"run `tacctl device config pull " + name + "` as a login with routing-control to be sure"
+}
+
 // unreadWhy is the reason of an optional section (system, policy-options) a
 // pull predates.
 func unreadWhy(section, device string) string {
@@ -307,9 +335,13 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		// a system section the record has not read has its own words, below
 		unread := (name == devconf.SectionSystem || name == devconf.SectionPolicyOptions) && r.State == devconf.StateNA
 		for _, n := range r.Notes {
-			if !slices.Contains(d.Notes, n) && !unread && (len(r.UnreadLists) == 0 || n != devconf.NoteUnreadLists(r.UnreadLists)) {
+			if !slices.Contains(d.Notes, n) && !unread && n != devconf.NoteHiddenDoubt && (len(r.UnreadLists) == 0 || n != devconf.NoteUnreadLists(r.UnreadLists)) {
 				d.Notes = append(d.Notes, n)
 			}
+		}
+		if r.Doubt {
+			d.HierarchyDoubt = true
+			d.Warnings = appendNew(d.Warnings, HierarchyDoubtWhy(opt.Device))
 		}
 		if len(r.UnreadLists) > 0 {
 			// the block names lists the pull did not read: the others are
@@ -334,6 +366,9 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 			// the block is newer than the pull: nothing of the section was
 			// read, and nothing is guessed
 			sp.State, sp.Why, sp.Kind = StateSkipped, unreadWhy(name, opt.Device), KindNotPlannable
+			if r.Hidden {
+				sp.Why = HiddenWhy(opt.Device)
+			}
 			d.Skipped = append(d.Skipped, Skip{name, KindNotPlannable, sp.Why})
 			d.Warnings = appendNew(d.Warnings, sp.Why)
 		case r.State == devconf.StateNA:
