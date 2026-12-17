@@ -147,7 +147,6 @@ func TestRemovalIsTypedWhenTheLoginIsNotAffected(t *testing.T) {
 		"a later catch-all accept": {poTwo + fwFilter("inet", "protect-re", ssh, "|accept") + lo0("inet", "input", "protect-re"), "192.0.2.51"},
 		"an earlier term accepts it too": {poTwo + fwFilter("inet", "protect-re", "source-address 192.0.2.0/24; protocol tcp; destination-port ssh|accept", ssh) +
 			lo0("inet", "input", "protect-re"), "192.0.2.51"},
-		"the filter discarded it before": {poTwo + fwFilter("inet", "protect-re", "source-address 192.0.2.51/32|discard", ssh) + lo0("inet", "input", "protect-re"), "192.0.2.51"},
 		"the port is not ssh's": {poTwo + fwFilter("inet", "protect-re", "source-prefix-list mgmt-hosts; protocol tcp; destination-port 8080|accept") +
 			lo0("inet", "input", "protect-re"), "192.0.2.51"},
 		"an except list that only shrinks": {poTwo + "set policy-options prefix-list blocked 192.0.2.99/32\nset policy-options prefix-list blocked 192.0.2.98/32\n" + fwFilter("inet", "protect-re",
@@ -172,7 +171,9 @@ func TestRemovalReadsTheTermsOfARealFilterInOrder(t *testing.T) {
 	dev := func(terms ...string) string {
 		return poTwo + fwFilter("inet", "protect-re", terms...) + lo0("inet", "input", "protect-re")
 	}
-	removedFor(t, dev("protocol tcp; destination-port ssh|discard", ssh), rmMgmt51, Options{From: "192.0.2.51"}, wantTyped())
+	// an earlier discard of the login: the device does not see the login
+	// from --from, so the removal is judged for any address (D343)
+	removedFor(t, dev("protocol tcp; destination-port ssh|discard", ssh), rmMgmt51, Options{From: "192.0.2.51"}, wantRefused("seems to see your login from another address"))
 	removedFor(t, dev(ssh, "|accept"), rmMgmt51, Options{From: "192.0.2.51"}, wantTyped())
 	removedFor(t, dev("source-prefix-list mgmt-hosts|next term", ssh), rmMgmt51, Options{From: "192.0.2.51"}, wantRefused("term tb"))
 	removedFor(t, dev("protocol icmp|accept", ssh, "|discard"), rmMgmt51, Options{From: "192.0.2.51"}, wantRefused("protect-re"))

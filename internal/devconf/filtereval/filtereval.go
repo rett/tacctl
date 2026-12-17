@@ -106,7 +106,12 @@ const Ephemeral = -1
 type Packet struct {
 	// Addr is the address whose role is given.
 	Addr netip.Addr
-	Role Role
+	// Range, when it is set, stands the packet for every address of the
+	// prefix (Addr is its first): an address match is decided only when it is
+	// the same for all of them. A prefix of length 0 is an address that is
+	// not known, only its family.
+	Range netip.Prefix
+	Role  Role
 	// Proto is the protocol number (ProtoTCP, ProtoUDP, ...).
 	Proto            int
 	SrcPort, DstPort int
@@ -580,7 +585,7 @@ func ofFamily(ps []netip.Prefix, v4 bool) []netip.Prefix {
 func (t *Term) address(kind string, pk Packet, lists Lists) tri {
 	// the longest prefix with the known address, without and with 'except'
 	in, out := -1, -1
-	var stated, positive, except, all, unknown bool
+	var stated, positive, except, all, unknown, split bool
 	for _, c := range t.from {
 		if c.kind != kind {
 			continue
@@ -591,8 +596,14 @@ func (t *Term) address(kind string, pk Packet, lists Lists) tri {
 		unknown = unknown || !known
 		for _, p := range ps {
 			all = all || p.Bits() == 0 && !c.except && p.Addr().Is4() == pk.Addr.Is4()
+			holds := p.Contains(pk.Addr)
+			if pk.Range.IsValid() {
+				// a prefix that holds a part of the range only splits it
+				holds = p.Bits() <= pk.Range.Bits() && p.Contains(pk.Range.Addr())
+				split = split || !holds && p.Overlaps(pk.Range)
+			}
 			switch {
-			case !p.Contains(pk.Addr):
+			case !holds:
 			case c.except:
 				out = max(out, p.Bits())
 			default:
@@ -606,7 +617,7 @@ func (t *Term) address(kind string, pk Packet, lists Lists) tri {
 		return yes
 	case !except && (all || in >= 0 && !otherEnd):
 		return yes // one prefix is enough, whatever the others are
-	case unknown, otherEnd, kind == "either":
+	case split, unknown, otherEnd, kind == "either":
 		return maybe
 	case in > out:
 		return yes

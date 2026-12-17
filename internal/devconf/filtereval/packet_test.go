@@ -134,3 +134,42 @@ func TestJudgeUnplacedDeactivateIsAnUnknownAction(t *testing.T) {
 		t.Errorf("an unplaced deactivate: %+v", v)
 	}
 }
+
+// A range stands for every address of a prefix: a match is decided only when
+// it is the same for all of them. A prefix that holds a part of the range
+// splits it, and a range of length 0 is an address that is not known.
+func TestJudgeARange(t *testing.T) {
+	ls := lists(map[string]string{"pollers": "198.51.100.0/24"})
+	st := inet("term snmp from source-prefix-list pollers", "term snmp from protocol udp", "term snmp then accept")
+	udp := func(pf string) Packet {
+		p := netip.MustParsePrefix(pf)
+		return Packet{Addr: p.Addr(), Range: p, Role: Source, Proto: ProtoUDP, DstPort: 161}
+	}
+	for pf, want := range map[string]Answer{
+		"198.51.100.0/24":  Accepted,
+		"198.51.100.64/26": Accepted,
+		"198.51.100.7/32":  Accepted,
+		"198.51.101.0/24":  NotAccepted,
+		// the list holds a half of it: neither answer is the whole prefix's
+		"198.51.100.0/23": CannotTell,
+		"0.0.0.0/0":       CannotTell,
+	} {
+		if v := judge(t, st, "F", udp(pf), ls); v.Answer != want {
+			t.Errorf("%s: %s (%s), want %s", pf, v.Answer, v.Why, want)
+		}
+	}
+	// a term that holds every address decides for an address that is not
+	// known, and one for another protocol does not meet it
+	all := inet("term icmp from protocol icmp", "term icmp then discard", "term rest from source-address 0.0.0.0/0", "term rest then accept")
+	if v := judge(t, all, "F", udp("0.0.0.0/0"), ls); v.Answer != Accepted {
+		t.Errorf("every address: %s (%s)", v.Answer, v.Why)
+	}
+	// an except that holds a part of the range
+	half := inet("term t from source-address 198.51.100.0/24", "term t from source-address 198.51.100.128/25 except", "term t then accept")
+	if v := judge(t, half, "F", udp("198.51.100.0/24"), ls); v.Answer != CannotTell {
+		t.Errorf("an except of a part: %s", v.Answer)
+	}
+	if v := judge(t, half, "F", udp("198.51.100.0/25"), ls); v.Answer != Accepted {
+		t.Errorf("the half outside the except: %s (%s)", v.Answer, v.Why)
+	}
+}

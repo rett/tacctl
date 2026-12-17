@@ -239,14 +239,16 @@ func TestBlocksOnlyUsageErrors(t *testing.T) {
 }
 
 // The management filter's permit-snmp term carries a block's clients and is
-// not a block statement: when it would change, --blocks leaves it and warns,
-// naming --section mgmt-acl. A plan that does not change it says nothing.
+// not a block statement: when the device has the filter, the plan would change
+// the term and the plan types something of SNMP, --blocks leaves the term and
+// warns, naming --section mgmt-acl. A plan that changes nothing of SNMP, or a
+// device without tacctl's management filter, says nothing of it.
 func TestBlocksOnlyWarnsOfAPermitSNMPTermItLeaves(t *testing.T) {
 	f := blockFixture(t)
 	term := "set firewall family inet filter MGMT-ACL term permit-snmp from source-address 198.51.100.0/24"
-	d := planJ(t, f, func(c *JunosConfig) { c.Remove(term) }, blocksOpt)
-	if len(lines(d, "")) != 0 {
-		t.Errorf("--blocks types %q", lines(d, ""))
+	d := planJ(t, f, func(c *JunosConfig) { c.Remove(term); c.Remove(blockStatementGone) }, blocksOpt)
+	if got := lines(d, ""); len(got) != 1 || len(lines(d, "snmp")) != 1 {
+		t.Errorf("--blocks types %q", got)
 	}
 	if !slices.Contains(d.Warnings, permitSNMPWarning) || !strings.Contains(permitSNMPWarning, "--section mgmt-acl") {
 		t.Errorf("warnings: %q", d.Warnings)
@@ -254,14 +256,45 @@ func TestBlocksOnlyWarnsOfAPermitSNMPTermItLeaves(t *testing.T) {
 	if d.OtherDifferences != baselineOther+1 {
 		t.Errorf("%d other differences", d.OtherDifferences)
 	}
+	// the term alone differs: the plan types nothing of SNMP
+	d = planJ(t, f, func(c *JunosConfig) { c.Remove(term) }, blocksOpt)
+	if len(lines(d, "")) != 0 || slices.Contains(d.Warnings, permitSNMPWarning) {
+		t.Errorf("a plan with no SNMP line: types %q, warnings %q", lines(d, ""), d.Warnings)
+	}
+	// a device without tacctl's management filter
+	d = planJ(t, f, func(c *JunosConfig) {
+		c.stmts = slices.DeleteFunc(c.stmts, func(s jstmt) bool { return slices.Contains(s.path, "MGMT-ACL") })
+		c.Remove(blockStatementGone)
+	}, blocksOpt)
+	if len(lines(d, "snmp")) != 1 || slices.Contains(d.Warnings, permitSNMPWarning) {
+		t.Errorf("no management filter: types %q, warnings %q", lines(d, ""), d.Warnings)
+	}
 	d = planJ(t, f, func(c *JunosConfig) {
 		c.Remove("set firewall family inet filter MGMT-ACL term permit-mgmt from source-address 198.51.100.0/24")
+		c.Remove(blockStatementGone)
 	}, blocksOpt)
 	if slices.Contains(d.Warnings, permitSNMPWarning) {
 		t.Errorf("a warning of the permit-snmp term: %q", d.Warnings)
 	}
 	if d := planJ(t, f, nil, blocksOpt); slices.Contains(d.Warnings, permitSNMPWarning) {
 		t.Errorf("a device that agrees warns: %q", d.Warnings)
+	}
+}
+
+// The owner's device has its own filter on lo0 and no management filter of
+// tacctl's: a --blocks plan of a list entry says nothing of permit-snmp.
+func TestBlocksOnlyNoPermitSNMPWarningWithoutTheManagementFilter(t *testing.T) {
+	var keep []string
+	for _, l := range strings.Split(fwDevice(t, ownerDeny), "\n") {
+		if !strings.Contains(l, "MGMT-ACL") {
+			keep = append(keep, l)
+		}
+	}
+	o := jointOpt
+	o.Blocks = true
+	d := jointPlan(t, strings.Join(keep, "\n"), "", "", fwLists, fwLists+"set policy-options prefix-list mgmt-hosts 192.0.2.50/32\n", nil, o)
+	if len(typedLines(d)) != 1 || slices.Contains(d.Warnings, permitSNMPWarning) {
+		t.Errorf("typed %q, warnings %q", typedLines(d), d.Warnings)
 	}
 }
 
@@ -294,9 +327,10 @@ func TestBlocksOnlyGuardsJudgeWhatIsTyped(t *testing.T) {
 	if len(only.Held) != len(wide.Held) || len(only.Held) == 0 {
 		t.Errorf("Held: %d against %d", len(only.Held), len(wide.Held))
 	}
-	// a login of the list: the term is decided, and the plan is typed, the
-	// inserts included
+	// a login of the list, which the filter lets in: the term is decided,
+	// and the plan is typed, the inserts included
 	o.From = "198.51.100.7"
+	dev = fwDevice(t, jp+"ops from source-address 203.0.113.0/24\n"+jp+"ops from source-address 198.51.100.0/24\n"+jp+"ops then accept\n"+jp+"rest then discard\n"+fwLo0)
 	if got := lines(jointPlan(t, dev, b, b, fwLists, fwLists, nil, o), "firewall"); len(got) != 3 {
 		t.Errorf("an address the term decides: the plan types %q", got)
 	}
@@ -410,7 +444,7 @@ func pollerPlan(t *testing.T, clients []string, lists string, opt Options) Delta
 func pollerWarned(d Delta) []string {
 	var out []string
 	for _, w := range d.Warnings {
-		if strings.Contains(w, "a client this plan adds to an SNMP community") {
+		if strings.Contains(w, pollerAdded) || strings.Contains(w, "an SNMP client of the device") {
 			out = append(out, w)
 		}
 	}
@@ -421,7 +455,7 @@ func pollerWarned(d Delta) []string {
 // named with the filter, where it is applied and the address; one that the
 // filter accepts, or that the plan's own list entries make it accept, is not.
 // The filter is the device's: nothing here names it by anything but its
-// statements.
+// statements. The plan says the same with and without --blocks.
 func TestBlocksOnlyWarnsOfAPollerTheDevicesFilterTurnsAway(t *testing.T) {
 	o := fwOpt
 	o.Blocks = true
@@ -441,9 +475,9 @@ func TestBlocksOnlyWarnsOfAPollerTheDevicesFilterTurnsAway(t *testing.T) {
 	if w := pollerWarned(pollerPlan(t, []string{"192.0.2.50/32"}, extra, o)); len(w) != 0 {
 		t.Errorf("a poller the plan's own list entry admits warns: %q", w)
 	}
-	// without --blocks the plan says nothing of it
-	if w := pollerWarned(pollerPlan(t, []string{"192.0.2.50/32"}, lists, fwOpt)); len(w) != 0 {
-		t.Errorf("without --blocks: %q", w)
+	// without --blocks the plan says the same: one rule for every plan
+	if w2 := pollerWarned(pollerPlan(t, []string{"192.0.2.50/32"}, lists, fwOpt)); !slices.Equal(w2, w) {
+		t.Errorf("without --blocks: %q", w2)
 	}
 	// it is a warning: the line is typed
 	if got := lines(d, "snmp"); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "clients 192.0.2.50/32") {
@@ -575,5 +609,55 @@ func TestBlocksOnlyIOSGuardsGiveTheSameAnswerForTheBlockStatements(t *testing.T)
 				t.Error("the plan says nothing of the block: the test proves nothing")
 			}
 		})
+	}
+}
+
+// A device with no snmp statement and a scope with no snmp block: the
+// selection keeps no line of the section, and the section is ok, not
+// missing, so diff --blocks --exit-code and --differs --blocks do not call
+// the device different. With a block statement the device lacks it is
+// missing, as before.
+func TestBlocksOnlyNoSNMPAndNoSNMPBlockIsNotMissing(t *testing.T) {
+	exp := fwExpected(t, "", fwLists)
+	var keep []string
+	for _, l := range strings.Split(fwDevice(t, ownerDeny), "\n") {
+		if !strings.HasPrefix(l, "set snmp") {
+			keep = append(keep, l)
+		}
+	}
+	cur, err := devconf.Extract("juniper", strings.Join(keep, "\n"), exp...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := devconf.CompareAll(exp, cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _, err := SelectBlocks("juniper", exp, results, "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range kept {
+		if r.Name == devconf.SectionSNMP && (r.State != devconf.StateOK || len(r.Lines) != 0) {
+			t.Errorf("snmp: %s, %d lines", r.State, len(r.Lines))
+		}
+	}
+	// a block's statement the device lacks: missing
+	for i := range exp {
+		if exp[i].Name == devconf.SectionSNMP {
+			exp[i].Block = make([]bool, len(exp[i].Lines))
+			exp[i].Lines = append(exp[i].Lines, blockStatementGone)
+			exp[i].Secret = append(exp[i].Secret, true)
+			exp[i].Block = append(exp[i].Block, true)
+		}
+	}
+	if results, err = devconf.CompareAll(exp, cur); err != nil {
+		t.Fatal(err)
+	}
+	kept, _, _ = SelectBlocks("juniper", exp, results, "lab")
+	for _, r := range kept {
+		if r.Name == devconf.SectionSNMP && r.State != devconf.StateMissing {
+			t.Errorf("a block statement the device lacks: %s", r.State)
+		}
 	}
 }

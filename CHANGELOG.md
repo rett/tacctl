@@ -314,8 +314,14 @@ current behaviour; this file is where history lives.
     the filter accepts (new terms that state `accept`, an entry added to a list
     that only accepting terms read, one taken from a list that only discarding
     terms read), when the traffic certainly does not match what changes, when
-    the filter certainly accepts it afterwards, or when it certainly did not
-    before and the filter alone decides. What tacctl cannot tell counts against
+    the filter certainly accepts it afterwards, or, for the answers of a
+    server only, when it certainly did not before and the filter alone decides.
+    Never for the login: a filter on `lo0` or a management port that alone
+    decides and does not accept the login from `--from` (or from the address
+    an apply connects from) means the device sees the login from another
+    address (a NAT, a VPN, a container), so the plan warns, judges the login
+    for any address, holds back what is not proved for every address and says
+    to plan with `--from <the address the device sees>`. What tacctl cannot tell counts against
     the change: a match it does not model, the device's own address, a filter of
     a family it does not evaluate, the interfaces of a device whose login is not
     shown them. Two changes that are harmless alone and cut the login off
@@ -420,7 +426,8 @@ current behaviour; this file is where history lives.
     reports, the read-back after an apply's commit and its proofs judge the
     block statements alone, and the lines say `blocks only: N other
     differences left` (`no change; blocks only: N other differences left` for
-    a device whose blocks are right; the JSON has `blocks_only` and
+    a device whose blocks are right, also when it has no `snmp` statement at
+    all and no block states one; the JSON has `blocks_only` and
     `other_differences`). `--section` narrows the selection and must name a
     section with a block (exit 2 otherwise); `--differs` with it selects the
     devices whose blocks differ, and keeps a device whose block the pull has
@@ -431,10 +438,18 @@ current behaviour; this file is where history lives.
     `--backout` and for a WTI unit. A community a block owns whole still loses
     what the block does not state, with the same warning. The management
     filter's `permit-snmp` term carries the clients of an SNMP block too and
-    is not a block statement: when it would change, the plan warns and names
-    `--section mgmt-acl`; a client the plan adds that a filter of the device
-    on `lo0` or a management port may turn away is a warning that names that
-    filter (found by the device's own attachments, never by a name). The shape
+    is not a block statement: on a device that has that filter, when the term
+    would change and the plan types something of SNMP, the plan warns and
+    names `--section mgmt-acl` (never on a device with its own filters only,
+    nor on a plan that changes nothing of SNMP). On every Junos plan, with or without `--blocks`,
+    an SNMP client of the rendering or of a block that the device will have
+    after the plan is a warning that names the client and a filter of the
+    device on `lo0` or a management port (found by the device's own
+    attachments, never by a name) when the filter certainly accepted udp port
+    161 from it and would not certainly after the plan, or when the plan adds
+    the client and the filter does not certainly accept it; a client prefix
+    is accepted only when every address of it is, and nothing is held back
+    for SNMP. The shape
     of a blocks-only change is the hash of its own lines, and the back-out kept
     from the plan says it covers the blocks only (`blocks: yes` in the kept
     file, a line 0.2.30 reads past: the rollback to 0.2.30 converts nothing).

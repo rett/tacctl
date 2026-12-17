@@ -207,3 +207,30 @@ func TestApplyOfALoginThatIsNotShownTheInterfaces(t *testing.T) {
 		t.Errorf("an accepting term was not typed:\n%s", out)
 	}
 }
+
+// Behind a NAT the device sees the login from another address than the one
+// the apply connects from (127.0.0.1): the filter on lo0 does not accept
+// 127.0.0.1, so the removal of the entry the login really comes in by is held
+// back, the apply says that the device seems to see the login from another
+// address, and an entry added to the list is still typed.
+func TestApplyBehindANAT(t *testing.T) {
+	nat := "set policy-options prefix-list mgmt-hosts 203.0.113.5/32\nset policy-options prefix-list mgmt-hosts 198.51.100.0/24\n" +
+		lkRE + "t1 from source-prefix-list mgmt-hosts\n" + lkRE + "t1 then accept\n" + lkLo0
+	b := lockoutBox(t, nat)
+	check, apply := b.applyBlock("policy-options", "absent policy-options prefix-list mgmt-hosts 203.0.113.5/32\n")
+	for what, text := range map[string]string{"--check": check, "the apply": apply} {
+		text = strings.Join(strings.Fields(text), " ")
+		for _, want := range []string{"seems to see your login from another address than 127.0.0.1", "the address this apply connects from", "does not accept a login from it",
+			"plan with --from <the address the device sees>", "held back, not typed"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s does not say %q:\n%s", what, want, text)
+			}
+		}
+	}
+	if !strings.Contains(b.committed(), "mgmt-hosts 203.0.113.5/32") {
+		t.Errorf("the entry the login comes in by was removed:\n%s", apply)
+	}
+	if _, out := b.applyBlock("policy-options", "set policy-options prefix-list mgmt-hosts 192.0.2.51/32\n"); !strings.Contains(b.committed(), "mgmt-hosts 192.0.2.51/32") {
+		t.Errorf("the entry added was not typed:\n%s", out)
+	}
+}

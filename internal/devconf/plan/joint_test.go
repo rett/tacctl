@@ -92,9 +92,10 @@ func TestJointRefusesWhenItCannotTellAfterwards(t *testing.T) {
 	if fwHas(d.Warnings, "cannot tell whether the firewall filter") {
 		t.Errorf("the plan only warns: %q", d.Warnings)
 	}
-	// a login of the list: the 'except' term does not match it, the term is
-	// decided for it, and the plan is typed
+	// a login of the list, which the filter lets in: the 'except' term does
+	// not match it, the term is decided for it, and the plan is typed
 	o.From = "198.51.100.7"
+	dev = fwDevice(t, jp+"ops from source-address 203.0.113.0/24\n"+jp+"ops from source-address 198.51.100.0/24\n"+jp+"ops then accept\n"+jp+"rest then discard\n"+fwLo0)
 	d = jointPlan(t, dev, b, b, fwLists, fwLists, nil, o)
 	if len(lines(d, "firewall")) != 3 {
 		t.Errorf("an address the term decides: the plan types %q", lines(d, "firewall"))

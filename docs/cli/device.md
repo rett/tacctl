@@ -604,10 +604,12 @@ device config diff <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         block (`snmp` lines the block states, `system`, `policy-options`, `firewall`; Cisco:
         `snmp` and `system`): the rest of what tacctl renders (aaa, roles, mgmt-acl, tacctl's own
         SNMP settings) is not compared, and the device's heading says `blocks only: N other
-        differences left` (the JSON has `blocks_only` and `other_differences`). `--section`
-        narrows it further and must name a section with a block; `--differs` with it selects the
-        devices whose blocks differ, and keeps one whose block the pull has not read whole (a
-        block, a list or a filter added after the pull); not for a WTI unit
+        differences left` (the JSON has `blocks_only` and `other_differences`); a section is
+        missing only when a block statement is (a device with no `snmp` statement and no `snmp`
+        block is ok there). `--section` narrows it further and must name a section with a block;
+        `--differs` with it selects the devices whose blocks differ, and keeps one whose block the
+        pull has not read whole (a block, a list or a filter added after the pull); not for a WTI
+        unit
 
 device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vendor> | --stale
                    | --differs | --name <text> | --ip <addr|cidr|text>
@@ -636,11 +638,13 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         planned, guarded, backed out and proved, and nothing else of what tacctl renders is. A
         device whose blocks are right but that differs elsewhere reads `CONSISTENT: nothing to
         paste; blocks only: N other differences left`. The back-out kept from the plan says it
-        covers the blocks only. When the management filter's `permit-snmp` term (it carries the
-        clients of an SNMP block too) would change, `--blocks` leaves it and warns, naming
-        `--section mgmt-acl`; a client the plan adds that a filter of the device on `lo0` or a
-        management port may turn away is a warning that names that filter. Not with `--converge`
-        or `--backout`, not for a WTI unit; `--section` must name a section with a block
+        covers the blocks only. On a device that has the management filter, when its
+        `permit-snmp` term (it carries the clients of an SNMP block too) would change and the plan
+        types something of SNMP, `--blocks` leaves it and warns, naming `--section mgmt-acl`; an
+        SNMP client that a filter of the device on `lo0` or a management port may turn away after
+        the plan is warned of as without `--blocks`
+        (devices/configuration.md, "The SNMP pollers"). Not with `--converge` or `--backout`, not
+        for a WTI unit; `--section` must name a section with a block
     --converge
         Add the cleanup of a device with nothing else to paste: the region that removes the old
         servers and the like (a device with a first region gets that and a line to plan again after
@@ -663,7 +667,10 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         keep reachable: a removal that would take its ssh login (and NETCONF) away from a term of
         a filter applied on the device is refused (without it, or with something that is not an
         address, the plan warns and checks only the authentication servers; `apply` uses the
-        address of its connection and does not type the removal without it)
+        address of its connection and does not type the removal without it). A filter on `lo0`
+        or a management port that does not accept the address means the device sees your login
+        from another address (a NAT, a VPN, a container): the plan warns, judges the login for
+        any address and says to plan with `--from <the address the device sees>`
     --restore-point[=<fs>]
         (IOS and IOS-XE only) A restore point before the region, in a banner pair of its own: `copy
         running-config <fs>tacctl-<device>-<time>.cfg` on the file system named (`flash:`,

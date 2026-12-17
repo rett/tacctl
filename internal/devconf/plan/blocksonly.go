@@ -180,8 +180,11 @@ func selectSNMP(fam string, expected []devices.Section, scope string, r devconf.
 	}
 	// the state of the statements kept: a section with a difference of a block
 	// differs, one whose block statements are all there is ok (what the device
-	// holds beside them is not this selection's)
-	if kept.State == devconf.StateDiffers || kept.State == devconf.StateOK {
+	// holds beside them is not this selection's). A device with no snmp
+	// statement is missing only what a block states: with no difference of a
+	// block it is ok too.
+	missing := kept.State == devconf.StateMissing && countDifferences(kept.Lines) == 0
+	if kept.State == devconf.StateDiffers || kept.State == devconf.StateOK || missing {
 		kept.State = devconf.StateOK
 		if countDifferences(kept.Lines) > 0 {
 			kept.State = devconf.StateDiffers
@@ -275,11 +278,16 @@ const permitSNMPWarning = "the management filter's permit-snmp term would change
 // udp port 161 from the SNMP clients (devices/juniper.go).
 const snmpPermitTerm = " term permit-snmp "
 
-// mgmtPermitSNMPChanges reports whether the comparison of the management
-// filter has a difference in the permit-snmp term.
+// mgmtPermitSNMPChanges reports whether the device has tacctl's management
+// filter (a term of it is on the device) and its comparison has a difference
+// in the permit-snmp term. A device without the filter (its own filters on
+// lo0, or none) has no such term to leave.
 func mgmtPermitSNMPChanges(results []devconf.SectionResult) bool {
+	onDevice := func(l devconf.DiffLine) bool {
+		return (l.Op == devconf.OpSame || l.Op == devconf.OpExtra) && strings.HasPrefix(l.Text, "set firewall ") && strings.Contains(l.Text, " term ")
+	}
 	for _, r := range results {
-		if r.Name != devconf.SectionMgmtACL {
+		if r.Name != devconf.SectionMgmtACL || r.State == devconf.StateMissing || !slices.ContainsFunc(r.Lines, onDevice) {
 			continue
 		}
 		for _, l := range r.Lines {

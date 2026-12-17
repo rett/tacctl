@@ -179,8 +179,9 @@ func TestRemovalLeavesAWiderEntryAndSaysSo(t *testing.T) {
 func TestRemovalNeverEmptiesAListTheConfigurationUses(t *testing.T) {
 	rend := poRendering(nil, poRemoval("mgmt-hosts", "192.0.2.51/32"))
 	only := "set policy-options prefix-list mgmt-hosts 192.0.2.51/32\n"
-	// used by a filter: refused, with the reason and a way out
-	d := absPlan(t, only+mgmtFilter, Options{From: "192.0.2.200"}, rend)
+	// used by a filter: refused, with the reason and a way out (a login
+	// the filter accepts would come from the entry itself)
+	d := absPlan(t, only+mgmtFilter, Options{}, rend)
 	notTyped(t, d, "a used list")
 	if !hasWarning(d, "no entry", "use it", "mgmt-hosts") {
 		t.Errorf("warnings: %q", d.Warnings)
@@ -202,7 +203,7 @@ func TestRemovalNeverEmptiesAListTheConfigurationUses(t *testing.T) {
 
 func TestRemovalCountsWhatThePlanAddsToTheList(t *testing.T) {
 	rend := poRendering([]string{"mgmt-hosts 192.0.2.60/32"}, poRemoval("mgmt-hosts", "192.0.2.51/32"))
-	d := absPlan(t, "set policy-options prefix-list mgmt-hosts 192.0.2.51/32\n"+mgmtFilter, Options{From: "192.0.2.60"}, rend)
+	d := absPlan(t, "set policy-options prefix-list mgmt-hosts 192.0.2.51/32\n"+mgmtFilter, Options{}, rend)
 	if got := removalLines(d); len(got) != 1 {
 		t.Fatalf("the list has the new entry: %q %q", got, d.Warnings)
 	}
@@ -239,10 +240,12 @@ func TestRemovalRefusesWhatLocksOutTheAddressYouComeFrom(t *testing.T) {
 	if got := removalLines(d); len(got) != 1 {
 		t.Errorf("another address: %q %q", got, d.Warnings)
 	}
-	// an address the filter did not accept to begin with
+	// an address the filter does not accept now: a login that works comes
+	// from another address (a NAT), and the removal is not proved for it
 	d = absPlan(t, dev, Options{From: "203.0.113.7"}, rend)
-	if got := removalLines(d); len(got) != 1 {
-		t.Errorf("an address the filter turned away anyway: %q %q", got, d.Warnings)
+	notTyped(t, d, "an address the filter turns away")
+	if !hasWarning(d, "protect-re", "another address than 203.0.113.7", "does not accept a login from it", "--from <the address the device sees>") {
+		t.Errorf("an address the filter turns away: %q", d.Warnings)
 	}
 	// a wider entry of the list still accepts it
 	d = absPlan(t, dev+"set policy-options prefix-list mgmt-hosts 192.0.2.0/24\n", Options{From: "192.0.2.51"}, rend)
@@ -343,7 +346,7 @@ func TestRemovalReadsTheTermsInOrder(t *testing.T) {
 		"set firewall family inet filter protect-re term allow then accept\n" +
 		"set interfaces lo0 unit 0 family inet filter input protect-re\n"
 	rend3 := poRendering(nil, poRemoval("blocked", "192.0.2.51/32"))
-	d = absPlan(t, dev3+"set policy-options prefix-list blocked 192.0.2.77/32\n", Options{From: "192.0.2.77"}, rend3)
+	d = absPlan(t, dev3+"set policy-options prefix-list blocked 192.0.2.77/32\n", Options{From: "192.0.2.88"}, rend3)
 	if got := removalLines(d); len(got) != 1 {
 		t.Errorf("an except list: %q %q", got, d.Warnings)
 	}
