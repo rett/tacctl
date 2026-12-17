@@ -110,7 +110,7 @@ func (p *RollbackPlan) planBlocksSince0231() error {
 	}
 	var snmpText = map[string]string{}
 	for _, l := range levels {
-		for _, b := range []string{blocks.BlockPolicyOptions, blocks.BlockSNMP} {
+		for _, b := range []string{blocks.BlockPolicyOptions, blocks.BlockFirewall, blocks.BlockSNMP} {
 			data, err := st.Read(l.level, blocks.VendorJuniper, b)
 			if err != nil {
 				if err == blocks.ErrNotFound {
@@ -128,6 +128,8 @@ func (p *RollbackPlan) planBlocksSince0231() error {
 			case blocks.BlockPolicyOptions:
 				c.lines = describePolicyOptions(text)
 				c.absents = countAbsent(text, "policy-options")
+			case blocks.BlockFirewall:
+				c.lines = describeFirewall(text)
 			case blocks.BlockSNMP:
 				conv, adds, lines, whole := commentOutAdds(text)
 				if adds == 0 {
@@ -162,7 +164,7 @@ func (p *RollbackPlan) planBlocksSince0231() error {
 		}
 		var keep, gone []string
 		for _, b := range cur {
-			if b == blocks.BlockPolicyOptions || (b == blocks.BlockSNMP && moved[label]) {
+			if b == blocks.BlockPolicyOptions || b == blocks.BlockFirewall || (b == blocks.BlockSNMP && moved[label]) {
 				gone = append(gone, b)
 				continue
 			}
@@ -258,7 +260,7 @@ func (p *RollbackPlan) addBlocksSince0231() {
 	}
 
 	var lines []string
-	lines = append(lines, target+" refuses what these blocks state (an add line of an snmp block, the policy-options block), so it is taken out of what tacctl manages:")
+	lines = append(lines, target+" refuses what these blocks state (an add line of an snmp block, the policy-options and firewall blocks), so it is taken out of what tacctl manages:")
 	absent := false
 	for _, c := range p.blockFiles {
 		lines = append(lines, "  "+c.label+", "+c.block+": "+c.summary())
@@ -297,7 +299,7 @@ func blockListTail(l blockListEdit) string {
 
 func (c blockFileConv) summary() string {
 	switch {
-	case c.block == blocks.BlockPolicyOptions:
+	case c.block == blocks.BlockPolicyOptions || c.block == blocks.BlockFirewall:
 		return "moved out of the store"
 	case c.conv == nil:
 		return c.lineCounts() + ", the block states nothing else: moved out of the store"
@@ -500,6 +502,41 @@ func commentOutAdds(text string) (out string, adds int, lines []string, whole bo
 		b.WriteString(raw)
 	}
 	return b.String(), adds, lines, stated == 0
+}
+
+// describeFirewall names the filters a firewall block holds and the terms,
+// never more (a block can hold many).
+func describeFirewall(text string) []string {
+	var order []string
+	terms := map[string]map[string]bool{}
+	var dels int
+	for _, raw := range strings.Split(text, "\n") {
+		f := strings.Fields(raw)
+		if len(f) >= 6 && f[1] == "firewall" && f[2] == "family" && f[4] == "filter" {
+			k := f[3] + " " + f[5]
+			switch f[0] {
+			case "set":
+				if terms[k] == nil {
+					terms[k] = map[string]bool{}
+					order = append(order, k)
+				}
+				if len(f) >= 8 && f[6] == "term" {
+					terms[k][f[7]] = true
+				}
+			case "delete":
+				dels++
+			}
+		}
+	}
+	var out []string
+	for _, k := range order {
+		n := len(terms[k])
+		out = append(out, "filter "+strings.Split(k, " ")[1]+" ("+strings.Split(k, " ")[0]+"): "+strconv.Itoa(n)+" "+plural(n, "term", "terms"))
+	}
+	if dels > 0 {
+		out = append(out, strconv.Itoa(dels)+" delete "+plural(dels, "line", "lines")+" (not managed on the device)")
+	}
+	return out
 }
 
 // describePolicyOptions names the lists a policy-options block holds and the
