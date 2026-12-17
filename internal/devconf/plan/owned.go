@@ -674,6 +674,31 @@ func (c *Class) canSee(path []string) (bool, ClassRule) {
 	return c.allows(r.Bits), r
 }
 
+// shows reports whether the class is shown the hierarchy: the interfaces, the
+// firewall and the policy-options take their own bit or its control bit, the
+// authentication servers the bits of their rows. A nil class is shown
+// everything.
+func (c *Class) shows(hierarchy string) bool {
+	bit, ok := map[string]string{devconf.HierarchyInterfaces: "interface", devconf.HierarchyFirewall: "firewall", devconf.HierarchyPolicy: "routing"}[hierarchy]
+	if !ok {
+		seen, _ := c.canSee([]string{"system", "tacplus-server"})
+		return seen
+	}
+	return c.allows([]string{bit}) || c.allows([]string{bit + "-control"})
+}
+
+// Unseen are the hierarchies the lock-out guard reads that the class is not
+// shown.
+func (c *Class) Unseen() []string {
+	var out []string
+	for _, h := range []string{devconf.HierarchyInterfaces, devconf.HierarchyFirewall, devconf.HierarchyPolicy, devconf.HierarchyAAA} {
+		if !c.shows(h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // --- pattern helpers ---------------------------------------------------------------
 
 // matchPrefix matches a pattern against the start of a path. '$' captures

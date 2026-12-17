@@ -253,10 +253,7 @@
   },
   "skipped": [],
   "withheld": [],
-  "warnings": [
-    "no usable --from address was given: whether the firewall filters that use the prefix list mgmt-hosts still accept the address you are logged in from was not checked (--from \u003caddress\u003e); apply checks it with the address it connects from",
-    "no usable --from address was given: whether the firewall filter edge-in (applied on ge-0/0/1 unit 0 family inet input) still accepts the address you are logged in from was not checked (--from \u003caddress\u003e); apply checks it with the address it connects from"
-  ],
+  "warnings": [],
   "confirm_timeout": 5,
   "holds_secret": false,
   "converge": true,

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -22,11 +23,13 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/rett/tacctl/internal/conf"
 	"github.com/rett/tacctl/internal/devconf"
 	"github.com/rett/tacctl/internal/devconf/batch"
 	"github.com/rett/tacctl/internal/devconf/plan"
 	"github.com/rett/tacctl/internal/devices"
 	"github.com/rett/tacctl/internal/devreg"
+	"github.com/rett/tacctl/internal/policy"
 )
 
 // planSections are the sections a plan may name (--section): break-glass is
@@ -604,6 +607,57 @@ func (inv *invocation) policyVisible(vendor string, expected []devices.Section, 
 	}
 	v := c.Sees(devconf.SectionPolicyOptions)
 	return &v
+}
+
+// readerUnseen are the hierarchies the lock-out guard reads (the interfaces, the
+// firewall, the policy-options, the authentication servers) that the login a
+// pull or an apply reads under is not shown, as far as the rendering says it:
+// the class of the person's own login has not the permission, or its group's
+// deny-configuration names the hierarchy. What the read of a device lacks of
+// them may be there. A local account's class is not known: nothing is said.
+func (inv *invocation) readerUnseen(vendor string, expected []devices.Section, local bool) []string {
+	if vendor != "juniper" || local {
+		return nil
+	}
+	m, err := inv.model()
+	if err != nil {
+		return nil
+	}
+	u := m.User(inv.sudoUser())
+	if u == nil {
+		return nil
+	}
+	var out []string
+	if c := inv.callerClass(expected); c != nil {
+		out = c.Unseen()
+	}
+	denied := policy.JunosSet(inv.app.Conf(), u.Group, conf.JunosDenyConfiguration)
+	for _, h := range []struct {
+		name  string
+		paths []string
+	}{
+		{devconf.HierarchyInterfaces, []string{"interfaces"}},
+		{devconf.HierarchyFirewall, []string{"firewall"}},
+		{devconf.HierarchyPolicy, []string{"policy-options"}},
+		{devconf.HierarchyAAA, []string{"tacplus-server", "radius-server"}},
+	} {
+		if !slices.Contains(out, h.name) && slices.ContainsFunc(denied, func(pattern string) bool {
+			return slices.ContainsFunc(h.paths, func(path string) bool { return denies(pattern, path) })
+		}) {
+			out = append(out, h.name)
+		}
+	}
+	return out
+}
+
+// denies reports whether a deny-configuration pattern may hide a part of the
+// hierarchy: it names it, or it matches its name as a regular expression.
+func denies(pattern, hierarchy string) bool {
+	if strings.Contains(pattern, hierarchy) {
+		return true
+	}
+	re, err := regexp.Compile(pattern)
+	return err != nil || re.MatchString(hierarchy)
 }
 
 // --- the output ----------------------------------------------------------------------

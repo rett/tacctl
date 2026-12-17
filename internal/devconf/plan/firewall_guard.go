@@ -27,7 +27,7 @@ func fwPrefixes(stmts []string, lists filtereval.Lists) []netip.Prefix {
 	var out []netip.Prefix
 	for _, s := range stmts {
 		for _, w := range splitTokens(s) {
-			if pf, err := netip.ParsePrefix(w); err == nil {
+			if pf, err := netip.ParsePrefix(w); err == nil && pf.Bits() > 0 {
 				out = append(out, pf)
 			}
 		}
@@ -38,13 +38,9 @@ func fwPrefixes(stmts []string, lists filtereval.Lists) []netip.Prefix {
 	return out
 }
 
-// firewallGuard says where the filter is applied and what the plan leaves it
-// with (a term that is never reached, ssh from every address), and returns the
-// reason to hold the filter's lines back when it cannot work the filter out
-// after the plan or, for an apply, when the address tacctl reaches the device
-// from is not known; "" otherwise.
-func (p *planner) firewallGuard(o *secOut, fromGiven bool, lists fwListSet, wf, df *fwmFilter, lines []Line, refs *devconf.FirewallRefs) string {
-	key := filtereval.Key{Family: wf.fam, Name: wf.name}
+// firewallWhere says where the filter is applied and what the plan leaves it
+// with: a term that is never reached, ssh from every address.
+func (p *planner) firewallWhere(o *secOut, lists fwListSet, wf, df *fwmFilter, lines []Line, refs *devconf.FirewallRefs) {
 	var stmts []string
 	for _, t := range df.terms {
 		stmts = append(stmts, t.lines...)
@@ -53,62 +49,35 @@ func (p *planner) firewallGuard(o *secOut, fromGiven bool, lists fwListSet, wf, 
 	before := ParseJunos(strings.Join(stmts, "\n"))
 	after := &JunosConfig{stmts: slices.Clone(before.stmts)}
 	if err := after.Apply(lines); err != nil {
-		return "tacctl cannot work out the filter as it would be after the plan (" + err.Error() + "), so what it does with your login cannot be checked"
+		return // the lock-out guard holds the lines back for it
 	}
 	fwShadow(o, wf, df, after.Statements())
-	ats := devconf.FirewallAttachments(refs, wf.fam, wf.name)
-	for _, l := range refs.MayApply(wf.name) {
-		ats = append(ats, filtereval.Attachment{Kind: filtereval.Other, Stmt: l.Where})
-	}
+	key := filtereval.Key{Family: wf.fam, Name: wf.name}
+	ats := p.places(refs.Attach, refs.MayAttach, key)
 	if len(ats) == 0 {
 		o.why = appendNew(o.why, "the filter "+wf.name+" ("+wf.fam+") is applied nowhere on this device: it filters nothing, whatever the plan changes in it")
-		return ""
+		return
 	}
-	var where []string
-	for _, at := range ats {
-		where = append(where, fwWhere(at))
-	}
-	o.why = appendNew(o.why, "the filter "+wf.name+" ("+wf.fam+") is applied on "+strings.Join(where, "; "))
+	o.why = appendNew(o.why, "the filter "+wf.name+" ("+wf.fam+") is applied on "+wheres(ats))
 
-	fb := filtereval.Parse(before.Statements())[key]
-	fa := filtereval.Parse(after.Statements())[key]
-	if fb == nil || fa == nil {
-		return "the filter has no term tacctl can read, so what it does with your login cannot be checked"
-	}
+	// the login accepted from everywhere is no refusal: it is said
+	fb, fa := filtereval.Parse(before.Statements())[key], filtereval.Parse(after.Statements())[key]
 	pre := fwPrefixes(append(before.Statements(), after.Statements()...), lists.after)
+	i := slices.IndexFunc(probes, func(s string) bool {
+		a := netip.MustParseAddr(s)
+		return filtereval.Sees(wf.fam, a) && !slices.ContainsFunc(pre, func(pf netip.Prefix) bool { return pf.Contains(a) })
+	})
+	if i < 0 {
+		return
+	}
+	fl := flow{peer: netip.MustParseAddr(probes[i]), proto: filtereval.ProtoTCP, port: 22, peerOpens: true}
 	for _, at := range ats {
-		w := fwWhere(at)
-		// the login accepted from everywhere is no refusal: it is said
-		var probe netip.Addr
-		for _, s := range probes {
-			a := netip.MustParseAddr(s)
-			if a.Is4() != (wf.fam == "inet") || slices.ContainsFunc(pre, func(pf netip.Prefix) bool { return pf.Contains(a) }) {
-				continue
-			}
-			probe = a
-			break
-		}
-		if probe.IsValid() {
-			pk := filtereval.Packet{Addr: probe, Role: filtereval.Source, Proto: filtereval.ProtoTCP, DstPort: 22, TCP: filtereval.TCPInitial}
-			if at.Output {
-				pk.Role = filtereval.Destination
-			}
-			vb, va := fb.Judge(pk, lists.before), fa.Judge(pk, lists.after)
-			if !vb.Aborted && !va.Aborted && vb.Answer != filtereval.Accepted && va.Answer == filtereval.Accepted {
-				o.warnings = appendNew(o.warnings, fmt.Sprintf("after this plan the firewall filter %s (applied on %s) accepts ssh (tcp port 22) from every address, %s included: check that is meant",
-					wf.name, w, probe))
-			}
+		pk := fl.packets(at.Output)[0]
+		if fb.Judge(pk, lists.before).Answer != filtereval.Accepted && fa.Judge(pk, lists.after).Answer == filtereval.Accepted {
+			o.warnings = appendNew(o.warnings, fmt.Sprintf("after this plan the firewall filter %s (applied on %s) accepts ssh (tcp port 22) from every address, %s included: check that is meant",
+				wf.name, at.Where(), fl.peer))
 		}
 	}
-	if !fromGiven {
-		why := "no usable --from address was given: whether the firewall filter " + wf.name + " (applied on " + strings.Join(where, "; ") +
-			") still accepts the address you are logged in from was not checked"
-		if p.opt.Apply {
-			return "the address tacctl reaches the device from is not known, so " + strings.TrimPrefix(why, "no usable --from address was given: ")
-		}
-		o.warnings = appendNew(o.warnings, why+" (--from <address>); apply checks it with the address it connects from")
-	}
-	return ""
 }
 
 // fwShadow warns of a new term that stands after a term that matches every
@@ -127,7 +96,7 @@ func fwShadow(o *secOut, wf, df *fwmFilter, after []string) {
 			for _, l := range e.lines {
 				k, w := fwKind(l)
 				from = from || k == "from"
-				ends = ends || k == "then" && blocks.IsTerminating(w) && w != "next term"
+				ends = ends || k == "then" && blocks.EndsTerm(w) && w != "next term"
 			}
 			if !from && ends {
 				o.warnings = appendNew(o.warnings, "the term "+t.name+" of the firewall filter "+wf.name+" ("+wf.fam+") stands after the term "+e.name+
@@ -136,14 +105,6 @@ func fwShadow(o *secOut, wf, df *fwmFilter, after []string) {
 			}
 		}
 	}
-}
-
-// fwWhere is an attachment in words.
-func fwWhere(at filtereval.Attachment) string {
-	if at.Kind == filtereval.Other {
-		return "a statement tacctl does not read as an application ('" + strings.TrimPrefix(at.Stmt, "set ") + "')"
-	}
-	return at.Where()
 }
 
 // fwKindWords says what the place means for the traffic the filter sees.

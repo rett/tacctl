@@ -312,7 +312,8 @@ func TestFirewallNotesSayWhatTheFilterDoes(t *testing.T) {
 	filter := "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts\n" +
 		"set firewall family inet filter edge-in term allow-mgmt then accept\n"
 	for _, c := range []struct{ name, device, want string }{
-		{"nowhere", filter, "defined on this device and applied to no interface: it filters nothing"},
+		{"nowhere", filter + "set interfaces me0 unit 0 family inet address 192.0.2.10/24\n", "defined on this device and applied to no interface: it filters nothing"},
+		{"no interface is shown", filter, "cannot be told: the login of the pull was not shown the interfaces"},
 		{"irb", filter + "set interfaces irb unit 100 family inet filter input edge-in\n", "a data interface"},
 		{"physical", filter + "set interfaces ge-0/0/1 unit 0 family inet filter input edge-in\n", "a data interface"},
 		{"lo0", filter + "set interfaces lo0 unit 0 family inet filter input edge-in\n", ""},

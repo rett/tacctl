@@ -507,7 +507,9 @@ func (c *junosCtx) section(x stmt) string {
 		if len(p) >= 5 && p[1] == "family" && p[3] == "filter" && c.filters[p[4]] {
 			return SectionMgmtACL
 		}
-		if c.fw && len(p) >= 5 && p[1] == "family" && p[3] == "filter" && c.fwFilters[p[2]+" "+p[4]] {
+		// of a filter the block names, in the form with the family or in the
+		// older one without it (family inet)
+		if fam, name := firewallFilter(p); c.fw && name != "" && !c.filters[name] && c.fwFilters[fam+" "+name] {
 			return SectionFirewall
 		}
 	case p[0] == "interfaces":
@@ -612,7 +614,7 @@ func maskedText(lines []string) bool {
 }
 
 // junosExtract is Extract for Junos.
-func junosExtract(raw string, expected []devices.Section, visible *bool) (Extracted, error) {
+func junosExtract(raw string, expected []devices.Section, visible *bool, unseen []string) (Extracted, error) {
 	text := cleanText(raw)
 	lines := strings.Split(text, "\n")
 	for _, l := range lines {
@@ -738,11 +740,12 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 	}
 	ext := Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got), PolicyLists: lists,
 		Removals: removalStems(expected, lb)}
+	facts := readingOf(got, unseen)
 	if c.policy {
-		ext.Refs = collectRefs(got, refLists(expected))
+		ext.Refs = collectRefs(got, refLists(expected), facts)
 	}
 	if c.fw {
-		ext.FWRefs = collectFirewallRefs(got, firewallFiltersOf(expected))
+		ext.FWRefs = collectFirewallRefs(got, firewallFiltersOf(expected), firewallListsOf(expected), facts)
 	}
 	return ext, nil
 }

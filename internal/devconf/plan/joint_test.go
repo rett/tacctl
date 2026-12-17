@@ -7,13 +7,12 @@ package plan
 // each fails without the part of the judgement it names.
 
 import (
-	"net/netip"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rett/tacctl/internal/devconf"
-	"github.com/rett/tacctl/internal/devconf/filtereval"
 	"github.com/rett/tacctl/internal/devices"
 )
 
@@ -74,32 +73,6 @@ func backoutOf(d Delta, hierarchy string) []string {
 		}
 	}
 	return out
-}
-
-func TestFwLostTable(t *testing.T) {
-	hit := func(term string, sure bool) filtereval.Hit { return filtereval.Hit{Term: term, Sure: sure} }
-	v := func(a filtereval.Answer, hits ...filtereval.Hit) filtereval.Verdict {
-		return filtereval.Verdict{Answer: a, Hits: hits, Why: "x"}
-	}
-	for _, c := range []struct {
-		name          string
-		before, after filtereval.Verdict
-		lost          bool
-	}{
-		{"accepted and still accepted", v(filtereval.Accepted, hit("a", true)), v(filtereval.Accepted, hit("a", true)), false},
-		{"accepted, then certainly not", v(filtereval.Accepted, hit("a", true)), v(filtereval.NotAccepted), true},
-		{"accepted, then cannot tell", v(filtereval.Accepted, hit("a", true)), v(filtereval.CannotTell, hit("a", true)), true},
-		{"may be accepted, then certainly not", v(filtereval.CannotTell, hit("a", false)), v(filtereval.NotAccepted), true},
-		{"may be accepted and nothing changed", v(filtereval.CannotTell, hit("a", false)), v(filtereval.CannotTell, hit("a", false)), false},
-		{"may be accepted by another term", v(filtereval.CannotTell, hit("a", false)), v(filtereval.CannotTell, hit("b", false)), true},
-		{"was not accepted", v(filtereval.NotAccepted), v(filtereval.NotAccepted), false},
-		{"not accepted, then accepted", v(filtereval.NotAccepted), v(filtereval.Accepted, hit("a", true)), false},
-		{"may be accepted, then accepted", v(filtereval.CannotTell, hit("a", false)), v(filtereval.Accepted, hit("a", true)), false},
-	} {
-		if _, lost := fwLost(c.before, c.after); lost != c.lost {
-			t.Errorf("%s: lost is %v, want %v", c.name, lost, c.lost)
-		}
-	}
 }
 
 // 1: after the plan the filter is no longer certain to accept the login (a
@@ -304,17 +277,24 @@ func TestJointCountsADeactivatedEntryAsAbsent(t *testing.T) {
 }
 
 // What a hold leaves behind must still commit: a term that stays and reads a
-// list that only the lines held back would have created is held too.
+// list that only the lines held back would have created is held too. (The plan
+// has more removals from the filter's lists than are told apart, so all that
+// touches edge-in is held, the new list's entry with it.)
 func TestJointHoldsATermWhoseListIsNoLongerCreated(t *testing.T) {
-	dev := fwDevice(t, jp+"a from source-prefix-list mgmt-hosts\n"+jp+"a then accept\n"+jp+"rest then discard\n"+
+	var many strings.Builder
+	var rms []devices.Removal
+	for i := range 70 {
+		pf := fmt.Sprintf("10.0.%d.0/24", i)
+		many.WriteString("set policy-options prefix-list mgmt-hosts " + pf + "\n")
+		rms = append(rms, poRemoval("mgmt-hosts", pf))
+	}
+	dev := fwDevice(t, many.String()+jp+"a from source-prefix-list mgmt-hosts\n"+jp+"a then accept\n"+jp+"rest then discard\n"+
 		"set firewall family inet filter edge-two term x then accept\n"+fwLo0)
-	pulled := "set firewall family inet filter edge-two term x then accept\n"
-	b := jp + "n1 from source-prefix-list newlist\n" + jp + "n1 then discard\ninsert firewall family inet filter edge-in term n1 before term a\n" +
-		"set firewall family inet filter edge-two term y from source-prefix-list newlist\n" +
+	two := "set firewall family inet filter edge-two term y from source-prefix-list newlist\n" +
 		"set firewall family inet filter edge-two term y then accept\ninsert firewall family inet filter edge-two term y before term x\n"
+	b := jp + "n1 from source-prefix-list newlist\n" + jp + "n1 then discard\ninsert firewall family inet filter edge-in term n1 before term a\n" + two
 	l := "set policy-options prefix-list newlist 198.51.100.7/32\n"
-	// the pull read newlist: the device has no entry of it
-	d := jointPlan(t, dev, pulled+b, pulled+b, fwLists+"set policy-options prefix-list newlist 192.0.2.99/32\n", l, nil, jointOpt)
+	d := jointPlan(t, dev, b, b, fwLists+l, l, rms, jointOpt)
 	if got := typedLines(d); len(got) != 0 {
 		t.Errorf("the plan types %q", got)
 	}
@@ -324,27 +304,11 @@ func TestJointHoldsATermWhoseListIsNoLongerCreated(t *testing.T) {
 	if !heldWith(d, "edge-in", "could be cut off") {
 		t.Errorf("withheld %q", d.Withheld)
 	}
-}
 
-// A filter the model cannot read, before or after, is no excuse: it is a
-// refusal, with the filter's own words.
-func TestLossOfRefusesAFilterItCannotRead(t *testing.T) {
-	stmts := []string{
-		"set firewall family inet filter edge-in term a from source-address 198.51.100.0/24",
-		"set firewall family inet filter edge-in term a then accept",
-	}
-	key := filtereval.Key{Family: "inet", Name: "edge-in"}
-	ok := filtereval.Parse(stmts)[key]
-	unsure := filtereval.Parse(append(slices.Clone(stmts), "deactivate firewall family inet filter edge-in"))[key]
-	ats := filtereval.Attachments([]string{"set interfaces lo0 unit 0 family inet filter input edge-in"}, "edge-in")
-	fl := []flow{{what: "the login", peer: netip.MustParseAddr("198.51.100.7"), proto: filtereval.ProtoTCP, port: 22, peerOpens: true}}
-	if why := lossOf(key, ats, fl, ok, ok, nil, nil); why != "" {
-		t.Errorf("a filter that does not change: %q", why)
-	}
-	if why := lossOf(key, ats, fl, unsure, ok, nil, nil); !strings.Contains(why, "cannot tell what the firewall filter edge-in") || !strings.Contains(why, "a deactivate line covers") {
-		t.Errorf("unreadable before: %q", why)
-	}
-	if why := lossOf(key, ats, fl, ok, unsure, nil, nil); !strings.Contains(why, "after the plan") {
-		t.Errorf("unreadable after: %q", why)
+	// without them the discarding term alone is to blame: the list is created
+	// and the other filter's term is typed
+	d = jointPlan(t, dev, b, b, fwLists+l, l, nil, jointOpt)
+	if got := typedLines(d); len(got) != 4 || !slices.Contains(got, strings.TrimSpace(l)) || slices.ContainsFunc(got, func(x string) bool { return strings.Contains(x, "edge-in") }) {
+		t.Errorf("the plan types %q", got)
 	}
 }

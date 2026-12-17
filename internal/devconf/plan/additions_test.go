@@ -47,7 +47,7 @@ func TestAdditionGuardHoldsAnEntryThatTurnsTheLoginIntoADiscard(t *testing.T) {
 	if got := lines(d, "policy-options"); len(got) != 0 {
 		t.Errorf("the plan types %q", got)
 	}
-	if !fwHas(d.Withheld, additionHeldPrefix) || !fwHas(d.Withheld, "could be cut off") || !fwHas(d.Withheld, "would not after the addition") ||
+	if !fwHas(d.Withheld, additionHeldPrefix) || !fwHas(d.Withheld, "could be cut off") || !fwHas(d.Withheld, "would not after this plan") ||
 		!fwHas(d.Withheld, "lo0 unit 0 family inet input") {
 		t.Errorf("withheld %q", d.Withheld)
 	}

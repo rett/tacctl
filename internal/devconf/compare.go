@@ -88,6 +88,9 @@ type Options struct {
 	// PolicyVisible is Extracted.PolicyVisible, from the caller: the text
 	// cannot say what the login could see.
 	PolicyVisible *bool
+	// Unseen are the hierarchies the login is known not to be shown
+	// (Reading.Unseen), from the caller.
+	Unseen []string
 }
 
 // Extract returns the managed sections of a device's configuration
@@ -129,7 +132,7 @@ func ExtractWith(vendor, raw string, opt Options) (Extracted, error) {
 	}
 	switch fam {
 	case FamilyJunos:
-		ext, err := junosExtract(raw, opt.Expected, opt.SecretsVisible)
+		ext, err := junosExtract(raw, opt.Expected, opt.SecretsVisible, opt.Unseen)
 		if err == nil {
 			ext.Hostname = JunosHostName(raw)
 			ext.PolicyVisible = opt.PolicyVisible

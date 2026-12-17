@@ -23,7 +23,8 @@ func eval(t *testing.T, stmts []string, name string, addr string, role Role, ls 
 	f := Parse(stmts)
 	for k, v := range f {
 		if k.Name == name {
-			return v.Eval(netip.MustParseAddr(addr), role, ls)
+			got := v.Judge(Packet{Addr: netip.MustParseAddr(addr), Role: role}, ls)
+			return got.Answer, got.Why
 		}
 	}
 	t.Fatalf("no filter %s", name)
@@ -237,6 +238,17 @@ func TestEvalDeactivated(t *testing.T) {
 			t.Errorf("%s: %s (%s), want %s", c.name, got, why, c.want)
 		}
 	}
+	// a term with nothing left in force may be no term, or one that accepts
+	// everything
+	for _, left := range []string{"term a then discard", "term a"} {
+		st := sets(left, "term z from source-address 203.0.113.0/24", "term z then accept")
+		if left != "term a" {
+			st = append(st, "deactivate firewall family inet filter F term a then discard")
+		}
+		if got, _ := eval(t, st, "F", "192.0.2.50", Source, Lists{}); got != CannotTell {
+			t.Errorf("%s, nothing in force: %s", left, got)
+		}
+	}
 	// an inactive condition makes the term wider: the answer follows
 	st := append(sets("term a from source-address 203.0.113.0/24", "term a then accept"), "deactivate firewall family inet filter F term a from source-address 203.0.113.0/24")
 	if got, _ := eval(t, st, "F", "192.0.2.50", Source, Lists{}); got != Accepted {
@@ -274,7 +286,7 @@ func TestAttachments(t *testing.T) {
 		{Data, "irb unit 100 family inet input", false},
 		{Data, "ge-0/0/1 unit 0 family inet output", false},
 		{Data, "ge-0/0/2 unit 0 family inet input", true},
-		{Other, "forwarding-options family inet filter input F", false},
+		{Other, "a statement tacctl does not read as an application ('forwarding-options family inet filter input F')", false},
 		{Management, "vme unit 0 family inet input", false},
 	}
 	if len(rows) != len(want) {

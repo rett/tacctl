@@ -30,12 +30,6 @@
 # plan --converge again.
 # Note: the filter edge-in (inet) is applied on ge-0/0/1 unit 0 family inet input, a data interface:
 # it also drops the traffic that passes through the device and that it does not accept.
-# WARNING: no usable --from address was given: whether the firewall filters that use the prefix list
-# mgmt-hosts still accept the address you are logged in from was not checked (--from <address>); apply
-# checks it with the address it connects from.
-# WARNING: no usable --from address was given: whether the firewall filter edge-in (applied on
-# ge-0/0/1 unit 0 family inet input) still accepts the address you are logged in from was not checked
-# (--from <address>); apply checks it with the address it connects from.
 # The switch undoes this by itself in 5 minutes unless you type the one word after the check (see
 # below).
 # Paste over ssh, not the console; on a console paste at most twenty lines at a time and watch the

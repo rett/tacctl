@@ -7,11 +7,9 @@ package plan
 // port, and terms for other traffic beside them.
 
 import (
-	"net/netip"
 	"strings"
 	"testing"
 
-	"github.com/rett/tacctl/internal/devconf/filtereval"
 	"github.com/rett/tacctl/internal/devices"
 )
 
@@ -317,21 +315,5 @@ func TestRemovalTellsAUseFromAMention(t *testing.T) {
 	d = absPlan(t, both, Options{}, rend)
 	if got := removalLines(d); len(got) != 2 {
 		t.Errorf("no use: %q %q", got, d.Warnings)
-	}
-}
-
-// A list whose entries the plan cannot all read decides nothing, and a filter
-// that uses it is held (the earlier guards keep such a list away; this is the
-// second line).
-func TestLockoutHoldsAListItCannotRead(t *testing.T) {
-	stmts := strings.Split(strings.TrimSpace(fwFilter("inet", "protect-re", "source-prefix-list mgmt-hosts; protocol tcp; destination-port ssh|accept")), "\n")
-	k := filtereval.Key{Family: "inet", Name: "protect-re"}
-	c := &lockCtx{filters: filtereval.Parse(stmts), attach: []string{"set interfaces lo0 unit 0 family inet filter input protect-re"},
-		uses: map[filtereval.Key][]string{k: {"mgmt-hosts"}}, names: []filtereval.Key{k}, fromGiven: true,
-		flows: []flow{{what: "the login", peer: netip.MustParseAddr("192.0.2.51"), proto: filtereval.ProtoTCP, port: 22, peerOpens: true}}}
-	it := &remItem{path: []string{"policy-options", "prefix-list", "mgmt-hosts", "192.0.2.51/32"}}
-	unread := filtereval.Lists{"mgmt-hosts": {Known: false}}
-	if why := c.lockout(it, unread, unread.Clone(), &removalOut{}); !strings.Contains(why, "not all known") {
-		t.Errorf("a list that is not known: %q", why)
 	}
 }
