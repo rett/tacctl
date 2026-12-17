@@ -198,7 +198,7 @@ func TestBlockVerbsNameTheBlocksFormOfTheCheck(t *testing.T) {
 func TestBlocksOnlyApplyPullDiffers(t *testing.T) {
 	b := blocksBoxOn(t, true)
 	code, out, errs := b.apply("--pull", "--differs", "--blocks", "--check")
-	if code != 0 || !strings.Contains(out, "0 devices") || !strings.Contains(out, "skipped 1 (example-sw1)") || strings.Contains(out, "checked:") {
+	if code != 0 || !strings.Contains(out, "0 devices") || !strings.Contains(out, "skipped 1 (example-sw1)") || !strings.Contains(out, "the blocks of the fresh pull match what tacctl renders") || strings.Contains(out, "fresh pull matches") || strings.Contains(out, "checked:") {
 		t.Errorf("blocks right: %d\n%s\n%s", code, out, errs)
 	}
 	code, out, errs = b.apply("--pull", "--differs", "--check")

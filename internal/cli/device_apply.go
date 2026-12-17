@@ -1206,6 +1206,7 @@ func (c *applyCtl) leftAfterPull(sel selection, pulled, kept []devreg.Entry) {
 		}
 		if _, rerr := render.Expected(e); err == nil && rerr == nil && st == devconf.StaleOK {
 			c.chosen.skipped.afterPull = append(c.chosen.skipped.afterPull, e.Name)
+			c.chosen.skipped.blocksOnly = sel.blocks && sel.differs
 		} else {
 			c.chosen.skipped.notCompared = append(c.chosen.skipped.notCompared, e.Name)
 		}
