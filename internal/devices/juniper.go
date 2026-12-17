@@ -351,6 +351,13 @@ func JuniperVars(req Request, d Data) map[string]string {
 	for _, h := range systemHierarchies(d.Blocks.System) {
 		verify += "\n  show configuration " + h
 	}
+	// the policy-options block's lists
+	policyOptions := d.Blocks.policyOptionsLines(scope)
+	if d.Blocks.PolicyOptions != nil {
+		for _, h := range policyOptionsHierarchies(d.Blocks.PolicyOptions) {
+			verify += "\n  show configuration " + h
+		}
+	}
 	for _, g := range groups {
 		verify += "\n  show configuration system login user " + g.class
 	}
@@ -403,20 +410,24 @@ func JuniperVars(req Request, d Data) map[string]string {
 	if absent := d.Blocks.absentLines(scope); len(absent) > 0 {
 		snmpBlock += "\n" + strings.Join(absent, "\n")
 	}
+	if len(policyOptions) > 0 {
+		snmpBlock += "\n" + strings.Join(policyOptions, "\n")
+	}
 
 	return map[string]string{
-		"SERVER_IP":           serverIP,
-		"SECRET":              secret,
-		"TEMPLATE_USERS":      templateUsers,
-		"TACPLUS_CONFIG":      tacplus,
-		"RADIUS_CONFIG":       radius,
-		"MGMT_ACL_BLOCK":      mgmt,
-		"CLASS_COMMAND_RULES": classRules,
-		"VERIFY_COMMANDS":     verify,
-		"GROUP_SUMMARY":       summary.String(),
-		"SNMP_BLOCK":          snmpBlock,
-		"SNMP_STEP":           snmpStep,
-		"SYSTEM_BLOCK":        strings.Join(system, "\n"),
+		"SERVER_IP":            serverIP,
+		"SECRET":               secret,
+		"TEMPLATE_USERS":       templateUsers,
+		"TACPLUS_CONFIG":       tacplus,
+		"RADIUS_CONFIG":        radius,
+		"MGMT_ACL_BLOCK":       mgmt,
+		"CLASS_COMMAND_RULES":  classRules,
+		"VERIFY_COMMANDS":      verify,
+		"GROUP_SUMMARY":        summary.String(),
+		"SNMP_BLOCK":           snmpBlock,
+		"SNMP_STEP":            snmpStep,
+		"SYSTEM_BLOCK":         strings.Join(system, "\n"),
+		"POLICY_OPTIONS_BLOCK": strings.Join(policyOptions, "\n"),
 		"NETCONF_BLOCK": JuniperNetconf(NetconfInput{Restricted: d.Restricted, MgmtFilter: terms.Len() > 0,
 			State: d.Netconf.State, ConnectionLimit: d.Netconf.ConnectionLimit, RateLimit: d.Netconf.RateLimit}),
 		// Not a template variable: the authentication-order the notes name.

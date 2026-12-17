@@ -7,10 +7,11 @@ package devices
 // Nothing here reads a file: the renderers stay pure, and a batch shares the
 // resolved block between its devices.
 //
-// The Junos blocks are snmp and system (SNMP, System); the IOS blocks are
-// snmp and system (CiscoSNMP, CiscoSystem). A request renders the blocks of
-// its own vendor: a Cisco request reads CiscoSNMP and CiscoSystem and ignores
-// the rest, a Junos request reads SNMP and System and ignores the IOS ones,
+// The Junos blocks are snmp, system and policy-options (SNMP, System,
+// PolicyOptions); the IOS blocks are snmp and system (CiscoSNMP,
+// CiscoSystem). A request renders the blocks of its own vendor: a Cisco
+// request reads CiscoSNMP and CiscoSystem and ignores the rest, a Junos
+// request reads SNMP, System and PolicyOptions and ignores the IOS ones,
 // whatever Data.Blocks holds.
 
 import (
@@ -89,6 +90,32 @@ type Blocks struct {
 	// (blockOrigin). Nil is "not known" or "that layer has none".
 	ScopeSystem, DeviceSystem           *blocks.SystemBlock
 	ScopeCiscoSystem, DeviceCiscoSystem *blocks.IOSSystemBlock
+	// PolicyOptions is the Junos policy-options block: prefix lists whose
+	// entries are added when the device lacks them. Nil is "no block in
+	// force": the managed policy-options section is then not rendered at all.
+	// Nothing in it is secret. Its layers are Layers[blocks.BlockPolicyOptions].
+	PolicyOptions *blocks.PolicyOptionsBlock
+	// ScopePolicyOptions and DevicePolicyOptions are its layers as they were
+	// written, for the comment above each statement that names the block it
+	// comes from. Nil is "not known" or "that layer has none".
+	ScopePolicyOptions, DevicePolicyOptions *blocks.PolicyOptionsBlock
+	// Layers say, by the name of a block, which layers its resolved block is
+	// made of: the table that a block with no field of its own above is held
+	// in (policy-options; the next block adds a row to blocks.BlockTable and
+	// a key here, not a field). A block with no entry is the scope's alone.
+	Layers map[string]BlockLayer
+}
+
+// LayerOf is the layers the named block is made of: SNMPLayer and SystemLayer
+// for the two blocks that have a field, Layers for the others.
+func (b Blocks) LayerOf(block string) BlockLayer {
+	switch block {
+	case blocks.BlockSNMP:
+		return b.SNMPLayer
+	case blocks.BlockSystem:
+		return b.SystemLayer
+	}
+	return b.Layers[block]
 }
 
 // blockOrigin names the block a statement was written in, for the comment
@@ -178,6 +205,16 @@ func (b Blocks) absentLines(scope string) []string {
 		return out
 	}
 	return nil
+}
+
+// policyOptionsOrigins is the statement-to-block map of the policy-options
+// block (nil when it has no layer as written).
+func (b Blocks) policyOptionsOrigins() map[string]string {
+	if b.ScopePolicyOptions == nil && b.DevicePolicyOptions == nil {
+		return nil
+	}
+	return originsOf(blocks.PolicyOptionsStatements(b.ScopePolicyOptions), blocks.PolicyOptionsStatements(b.DevicePolicyOptions),
+		b.Scope, b.Device, blocks.VendorJuniper, blocks.BlockPolicyOptions)
 }
 
 func (b Blocks) ciscoSNMPOrigins() map[string]string {
@@ -296,6 +333,41 @@ func (b Blocks) snmpHead(scope string) string { return b.head(blocks.BlockSNMP, 
 func (b Blocks) ciscoSNMPHead(scope string) string {
 	h := b.head(blocks.BlockSNMP, b.SNMPLayer, scope)
 	return strings.ReplaceAll(h, " juniper show ", " cisco show ")
+}
+
+// policyOptionsStatements are the 'set' lines of the policy-options block, in
+// the order blocks.PolicyOptionsStatements gives them (none for no block).
+func (b Blocks) policyOptionsStatements() []string {
+	if b.PolicyOptions == nil {
+		return nil
+	}
+	return blocks.PolicyOptionsStatements(b.PolicyOptions)
+}
+
+// policyOptionsLines are the lines of the policy-options block in the
+// walkthrough: a comment that names the block, then its statements as live
+// lines. None when there is no block.
+func (b Blocks) policyOptionsLines(scope string) []string {
+	st := b.policyOptionsStatements()
+	if len(st) == 0 {
+		return nil
+	}
+	out := []string{"# " + b.head(blocks.BlockPolicyOptions, b.LayerOf(blocks.BlockPolicyOptions), scope) +
+		": prefix list entries, added where the device lacks them (nothing is removed)."}
+	if b.LayerOf(blocks.BlockPolicyOptions) == LayerScopeDevice {
+		st = withOrigins(st, b.policyOptionsOrigins(), "#")
+	}
+	return append(out, st...)
+}
+
+// policyOptionsHierarchies are the 'show configuration' arguments that read
+// back what the policy-options block states: each of its lists.
+func policyOptionsHierarchies(b *blocks.PolicyOptionsBlock) []string {
+	var out []string
+	for _, l := range b.Lists {
+		out = append(out, "policy-options prefix-list "+l.Name)
+	}
+	return out
 }
 
 // ciscoSystemHead is the head of the IOS system block's comment: the same

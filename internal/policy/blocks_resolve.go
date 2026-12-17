@@ -1,6 +1,6 @@
 package policy
 
-// The snmp and system blocks a device is rendered with (0.2.7, B3, B7 and
+// The snmp, system and policy-options blocks a device is rendered with (0.2.7, B3, B7 and
 // B8): the scope's file and the device's own, each when the manifest names
 // it and its file exists, held to the grammar at its layer, resolved (the
 // default layer has no file). A block with an error is never half rendered:
@@ -195,6 +195,49 @@ func ResolveSystemTexts(scope, device string, scopeText, deviceText []byte) (*bl
 	}
 	r := blocks.ResolveSystem(nil, sc, dv)
 	if !hasSystemStatement(r) {
+		return nil, BlockLayers{}, nil
+	}
+	return r, layers, nil
+}
+
+// ResolvePolicyOptionsBlock is the Junos policy-options block of a scope, and
+// of one device of it when device is not empty, as the renderers take it, with
+// the same rules as ResolveSystemBlock: nil when no layer has one in force, an
+// error (naming the scope or device and the verb that checks it) when a layer
+// cannot be rendered whole. The device's entries are added to the scope's; a
+// block of delete lines only renders nothing.
+func ResolvePolicyOptionsBlock(store *blocks.Store, c *conf.Config, scope, device string) (*blocks.PolicyOptionsBlock, BlockLayers, error) {
+	scopeText, deviceText, err := layerTexts(store, c, blocks.VendorJuniper, scope, device, blocks.BlockPolicyOptions)
+	if err != nil {
+		return nil, BlockLayers{}, err
+	}
+	return ResolvePolicyOptionsTexts(scope, device, scopeText, deviceText)
+}
+
+// ResolvePolicyOptionsTexts is ResolvePolicyOptionsBlock for texts already in
+// hand.
+func ResolvePolicyOptionsTexts(scope, device string, scopeText, deviceText []byte) (*blocks.PolicyOptionsBlock, BlockLayers, error) {
+	var sc, dv *blocks.PolicyOptionsBlock
+	var layers BlockLayers
+	if scopeText != nil {
+		b, findings := blocks.LintPolicyOptions(string(scopeText), blocks.LayerScope)
+		if err := blockFindingsError(blocks.VendorJuniper, blocks.ScopeLevel(scope), blocks.BlockPolicyOptions, findings); err != nil {
+			return nil, BlockLayers{}, err
+		}
+		sc, layers.Scope = b, true
+	}
+	if deviceText != nil {
+		b, findings := blocks.LintPolicyOptions(string(deviceText), blocks.LayerDevice)
+		if err := blockFindingsError(blocks.VendorJuniper, blocks.DeviceLevel(device), blocks.BlockPolicyOptions, findings); err != nil {
+			return nil, BlockLayers{}, err
+		}
+		dv, layers.Device = b, true
+	}
+	if sc == nil && dv == nil {
+		return nil, BlockLayers{}, nil
+	}
+	r := blocks.ResolvePolicyOptions(nil, sc, dv)
+	if len(blocks.PolicyOptionsStatements(r)) == 0 {
 		return nil, BlockLayers{}, nil
 	}
 	return r, layers, nil

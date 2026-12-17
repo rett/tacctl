@@ -361,7 +361,9 @@ func (r *managedRender) prepareKey(e devreg.Entry, k managedKey) {
 		// their own, once per scope
 		if r.logReads && (d.Blocks.SNMP != nil || d.Blocks.CiscoSNMP != nil || d.Blocks.System != nil || d.Blocks.CiscoSystem != nil) && !r.logged["blocks "+k.scope+" "+k.vendor] {
 			r.logged["blocks "+k.scope+" "+k.vendor] = true
-			inv.logBlockReads(r.logRead, d.Blocks, [2]policy.BlockLayers{{Scope: d.Blocks.SNMP != nil || d.Blocks.CiscoSNMP != nil}, {Scope: d.Blocks.System != nil || d.Blocks.CiscoSystem != nil}}, k.scope, "")
+			inv.logBlockReads(r.logRead, d.Blocks, blockLayers{
+				blocks.BlockSNMP:   {Scope: d.Blocks.SNMP != nil || d.Blocks.CiscoSNMP != nil},
+				blocks.BlockSystem: {Scope: d.Blocks.System != nil || d.Blocks.CiscoSystem != nil}}, k.scope, "")
 		}
 	}
 }
@@ -392,8 +394,9 @@ func (r *managedRender) prepareDeviceBlocks(e devreg.Entry, k managedKey) {
 	r.devBlocks[lc] = &deviceBlocks{blocks: blk}
 	if r.logReads && !r.logged["blocks-device "+lc] {
 		r.logged["blocks-device "+lc] = true
-		for i := range layers {
-			layers[i].Scope = false // the scope's own were logged with its base
+		for name, l := range layers {
+			l.Scope = false // the scope's own were logged with its base
+			layers[name] = l
 		}
 		inv.logBlockReads(r.logRead, blk, layers, e.Scope, e.Name)
 	}
