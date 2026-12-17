@@ -172,3 +172,58 @@ func TestBlocksOnlyRefusesAWTIUnit(t *testing.T) {
 		t.Errorf("diff wti: %d %q", sb.code, sb.err.String())
 	}
 }
+
+// A block that gained a list or a filter after the pull is not a block known
+// to be right: the pull has not read it, so --differs --blocks keeps the
+// device (it does not leave it out as one whose blocks match), and the plan
+// says to pull. The same device before the block grew is left out.
+func TestBlocksOnlyDiffersKeepsABlockThePullHasNotRead(t *testing.T) {
+	const firewall = "set firewall family inet filter protect-re term allow from source-prefix-list mgmt-hosts\n" +
+		"set firewall family inet filter protect-re term allow then accept\n"
+	for _, tc := range []struct {
+		name, block, text string
+		before            bool // the block is set before the pull
+	}{
+		{"list", "policy-options", poBlockBoth + "set policy-options prefix-list ntp-peers 203.0.113.0/24\n", true},
+		{"filter", "firewall", firewall + "set firewall family inet filter protect-re6 term allow then accept\n", true},
+		{"section", "firewall", firewall, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := blocksBoxOn(t, true)
+			if tc.block == "firewall" && tc.before {
+				path := filepath.Join(b.dir, "config.set")
+				text, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, append(text, []byte(firewall)...), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				b.sb.blk("", "lab", "juniper", "set", "firewall", "--file", b.sb.blockFile("fw.txt", firewall), "--yes")
+				b.sb.expect(0, "", "")
+			}
+			if out := b.run("device", "config", "pull", "example-sw1"); b.sb.code != 0 {
+				t.Fatalf("pull: %d %s", b.sb.code, out)
+			}
+			// before the block grows, the blocks are right
+			for _, verb := range []string{"plan", "diff"} {
+				if out := b.run("device", "config", verb, "--differs", "--blocks"); strings.Contains(out, "example-sw1") {
+					t.Fatalf("%s --differs --blocks before the block grew selects the device:\n%s", verb, out)
+				}
+			}
+			b.sb.blk("", "lab", "juniper", "set", tc.block, "--file", b.sb.blockFile("grown.txt", tc.text), "--yes")
+			b.sb.expect(0, "", "")
+			for _, verb := range []string{"plan", "diff"} {
+				out := b.run("device", "config", verb, "--differs", "--blocks")
+				// (a plan that cannot be made says so with exit 1: the device is in the output)
+				if !strings.Contains(out, "example-sw1") {
+					t.Errorf("%s --differs --blocks after the block grew leaves the device out: %d\n%s%s", verb, b.sb.code, out, b.sb.stderr())
+				}
+			}
+			out := b.run("device", "config", "plan", "example-sw1", "--blocks")
+			if !strings.Contains(out, "pull") {
+				t.Errorf("plan --blocks does not say to pull:\n%s", out)
+			}
+		})
+	}
+}

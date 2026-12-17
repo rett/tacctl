@@ -50,8 +50,12 @@ func blocksOnlyWords(blocksOnly bool, other int) string {
 }
 
 // stalenessBlocks is the staleness of a device for --differs with --blocks: it
-// differs when the statements of its blocks differ from what tacctl renders.
-// The states that say nothing of a comparison are the same as staleness's.
+// differs when the statements of its blocks differ from what tacctl renders,
+// and a block the pull did not read whole is not one known to be right: a
+// section, a list or a filter the block names and the pull did not read (or
+// could not see) keeps the device selected, as differs, until a pull reads
+// it. The states that say nothing of a comparison are the same as
+// staleness's.
 func (inv *invocation) stalenessBlocks(st devconf.Staleness, rec *devconf.Record, store devconf.Store, render *managedRender, e devreg.Entry) devconf.Staleness {
 	if st != devconf.StaleDiffers && st != devconf.StaleOK {
 		return st
@@ -70,11 +74,21 @@ func (inv *invocation) stalenessBlocks(st devconf.Staleness, rec *devconf.Record
 		return st
 	}
 	for _, r := range kept {
-		if r.State == devconf.StateDiffers || r.State == devconf.StateMissing {
+		if r.State == devconf.StateDiffers || r.State == devconf.StateMissing || blockUnread(r) {
 			return devconf.StaleDiffers
 		}
 	}
 	return devconf.StaleOK
+}
+
+// blockUnread reports whether a section of a block holds what the pull did not
+// read: the section itself (the record has none of it), a list or a filter
+// the block names now, or a policy-options hierarchy its login could not see.
+func blockUnread(r devconf.SectionResult) bool {
+	if len(r.UnreadLists) > 0 || len(r.UnreadFilters) > 0 || r.Hidden {
+		return true
+	}
+	return r.State == devconf.StateNA && slices.Contains(r.Notes, devconf.NoteUnread(r.Name))
 }
 
 // sectionsHaveBlock reports whether any of the named sections has a block.
