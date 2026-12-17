@@ -9330,9 +9330,15 @@ line (delete it by hand). The plan refuses a removal, with the reason, on the
 device where it would leave the community with no permit client (a community
 with none answers every address; the clients the plan adds count, a
 .B client\-list\-name
-only when the list is known to hold an entry), and holds it back, naming it and
+only when its list holds an address in force once the plan is typed, so not a
+list with no address, a deactivated entry, one the plan holds back or one that
+.B "\-\-section snmp"
+leaves out: the removal then waits for a plan made once the device has the
+entry), and holds it back, naming it and
 never typing it, where the pull cannot show the facts: a community or client
-that is deactivated or that a configuration group supplies, a section the login
+that is deactivated (a client whose
+.B restrict
+flag alone is deactivated included) or that a configuration group supplies, a section the login
 cannot see, a pull read masked or made before the line was in the block, a
 doubtful empty read; other devices go on. The back\-out puts the client back
 with the

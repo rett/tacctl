@@ -468,6 +468,7 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 	p.jointGuard(&d)
 	// what can be said only of the lines the guards left
 	p.settleReplaced(&d)
+	p.settleLastClients(&d)
 	// The system block's NTP key lines have not been run on a device (its
 	// other lines and the SNMP block's were pasted and read back on IOS 12.4,
 	// 15.6 and IOS-XE 16.7): the report says so where the block has them.

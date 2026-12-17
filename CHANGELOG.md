@@ -229,7 +229,9 @@ current behaviour; this file is where history lives.
    may); a firewall filter applied on the device that would take traffic that
    must keep passing away from a term that let it through, when it is not
    certain to accept it afterwards; and the last permit client of an SNMP
-   community (a community with none answers every address). The traffic is
+   community (a community with none answers every address; a client list the
+   community names counts only when it holds an address in force once the plan
+   is typed, on the device or by this plan's own line). The traffic is
    the person's login from the address tacctl reaches the device from (tcp to
    ssh, to the registry's port when that is another, and to NETCONF's port
    where the device or the scope uses NETCONF, both the packet that opens the
@@ -252,7 +254,7 @@ current behaviour; this file is where history lives.
    removal back, naming it and never typing it, when the pull cannot show the
    facts: a list the pull did not read, a section that is not visible, an
    entry a configuration group supplies, a deactivated entry, list or
-   hierarchy, a pull read masked, an empty read that is doubtful, a pull made
+   hierarchy, a client whose `restrict` flag alone is deactivated, a pull read masked, an empty read that is doubtful, a pull made
    before the line was in the block. The policy-options record now holds the
    references that name a list (a word after `source-prefix-list`,
    `destination-prefix-list`, `prefix-list`, `prefix-list-filter` or
