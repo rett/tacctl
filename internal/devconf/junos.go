@@ -699,5 +699,12 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 	if visible != nil {
 		vis = *visible
 	}
-	return Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got)}, nil
+	var lists []string
+	if c.policy {
+		for n := range c.poLists {
+			lists = append(lists, n)
+		}
+		slices.Sort(lists)
+	}
+	return Extracted{Vendor: FamilyJunos, Sections: out, SecretsVisible: vis, Interfaces: junosInterfaces(got), PolicyLists: lists}, nil
 }

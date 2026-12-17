@@ -128,6 +128,22 @@ func policyOptionsUnreadWhy(device string) string {
 		name + "` to plan them"
 }
 
+// UnreadListsWhy is the warning of a plan whose pull did not read some of the
+// prefix lists the policy-options block names now.
+func UnreadListsWhy(device string, lists []string) string {
+	name := device
+	if name == "" {
+		name = "<name>"
+	}
+	pull := "run `tacctl device config pull " + name + "` to plan "
+	if len(lists) == 1 {
+		return "the prefix list " + lists[0] + " of the policy-options block was added after the pull of this device, so it was not read: " +
+			"nothing of it is compared, planned or backed out; " + pull + "it"
+	}
+	return "the prefix lists " + strings.Join(lists, ", ") + " of the policy-options block were added after the pull of this device, so they were not read: " +
+		"nothing of them is compared, planned or backed out; " + pull + "them"
+}
+
 // unreadWhy is the reason of an optional section (system, policy-options) a
 // pull predates.
 func unreadWhy(section, device string) string {
@@ -291,9 +307,15 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		// a system section the record has not read has its own words, below
 		unread := (name == devconf.SectionSystem || name == devconf.SectionPolicyOptions) && r.State == devconf.StateNA
 		for _, n := range r.Notes {
-			if !slices.Contains(d.Notes, n) && !unread {
+			if !slices.Contains(d.Notes, n) && !unread && (len(r.UnreadLists) == 0 || n != devconf.NoteUnreadLists(r.UnreadLists)) {
 				d.Notes = append(d.Notes, n)
 			}
+		}
+		if len(r.UnreadLists) > 0 {
+			// the block names lists the pull did not read: the others are
+			// planned as usual, these are named and left alone
+			d.UnreadLists = slices.Clone(r.UnreadLists)
+			d.Warnings = appendNew(d.Warnings, UnreadListsWhy(opt.Device, r.UnreadLists))
 		}
 		switch {
 		case len(opt.Sections) > 0 && !slices.Contains(opt.Sections, name):

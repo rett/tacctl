@@ -2,7 +2,11 @@ package devconf
 
 // Staleness (D66): never, failed, differs or ok, and (D113) pull.
 
-import "github.com/rett/tacctl/internal/devices"
+import (
+	"slices"
+
+	"github.com/rett/tacctl/internal/devices"
+)
 
 // Staleness is what the configuration column and 'device config list
 // --stale' say about a device.
@@ -88,7 +92,8 @@ func (r *Record) Extracted(secs map[string]devices.Section) Extracted {
 	if err != nil {
 		fam = r.Vendor
 	}
-	return Extracted{Vendor: fam, Sections: secs, SecretsVisible: r.SecretsVisible, Interfaces: r.Interfaces}
+	return Extracted{Vendor: fam, Sections: secs, SecretsVisible: r.SecretsVisible, Interfaces: r.Interfaces,
+		PolicyLists: slices.Clone(r.Sections[SectionPolicyOptions].Lists)}
 }
 
 // SetSections keeps the fingerprint and the comparison state of every
@@ -100,7 +105,11 @@ func (r *Record) SetSections(got Extracted, results []SectionResult) error {
 		if err != nil {
 			return err
 		}
-		m[res.Name] = SectionRecord{SHA256: sum, State: string(res.State), Unmanaged: res.Unmanaged}
+		rec := SectionRecord{SHA256: sum, State: string(res.State), Unmanaged: res.Unmanaged}
+		if res.Name == SectionPolicyOptions {
+			rec.Lists = slices.Clone(got.PolicyLists)
+		}
+		m[res.Name] = rec
 	}
 	r.Sections = m
 	return nil

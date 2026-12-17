@@ -9307,7 +9307,14 @@ beside; its back-out deletes exactly what the plan added (the whole list when
 the plan created it);
 .B \-\-converge
 deletes nothing of it; an entry deactivated on the device does not count as
-present, is not typed and is named in the plan.
+present, is not typed and is named in the plan. A pull records which lists it read: a list
+added to the block after it is named by
+.BR "device config plan" ,
+.B diff
+and
+.B "block check \-\-against"
+and left out of the compare, the plan and the back-out until the next pull, the
+lists that were read being planned as usual.
 .B "\-\-section policy\-options"
 takes the section alone in
 .BR "device config plan" ,

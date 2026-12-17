@@ -166,7 +166,11 @@ current behaviour; this file is where history lives.
    does not state, a `delete` and any other statement are refused before a
    session opens, on the command line and over NETCONF alike). An entry the
    device holds deactivated is not typed and is named, with the way out; a
-   login class that cannot see the hierarchy has the section withheld. The
+   login class that cannot see the hierarchy has the section withheld. A pull
+   records which lists it read: a list added to the block after the pull is
+   named by `plan`, `diff` and `check --against` and left out of the compare,
+   the plan and the back-out until the next pull, and a record that does not
+   say counts as having read none. The
    back-out deletes exactly what the plan added, the whole list when the plan
    created it. Two devices that lack the same entry have one shape. A list that
    a firewall term with a discard action reads blocks the address added to

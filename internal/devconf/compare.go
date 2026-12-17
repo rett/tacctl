@@ -50,6 +50,13 @@ type Extracted struct {
 	// 0.2.23 and for a WTI unit. They are no section and never compared as
 	// statements; the check of the source of the AAA client reads them.
 	Interfaces *InterfaceFacts
+	// PolicyLists are the prefix lists of the policy-options section the text
+	// was read for, sorted: the lists the rendering named at the time (a
+	// section holds the entries of those lists only, so a list the rendering
+	// names later is no list that is empty here: it was not read). Nil for a
+	// text read with no policy-options block and for a record that does not
+	// say (made before the field, or by a tacctl without the block): none read.
+	PolicyLists []string
 }
 
 // Options are the optional inputs of ExtractWith.
@@ -234,6 +241,11 @@ type SectionResult struct {
 	// kept by rule (another community, a trap group, the SNMP name): with
 	// nothing else different the section is ok all the same.
 	Unmanaged int
+	// UnreadLists are the lists of the policy-options block the record did not
+	// read (the block names them, the pull that made the record did not): they
+	// are left out of the comparison, and the plan says to pull. Empty for any
+	// other section and when every list was read.
+	UnreadLists []string
 }
 
 // StateText is the state as the text output shows it: 'ok (+N unmanaged)'
@@ -789,6 +801,20 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 				continue
 			}
 		}
+		var unreadLists []string
+		if n == SectionPolicyOptions && got.Vendor == FamilyJunos {
+			// The section holds the entries of the lists the rendering named
+			// at the pull, and no others: a list the rendering names now and
+			// the record did not read is not an empty list. Nothing of it is
+			// compared; a record that says nothing read no list.
+			rendered := policyListsOf(e)
+			unreadLists = slices.DeleteFunc(slices.Clone(rendered), func(l string) bool { return slices.Contains(got.PolicyLists, l) })
+			if len(unreadLists) == len(rendered) {
+				out = append(out, SectionResult{Name: n, State: StateNA, Notes: []string{NoteUnread(n)}})
+				continue
+			}
+			e = withoutPolicyLists(e, unreadLists)
+		}
 		if got.Vendor == FamilyWTI && n == SectionBreakGlass && renders(expected, n) {
 			if _, ok := got.Sections[n]; !ok {
 				// the user directory was not read in this pull
@@ -803,6 +829,10 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 			return nil, err
 		}
 		r.Name = n
+		if len(unreadLists) > 0 {
+			r.UnreadLists = unreadLists
+			r.Notes = append(r.Notes, NoteUnreadLists(unreadLists))
+		}
 		out = append(out, r)
 	}
 	return out, nil
@@ -818,6 +848,34 @@ const noteNoSystem = "the system block of this scope is newer than the pull of t
 // block, did not read the prefix lists.
 const notePolicyOptionsUnread = "the policy-options block of this scope is newer than the pull of this record: " +
 	"the prefix lists are not compared until the next pull"
+
+// NoteUnreadLists is the note of a policy-options section whose record did
+// not read some of the lists the block names now: the others are compared.
+func NoteUnreadLists(lists []string) string {
+	return "the prefix " + listWord(lists) + " " + strings.Join(lists, ", ") + " of the policy-options block " +
+		isAre(lists) + " newer than the pull of this record: " + itThey(lists) + " not compared until the next pull"
+}
+
+func listWord(l []string) string {
+	if len(l) == 1 {
+		return "list"
+	}
+	return "lists"
+}
+
+func isAre(l []string) string {
+	if len(l) == 1 {
+		return "is"
+	}
+	return "are"
+}
+
+func itThey(l []string) string {
+	if len(l) == 1 {
+		return "it is"
+	}
+	return "they are"
+}
 
 // NoteUnread is the note of an optional section (system, policy-options) that
 // the rendering has and the record, which was made before it, does not: it

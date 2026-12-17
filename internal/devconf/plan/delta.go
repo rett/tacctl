@@ -253,6 +253,10 @@ type Delta struct {
 	// carries. Notes are comparison findings that are not drift.
 	Warnings []string
 	Notes    []string
+	// UnreadLists are the prefix lists of the policy-options block that the
+	// pull the plan is made from did not read (the block was grown after it):
+	// nothing of them is compared, planned or backed out.
+	UnreadLists []string
 	// Unattributed are statements under an SNMP community whose name the
 	// comparison elides (it is the secret): a delete line acts on the
 	// rendered community only, so these may stay on the device.
