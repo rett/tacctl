@@ -352,6 +352,9 @@ func collectRefs(got []stmt, lists []string) *PolicyRefs {
 		case len(p) == 0 || p[0] == "groups" || p[0] == "apply-groups" || p[0] == "apply-groups-except":
 		case p[0] == "policy-options" && len(p) >= 3 && p[1] == "prefix-list" && slices.Contains(others, p[2]):
 			r.Other = append(r.Other, x.stem)
+		case p[0] == "policy-options" && len(p) == 1 && len(others) > 0 && strings.HasPrefix(x.text, "deactivate "):
+			// the whole hierarchy deactivated: no list is in force
+			r.Other = append(r.Other, x.stem)
 		case p[0] != "firewall":
 			applied := false
 			for _, n := range names {

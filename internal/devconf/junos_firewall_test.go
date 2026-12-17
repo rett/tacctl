@@ -251,6 +251,46 @@ func TestFirewallSectionComparesAndSaysToPullWhenUnread(t *testing.T) {
 	}
 }
 
+// A filter that the block names now and the pull did not look at is unread,
+// not missing: it is left out of the comparison and named, the filters the
+// pull read are compared, and when the pull read none the section is n/a.
+func TestFirewallSectionTakesAFilterOfALaterBlockAsUnread(t *testing.T) {
+	pulled := fwRendering(t, "set firewall family inet filter other term t then accept\n")
+	now := fwRendering(t, fwBlock+"set firewall family inet filter other term t then accept\n")
+	ex := fwExtract(t, realFilter, pulled)
+	rs, err := CompareAll([]devices.Section{now}, ex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r SectionResult
+	for _, x := range rs {
+		if x.Name == SectionFirewall {
+			r = x
+		}
+	}
+	if r.State != StateOK || !slices.Equal(r.UnreadFilters, []string{"inet edge-in"}) {
+		t.Errorf("result: %+v", r)
+	}
+	if !slices.Contains(r.Notes, NoteUnreadFilters([]string{"inet edge-in"})) || !strings.Contains(r.Notes[len(r.Notes)-1], "edge-in (inet) of the firewall block is newer than the pull") {
+		t.Errorf("notes %q", r.Notes)
+	}
+	for _, l := range r.Lines {
+		if strings.Contains(l.Text, "filter edge-in") {
+			t.Errorf("the compare names the unread filter: %+v", l)
+		}
+	}
+	// the pull read none of the filters the block names now
+	rs, err = CompareAll([]devices.Section{fwRendering(t, fwBlock)}, ex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range rs {
+		if x.Name == SectionFirewall && (x.State != StateNA || len(x.Notes) != 1 || !strings.Contains(x.Notes[0], "firewall block of this scope is newer")) {
+			t.Errorf("none read: %+v", x)
+		}
+	}
+}
+
 // The notes of the section are no drift: a filter defined and applied nowhere,
 // and one applied on a data interface; one applied on lo0, or by a group that
 // is in effect, has none; and none says how to attach.

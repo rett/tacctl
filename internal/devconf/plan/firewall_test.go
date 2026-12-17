@@ -409,8 +409,8 @@ func TestFirewallGuardJudgesAChangedAction(t *testing.T) {
 func TestFirewallGuardJudgesAnExceptList(t *testing.T) {
 	ops := "set firewall family inet filter edge-in term allow-ops from source-address 203.0.113.0/24\nset firewall family inet filter edge-in term allow-ops then accept\n"
 	device := fwDevice(t, strings.Replace(fwReal, "set firewall family inet filter edge-in term deny-rest then discard\n", ops+"set firewall family inet filter edge-in term deny-rest then discard\n", 1)+fwLo0)
-	// a term with only an 'except' is not decided by the model: the plan says it
-	// cannot tell, and types it
+	// a term with only an 'except' is not decided by the model: after it the
+	// login is no longer certain to be accepted, and the plan does not type it
 	only := `set firewall family inet filter edge-in term only-mgmt from source-prefix-list mgmt-hosts except
 set firewall family inet filter edge-in term only-mgmt then discard
 insert firewall family inet filter edge-in term only-mgmt before term allow-mgmt
@@ -418,8 +418,8 @@ insert firewall family inet filter edge-in term only-mgmt before term allow-mgmt
 	out := fwOpt
 	out.From = "203.0.113.50"
 	d := fwPlan(t, device, only, out)
-	if len(lines(d, "firewall")) == 0 || !fwHas(d.Warnings, "cannot tell whether the firewall filter edge-in") {
-		t.Errorf("only an except: lines %q, warnings %q", lines(d, "firewall"), d.Warnings)
+	if len(lines(d, "firewall")) != 0 || !fwHas(d.Withheld, "would not be certain to after this plan") || !fwHas(d.Withheld, "could be cut off") {
+		t.Errorf("only an except: lines %q, withheld %q", lines(d, "firewall"), d.Withheld)
 	}
 	// a range with an exception inside it is decided: from outside the
 	// exception the login is discarded, from inside it is not

@@ -1,7 +1,11 @@
 package plan
 
-// The lock-out guard of the firewall section (D339): what a filter does with
-// the traffic that must keep passing, before and after the whole plan.
+// What the firewall section says of a filter it changes, beside the lock-out
+// judgement (D339): where the filter is applied, a term that is never reached,
+// ssh accepted from every address, and the address tacctl reaches the device
+// from. Whether the plan loses the traffic that must keep passing is not
+// judged here but once for the whole plan, with the other sections' changes to
+// the filter and its lists (joint.go).
 
 import (
 	"fmt"
@@ -13,32 +17,6 @@ import (
 	"github.com/rett/tacctl/internal/devconf"
 	"github.com/rett/tacctl/internal/devconf/filtereval"
 )
-
-// fwCtx is the traffic that must keep passing: the person's login from the
-// address tacctl reaches the device from, and what the authentication servers
-// answer (or are asked).
-type fwCtx struct {
-	flows     []flow
-	fromGiven bool
-}
-
-func (p *planner) fwContext(o *secOut) *fwCtx {
-	c := &fwCtx{}
-	if p.opt.From != "" {
-		if a, err := netip.ParseAddr(p.opt.From); err == nil {
-			a = a.Unmap()
-			c.fromGiven = true
-			for _, port := range p.loginPorts() {
-				c.flows = append(c.flows, flow{what: fmt.Sprintf("the address you are logged in from (%s) reaching tcp port %d", a, port),
-					peer: a, proto: filtereval.ProtoTCP, port: port, peerOpens: true})
-			}
-		} else {
-			o.warnings = appendNew(o.warnings, "--from "+p.opt.From+" is not an address: the firewall filters were not checked for it")
-		}
-	}
-	c.flows = append(c.flows, p.authFlows()...)
-	return c
-}
 
 // probes are addresses no list or term of the examples and tests covers; the
 // first that no prefix of the filter or its lists contains is asked about.
@@ -60,18 +38,12 @@ func fwPrefixes(stmts []string, lists filtereval.Lists) []netip.Prefix {
 	return out
 }
 
-// worseThan says whether the filter's answer for the packet is for the worse:
-// the packet was or may have been accepted and certainly is not now.
-func worseThan(before, after filtereval.Verdict) bool {
-	return before.Answer != filtereval.NotAccepted && after.Answer == filtereval.NotAccepted
-}
-
-// firewallGuard judges the filter as it would be after the plan against the
-// filter as it is: for every place the filter is applied (an input and an
-// output filter of any unit, lo0, a management port, a data interface, a
-// statement tacctl does not read as an application), every flow of the
-// context. It returns the reason to hold the filter's lines back, or "".
-func (p *planner) firewallGuard(o *secOut, c *fwCtx, lists fwListSet, wf, df *fwmFilter, lines []Line, refs *devconf.FirewallRefs) string {
+// firewallGuard says where the filter is applied and what the plan leaves it
+// with (a term that is never reached, ssh from every address), and returns the
+// reason to hold the filter's lines back when it cannot work the filter out
+// after the plan or, for an apply, when the address tacctl reaches the device
+// from is not known; "" otherwise.
+func (p *planner) firewallGuard(o *secOut, fromGiven bool, lists fwListSet, wf, df *fwmFilter, lines []Line, refs *devconf.FirewallRefs) string {
 	key := filtereval.Key{Family: wf.fam, Name: wf.name}
 	var stmts []string
 	for _, t := range df.terms {
@@ -106,40 +78,6 @@ func (p *planner) firewallGuard(o *secOut, c *fwCtx, lists fwListSet, wf, df *fw
 	pre := fwPrefixes(append(before.Statements(), after.Statements()...), lists.after)
 	for _, at := range ats {
 		w := fwWhere(at)
-		for _, fl := range c.flows {
-			if wf.fam == "inet" && !fl.peer.Is4() || wf.fam == "inet6" && !fl.peer.Is6() {
-				continue
-			}
-			for _, pk := range fl.packets(at.Output) {
-				vb, va := fb.Judge(pk, lists.before), fa.Judge(pk, lists.after)
-				switch {
-				case vb.Aborted:
-					o.warnings = appendNew(o.warnings, fmt.Sprintf("tacctl cannot tell what the firewall filter %s (applied on %s) does with %s: %s", wf.name, w, describe(pk), vb.Why))
-					continue
-				case va.Aborted:
-					return fmt.Sprintf("tacctl cannot tell what the firewall filter %s (applied on %s) would do with %s after the plan: %s", wf.name, w, describe(pk), va.Why)
-				}
-				if worseThan(vb, va) {
-					hit := ""
-					if len(vb.Hits) > 0 {
-						hit = " by its term " + vb.Hits[0].Term
-					}
-					verb := "accepts"
-					if vb.Answer != filtereval.Accepted {
-						verb = "may accept"
-					}
-					msg := fmt.Sprintf("the filter %s (applied on %s) %s %s%s and would not after this plan: %s could be cut off", wf.name, w, verb, describe(pk), hit, fl.what)
-					if at.Shared {
-						msg += " (the unit applies other filters in the same direction, which may accept it, and tacctl does not combine them)"
-					}
-					return msg + fwKindWords(at)
-				}
-				if vb.Answer == filtereval.Accepted && va.Answer == filtereval.CannotTell {
-					o.warnings = appendNew(o.warnings, fmt.Sprintf("after this plan tacctl cannot tell whether the firewall filter %s (applied on %s) still accepts %s: %s",
-						wf.name, w, describe(pk), va.Why))
-				}
-			}
-		}
 		// the login accepted from everywhere is no refusal: it is said
 		var probe netip.Addr
 		for _, s := range probes {
@@ -162,7 +100,7 @@ func (p *planner) firewallGuard(o *secOut, c *fwCtx, lists fwListSet, wf, df *fw
 			}
 		}
 	}
-	if !c.fromGiven {
+	if !fromGiven {
 		why := "no usable --from address was given: whether the firewall filter " + wf.name + " (applied on " + strings.Join(where, "; ") +
 			") still accepts the address you are logged in from was not checked"
 		if p.opt.Apply {

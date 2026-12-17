@@ -262,6 +262,9 @@ type Delta struct {
 	// pull the plan is made from did not read (the block was grown after it):
 	// nothing of them is compared, planned or backed out.
 	UnreadLists []string
+	// UnreadFilters are the filters ("<family> <name>") of the firewall block
+	// the pull did not look at: the same, for the firewall section.
+	UnreadFilters []string
 	// HierarchyDoubt is set when the policy-options section was planned from an
 	// empty read of a pull that cannot say whether its login could see the
 	// hierarchy: the warning names the doubt.

@@ -164,9 +164,6 @@ func fwAllLines(f *fwmFilter) []string {
 	return out
 }
 
-// fwStem is the statement as the comparison shows it.
-func fwStem(text string) string { return text }
-
 // firewallRow is the owned row of the section.
 func firewallRow() OwnedRow {
 	for _, r := range junosOwned {
@@ -220,25 +217,31 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 		o.refused = "the device has more places that apply or read a filter than a pull keeps, so what a change does cannot be checked: nothing of the firewall block is planned"
 		return o
 	}
-	// the groups a filter is applied by cannot be told from here: they are a
-	// statement of the read, in the inheritance view (see attachOf)
-
 	want := p.fwWanted(exp)
 	dev := fwParse(p.cur.Sections[name].Lines)
 	lists := p.fwLists(refs)
-	fc := p.fwContext(&o)
+	_, fromGiven, badFrom := p.flows()
+	if badFrom {
+		o.warnings = appendNew(o.warnings, "--from "+p.opt.From+" is not an address: the firewall filters were not checked for it")
+	}
 
 	var all []Line
 	var kept []Kept
 	for _, wf := range want.m.filters {
+		if !refs.Reads(wf.fam, wf.name) {
+			// the block names the filter and the pull did not look at it: it is
+			// not a filter the device lacks, and nothing of it is planned
+			fwHold(&o, "the firewall filter "+wf.name+" ("+wf.fam+") was added to the block after the pull of this device, so it was not read: run `tacctl device config pull "+
+				p.deviceName()+"` to plan it", fwAllLines(wf)...)
+			continue
+		}
 		df := dev.find(wf.fam, wf.name)
-		lines, notes := p.fwFilterPlan(&o, want, wf, df, lists, r)
-		_ = notes
+		lines := p.fwFilterPlan(&o, want, wf, df, lists)
 		if len(lines) == 0 {
 			continue
 		}
 		if df != nil {
-			if why := p.firewallGuard(&o, fc, lists, wf, df, lines, refs); why != "" {
+			if why := p.firewallGuard(&o, fromGiven, lists, wf, df, lines, refs); why != "" {
 				var texts []string
 				for _, l := range lines {
 					texts = append(texts, l.Text)
@@ -290,20 +293,17 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 // (the new terms with their places, the statements an existing term lacks, the
 // delete and set of a changed terminating action), and the findings that go
 // to the warnings and the withheld list.
-func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, lists fwListSet, r devconf.SectionResult) ([]Line, []string) {
-	pre := "set firewall family " + wf.fam + " filter " + joinTokens([]string{wf.name}) + " term "
-	_ = pre
+func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, lists fwListSet) []Line {
 	var out []Line
-	stem := func(t string) string { return fwStem(t) }
 
 	// a filter the device lacks is created whole from the block
 	if df == nil {
 		for _, wt := range wf.terms {
 			for _, l := range wt.lines {
-				out = append(out, Line{Op: OpSet, Text: l, For: []string{stem(l)}})
+				out = append(out, Line{Op: OpSet, Text: l, For: []string{l}})
 			}
 			if !p.fwListsDefined(o, wf, wt, lists, wt.lines) {
-				return nil, nil
+				return nil
 			}
 		}
 		// the places among the block's own terms (a reference the new filter
@@ -322,17 +322,17 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 		}
 		o.warnings = appendNew(o.warnings, "the firewall filter "+wf.name+" ("+wf.fam+") is not on this device and is created whole from the block: "+
 			"it filters nothing until it is attached, by hand (tacctl never attaches a filter)")
-		return out, nil
+		return out
 	}
 
 	if df.deactWhole {
 		fwHold(o, strings.TrimSuffix(deactivatedWithheldPrefix, ": ")+" (the filter "+wf.name+")", fwAllLines(wf)...)
-		return nil, nil
+		return nil
 	}
 	if p.checked && p.fwInherited(df) {
 		o.inherited = append(o.inherited, "firewall family "+wf.fam+" filter "+wf.name)
 		fwHold(o, "the firewall filter "+wf.name+" ("+wf.fam+") is supplied in part by a configuration group: change the group by hand", fwAllLines(wf)...)
-		return nil, nil
+		return nil
 	}
 
 	// the terms the plan places, in the order they can be: a new term needs a
@@ -365,7 +365,7 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 				continue
 			}
 			for _, l := range wt.lines {
-				adds = append(adds, Line{Op: OpSet, Text: l, For: []string{stem(l)}})
+				adds = append(adds, Line{Op: OpSet, Text: l, For: []string{l}})
 			}
 			adds = append(adds, Line{Op: OpInsert, Text: in.Text(), For: []string{in.Text()}})
 			have = append(have, wt.name)
@@ -414,14 +414,14 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 				}
 			}
 			for _, od := range old {
-				tl = append(tl, Line{Op: OpDelete, Text: "delete " + strings.TrimPrefix(od, "set "), For: []string{stem(wantTerminating)}})
+				tl = append(tl, Line{Op: OpDelete, Text: "delete " + strings.TrimPrefix(od, "set "), For: []string{wantTerminating}})
 			}
 		}
 		for _, l := range wt.lines {
 			if slices.Contains(dt.lines, l) {
 				continue
 			}
-			tl = append(tl, Line{Op: OpSet, Text: l, For: []string{stem(l)}})
+			tl = append(tl, Line{Op: OpSet, Text: l, For: []string{l}})
 		}
 		var texts []string
 		for _, l := range tl {
@@ -455,7 +455,7 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 	// existing ones first
 	out = append(out, changes...)
 	out = append(out, adds...)
-	return out, nil
+	return out
 }
 
 func beforeAfter(in devices.Insert) string {
@@ -492,39 +492,8 @@ type fwListSet struct {
 // the plan adds to them.
 func (p *planner) fwLists(refs *devconf.FirewallRefs) fwListSet {
 	var ls fwListSet
-	ls.before, ls.defined = filtereval.Lists{}, map[string]bool{}
-	seen := map[string]bool{}
-	ingest := func(stmts []string) {
-		for _, s := range stmts {
-			if seen[s] {
-				continue
-			}
-			seen[s] = true
-			t := splitTokens(s)
-			if len(t) < 4 || t[0] != "set" || t[1] != "policy-options" || t[2] != "prefix-list" {
-				continue
-			}
-			l, ok := ls.before[t[3]]
-			if !ok {
-				l = filtereval.List{Known: true}
-			}
-			ls.defined[t[3]] = true
-			pf, err := netip.ParsePrefix(func() string {
-				if len(t) == 5 {
-					return t[4]
-				}
-				return ""
-			}())
-			if len(t) != 5 || err != nil {
-				l.Known = false
-			} else {
-				l.Entries = append(l.Entries, pf)
-			}
-			ls.before[t[3]] = l
-		}
-	}
-	ingest(refs.Lists)
-	ingest(p.cur.Sections[devconf.SectionPolicyOptions].Lines)
+	stmts := slices.Concat(refs.Lists, p.cur.Sections[devconf.SectionPolicyOptions].Lines)
+	ls.before, ls.defined = fwReadLists(stmts)
 	ls.after = ls.before.Clone()
 	for name, entries := range p.listAdds {
 		l, ok := ls.after[name]

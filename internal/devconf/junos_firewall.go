@@ -173,7 +173,11 @@ func collectFirewallRefs(got []stmt, filters []string) *FirewallRefs {
 	}
 	for _, x := range got {
 		p := x.path
-		if len(p) >= 3 && p[0] == "policy-options" && p[1] == "prefix-list" && slices.Contains(lists, p[2]) {
+		switch {
+		case len(p) >= 3 && p[0] == "policy-options" && p[1] == "prefix-list" && slices.Contains(lists, p[2]):
+			r.Lists = append(r.Lists, x.stem)
+		case len(lists) > 0 && len(p) == 1 && p[0] == "policy-options" && strings.HasPrefix(x.text, "deactivate "):
+			// the whole hierarchy deactivated: no list is in force
 			r.Lists = append(r.Lists, x.stem)
 		}
 	}
@@ -254,6 +258,44 @@ func firewallNotes(expected []devices.Section, got Extracted) []string {
 					"through the device and that it does not accept")
 				break
 			}
+		}
+	}
+	return out
+}
+
+// withoutFirewallFilters is the rendering's section without the statements
+// and the places of the named filters ("<family> <name>"; every per-line slice
+// follows the lines).
+func withoutFirewallFilters(sec devices.Section, drop []string) devices.Section {
+	if len(drop) == 0 {
+		return sec
+	}
+	out := sec
+	out.Inserts = slices.DeleteFunc(slices.Clone(sec.Inserts), func(in devices.Insert) bool {
+		return slices.Contains(drop, in.Family+" "+in.Filter)
+	})
+	out.Lines, out.Secret, out.Block, out.Added, out.Origin = nil, nil, nil, nil, nil
+	for i, l := range sec.Lines {
+		f := strings.Fields(l)
+		if len(f) >= 6 && f[0] == "set" && f[1] == "firewall" && f[2] == "family" && f[4] == "filter" && slices.Contains(drop, f[3]+" "+f[5]) {
+			continue
+		}
+		out.Lines = append(out.Lines, l)
+		if sec.Secret != nil {
+			out.Secret = append(out.Secret, markAt(sec.Secret, i))
+		}
+		if sec.Block != nil {
+			out.Block = append(out.Block, markAt(sec.Block, i))
+		}
+		if sec.Added != nil {
+			out.Added = append(out.Added, markAt(sec.Added, i))
+		}
+		if sec.Origin != nil {
+			o := ""
+			if i < len(sec.Origin) {
+				o = sec.Origin[i]
+			}
+			out.Origin = append(out.Origin, o)
 		}
 	}
 	return out

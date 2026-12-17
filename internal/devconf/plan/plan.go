@@ -174,6 +174,27 @@ func UnreadListsWhy(device string, lists []string) string {
 		"nothing of them is compared, planned or backed out; " + pull + "them"
 }
 
+// UnreadFiltersWhy is the warning of a plan whose pull did not look at some of
+// the filters the firewall block names now.
+func UnreadFiltersWhy(device string, filters []string) string {
+	name := device
+	if name == "" {
+		name = "<name>"
+	}
+	var names []string
+	for _, k := range filters {
+		fam, f, _ := strings.Cut(k, " ")
+		names = append(names, f+" ("+fam+")")
+	}
+	word, were := "filter", "was"
+	if len(names) > 1 {
+		word, were = "filters", "were"
+	}
+	pull := "run `tacctl device config pull " + name + "` to plan "
+	return "the firewall " + word + " " + strings.Join(names, ", ") + " of the firewall block " + were + " added after the pull of this device, so " +
+		"it was not read (a filter that was not read is not one the device lacks): nothing of it is compared, planned or backed out; " + pull + "it"
+}
+
 // HiddenWhy is the reason of a policy-options section whose pull was made by a
 // login that could not see the hierarchy: the empty section it read says
 // nothing of the device's lists, and a plan of it would type entries the
@@ -372,7 +393,8 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		// a system section the record has not read has its own words, below
 		unread := (name == devconf.SectionSystem || name == devconf.SectionPolicyOptions || name == devconf.SectionFirewall) && r.State == devconf.StateNA
 		for _, n := range r.Notes {
-			if !slices.Contains(d.Notes, n) && !unread && n != devconf.NoteHiddenDoubt && (len(r.UnreadLists) == 0 || n != devconf.NoteUnreadLists(r.UnreadLists)) {
+			if !slices.Contains(d.Notes, n) && !unread && n != devconf.NoteHiddenDoubt && (len(r.UnreadLists) == 0 || n != devconf.NoteUnreadLists(r.UnreadLists)) &&
+				(len(r.UnreadFilters) == 0 || n != devconf.NoteUnreadFilters(r.UnreadFilters)) {
 				d.Notes = append(d.Notes, n)
 			}
 		}
@@ -385,6 +407,12 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 			// planned as usual, these are named and left alone
 			d.UnreadLists = slices.Clone(r.UnreadLists)
 			d.Warnings = appendNew(d.Warnings, UnreadListsWhy(opt.Device, r.UnreadLists))
+		}
+		if len(r.UnreadFilters) > 0 {
+			// the block names filters the pull did not look at: the others are
+			// planned as usual, these are named and left alone
+			d.UnreadFilters = slices.Clone(r.UnreadFilters)
+			d.Warnings = appendNew(d.Warnings, UnreadFiltersWhy(opt.Device, r.UnreadFilters))
 		}
 		switch {
 		case len(opt.Sections) > 0 && !slices.Contains(opt.Sections, name):
@@ -434,6 +462,9 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		}
 		d.Sections = append(d.Sections, sp)
 	}
+	// the changes of the policy-options and firewall sections together: what a
+	// section's own guard cannot see of the others
+	p.jointGuard(&d)
 	// The system block's NTP key lines have not been run on a device (its
 	// other lines and the SNMP block's were pasted and read back on IOS 12.4,
 	// 15.6 and IOS-XE 16.7): the report says so where the block has them.

@@ -645,19 +645,11 @@ func (p *planner) lockContext(r devconf.SectionResult, held []jl, have map[strin
 			}
 		}
 	}
-	if p.opt.From != "" {
-		if a, err := netip.ParseAddr(p.opt.From); err == nil {
-			a = a.Unmap()
-			c.fromGiven = true
-			for _, port := range p.loginPorts() {
-				c.flows = append(c.flows, flow{what: fmt.Sprintf("the address you are logged in from (%s) reaching tcp port %d", a, port),
-					peer: a, proto: filtereval.ProtoTCP, port: port, peerOpens: true})
-			}
-		} else {
-			out.warnings = appendNew(out.warnings, "--from "+p.opt.From+" is not an address: the filters that use the lists were not checked for it")
-		}
+	var bad bool
+	c.flows, c.fromGiven, bad = p.flows()
+	if bad {
+		out.warnings = appendNew(out.warnings, "--from "+p.opt.From+" is not an address: the filters that use the lists were not checked for it")
 	}
-	c.flows = append(c.flows, p.authFlows()...)
 	return c
 }
 
