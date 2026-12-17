@@ -140,8 +140,11 @@ current behaviour; this file is where history lives.
    refused); any other `policy-options` statement is an error that says what
    the block takes, each with its line. `delete policy-options prefix-list
    <name> [<prefix>]` in a device's block says the list or the entry is not
-   managed on that device. The device's entries are added to the scope's (an
-   exact duplicate is a note). The list names are the owner's own: a block
+   managed on that device; a block that states an entry and also deletes it
+   is an error, and so is a scope's block that states a list and also deletes
+   the whole list, while a device's whole-list delete beside its own entries of
+   the list leaves the scope's entries of it out and uses these. The device's
+   entries are added to the scope's (an exact duplicate is a note). The list names are the owner's own: a block
    holds any number of lists, and no name has a meaning in tacctl. Nothing in
    the block is secret, so `show --reveal` logs no secret read. `adopt` reads
    `show configuration policy-options | display set` (over ssh or NETCONF) and

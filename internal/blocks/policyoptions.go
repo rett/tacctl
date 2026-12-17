@@ -17,6 +17,10 @@ package blocks
 // prefix-list <name> [<prefix>]' line says "not managed on this device": it
 // is kept (PolicyNotManaged), never rendered, and in a more specific layer it
 // takes the less specific layers' list, or entry, out of the resolved block.
+// A block that states an entry and deletes the same entry contradicts itself
+// (an error), and so does a scope's or a default's that states a list and
+// deletes the whole list; a device's whole-list delete beside its own entries
+// of the list is the way to leave the scope's entries of it out.
 //
 // Nothing in the block is secret: Shown and the findings print it as it is.
 //
@@ -266,12 +270,15 @@ func (p *poParser) del(t []string) {
 
 // --- checking ---------------------------------------------------------------
 
-// CheckPolicyOptions is what a parsed block has to answer for. There is no
-// error beyond the grammar's, and the layer makes no difference (the block
-// states nothing that names one device); the notes are the delete lines.
+// CheckPolicyOptions is what a parsed block has to answer for. The errors,
+// beyond the grammar's, are a block that states an entry and also un-manages
+// that entry, and, but in a device's own block, one that states a list and
+// also un-manages the whole list (at a device the delete line leaves the
+// scope's entries of the list out and the block's own are used: a note); the
+// other notes are the delete lines.
 // Nothing in the block is a secret, so a finding names a list and a prefix as
 // they are.
-func CheckPolicyOptions(b *PolicyOptionsBlock, _ Layer) []Finding {
+func CheckPolicyOptions(b *PolicyOptionsBlock, layer Layer) []Finding {
 	var out []Finding
 	add := func(line int, format string, a ...any) {
 		out = append(out, Finding{line, SevNote, fmt.Sprintf(format, a...)})
@@ -281,7 +288,25 @@ func CheckPolicyOptions(b *PolicyOptionsBlock, _ Layer) []Finding {
 		if d.Prefix != "" {
 			what = d.Prefix + " of list " + d.List
 		}
-		add(d.Line, "a delete line: %s is not managed on this device; it is kept and never rendered", what)
+		l := b.List(d.List)
+		switch {
+		case l == nil:
+			add(d.Line, "a delete line: %s is not managed on this device; it is kept and never rendered", what)
+		case d.Prefix != "" && slices.ContainsFunc(l.Entries, func(e PrefixEntry) bool { return e.Prefix.String() == d.Prefix }):
+			// one statement stating what another un-manages: the plan types
+			// the entry all the same
+			out = append(out, Finding{d.Line, SevError, "the block states " + what + " and un-manages it: " +
+				"drop the set line to leave the entry out, or the delete line to keep it"})
+		case d.Prefix == "" && layer != LayerDevice:
+			out = append(out, Finding{d.Line, SevError, "the block states the list " + d.List + " and un-manages it: " +
+				"drop the set lines to leave the list out, or the delete line to keep them"})
+		case d.Prefix == "":
+			// a device's own block: the delete takes the scope's list out for
+			// this device and its own entries are used
+			add(d.Line, "a delete line: the scope's entries of list %s are left out on this device, and the entries this block states for it are used", d.List)
+		default:
+			add(d.Line, "a delete line: %s is not managed on this device; it is kept and never rendered", what)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
@@ -437,6 +462,9 @@ func policyOptionsTemplate(level string) string {
 		"#   set policy-options prefix-list <name> <prefix>   (one line for each entry)",
 		"#   delete policy-options prefix-list <name> [<prefix>]   (not managed on this device;",
 		"#                                                kept, never removed)",
+		"#   A block that states an entry and deletes it is an error, and so is a scope's that",
+		"#   states a list and deletes it; a device's 'delete' of a whole list beside its own",
+		"#   entries of it leaves the scope's entries of the list out and uses these.",
 		"#",
 		"# The prefix is an IPv4 or IPv6 network with its length written out (192.0.2.50/32",
 		"# for one host), no host bits set, and never a /0. A name is letters, digits, '-', '_'",

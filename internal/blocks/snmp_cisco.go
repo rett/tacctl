@@ -946,7 +946,7 @@ func CheckIOSSNMP(b *IOSSNMPBlock, layer Layer) []Finding {
 		add(ts.Line, SevNote, "the trap source is set when the device's differs (replaced in place, nothing removed); the device's own is kept while the block states none")
 	}
 	for _, d := range b.NotManaged {
-		add(d.Line, SevNote, "a 'no' line: what it names is not managed on this device; it is kept and never rendered")
+		add(d.Line, SevNote, "a 'no' line: what it names is not managed on this device, and the layers below this block lose it; the line is kept and never rendered, and a statement of this block that states the same object is rendered all the same")
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out

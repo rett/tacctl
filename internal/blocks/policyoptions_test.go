@@ -293,3 +293,73 @@ set policy-options prefix-list lab-own 192.0.2.0/24
 		t.Errorf("device draft:\n%s", res.Text)
 	}
 }
+
+// A block that states a list or an entry and also deletes it contradicts
+// itself: the check is no note that says it is "never rendered" while the plan
+// types it. At a device a whole-list delete beside entries of the list is the
+// way to leave the scope's entries out, and the note says so.
+func TestCheckPolicyOptionsStatesAndUnmanagesTheSame(t *testing.T) {
+	const (
+		listAndSet  = "set policy-options prefix-list m 192.0.2.1/32\ndelete policy-options prefix-list m\n"
+		entryAndSet = "set policy-options prefix-list m 192.0.2.1/32\ndelete policy-options prefix-list m 192.0.2.1/32\n"
+		otherEntry  = "set policy-options prefix-list m 192.0.2.1/32\ndelete policy-options prefix-list m 192.0.2.9/32\n"
+		deleteFirst = "delete policy-options prefix-list m\nset policy-options prefix-list m 192.0.2.1/32\n"
+	)
+	for _, c := range []struct {
+		name  string
+		text  string
+		layer Layer
+		err   string
+		note  string
+	}{
+		{"scope, list", listAndSet, LayerScope, "states the list m and un-manages it", ""},
+		{"scope, list, delete first", deleteFirst, LayerScope, "states the list m and un-manages it", ""},
+		{"scope, entry", entryAndSet, LayerScope, "192.0.2.1/32 of list m", ""},
+		{"default, list", listAndSet, LayerDefault, "states the list m and un-manages it", ""},
+		{"device, entry", entryAndSet, LayerDevice, "192.0.2.1/32 of list m", ""},
+		{"device, list", listAndSet, LayerDevice, "", "the scope's entries of list m are left out on this device"},
+		{"device, list, delete first", deleteFirst, LayerDevice, "", "the scope's entries of list m are left out on this device"},
+		{"scope, another entry", otherEntry, LayerScope, "", "is not managed on this device"},
+		{"device, another entry", otherEntry, LayerDevice, "", "is not managed on this device"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, fs := LintPolicyOptions(c.text, c.layer)
+			texts := findingTexts(fs)
+			switch {
+			case c.err != "":
+				if !HasErrors(fs) || !strings.Contains(texts, c.err) {
+					t.Errorf("no error naming %q:\n%s", c.err, texts)
+				}
+				if strings.Contains(texts, "never rendered") {
+					t.Errorf("a contradiction called never rendered:\n%s", texts)
+				}
+			default:
+				if HasErrors(fs) || !strings.Contains(texts, c.note) {
+					t.Errorf("want a note with %q, no error:\n%s", c.note, texts)
+				}
+			}
+		})
+	}
+	// a delete of a list the block does not state stays as it was
+	_, fs := LintPolicyOptions("delete policy-options prefix-list old\n", LayerScope)
+	if HasErrors(fs) || !strings.Contains(findingTexts(fs), "is not managed on this device") {
+		t.Errorf("a plain delete: %s", findingTexts(fs))
+	}
+}
+
+// The delete note of the snmp and system blocks does not say the line makes
+// what it names "never rendered": a statement of the same block that states
+// the object is rendered all the same, so the note says that too. No block
+// becomes invalid by it: the note is a note.
+func TestDeleteNotesOfTheSNMPAndSystemBlocksSayWhatTheyDo(t *testing.T) {
+	_, snmp := Lint("delete snmp community old-string\n", LayerDevice)
+	_, sys := LintSystem("delete system domain-search old.example.net\n", LayerDevice)
+	for name, fs := range map[string][]Finding{"snmp": snmp, "system": sys} {
+		if HasErrors(fs) {
+			t.Errorf("%s: %s", name, findingTexts(fs))
+		}
+		if txt := findingTexts(fs); !strings.Contains(txt, "a statement of this block that states the same object is rendered all the same") {
+			t.Errorf("%s: %s", name, txt)
+		}
+	}
+}

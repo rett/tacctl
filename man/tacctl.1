@@ -9299,7 +9299,10 @@ takes. A
 .B "delete policy\-options prefix\-list <name> [<prefix>]"
 line of a device's block says the list or the entry is not managed on that
 device; the device's entries are added to the scope's, an exact duplicate being
-a note. The list names are the owner's own and a block holds any number of lists:
+a note. A block that states an entry and deletes the same entry is an error, as
+is a scope's block that states a list and deletes the whole list; a device's
+whole\-list delete beside its own entries of that list leaves the scope's
+entries of it out and uses these. The list names are the owner's own and a block holds any number of lists:
 tacctl gives no name a meaning. Nothing in the block is secret. The block is additive and never removes:
 .B "device config plan"
 types the entries a device lacks and keeps, and lists, what the device holds
