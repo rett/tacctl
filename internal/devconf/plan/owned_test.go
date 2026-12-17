@@ -512,6 +512,18 @@ var junosRowCases = map[string]rowCase{
 		noLine(t, d, "policy-options", "198.51.100.0/24")
 		wantKept(t, d, "policy-options", "prefix-list mgmt-hosts 203.0.113.9/32")
 	},
+	"junos.firewall.filter": func(t *testing.T) {
+		// the term the block states is typed where the device lacks it, with
+		// its place; the device's own terms are kept and nothing is deleted
+		// but for a changed terminating action
+		f := fixtureNamed(t, "juniper.synthetic-firewall")
+		d := planJ(t, f, nil, Options{Scope: "lab", Device: "jsw1", From: "192.0.2.50"})
+		wantLine(t, d, "firewall", "set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers")
+		wantLine(t, d, "firewall", "set firewall family inet filter edge-in term allow-snmp then accept")
+		wantLine(t, d, "firewall", "insert firewall family inet filter edge-in term allow-snmp before term deny-rest")
+		noLine(t, d, "firewall", "delete")
+		wantKept(t, d, "firewall", "")
+	},
 	"junos.mgmt-acl.filter": func(t *testing.T) {
 		f := fixtureNamed(t, "juniper.synthetic-lab")
 		d := planJ(t, f, func(c *JunosConfig) {

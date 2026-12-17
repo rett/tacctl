@@ -213,7 +213,26 @@ var allowedRowCases = map[string]allowedCase{
 			`insert firewall family inet filter MGMT term permit-mgmt before term deny-mgmt`,
 			`insert firewall family inet filter MGMT term permit-mgmt after term deny-snmp`,
 		},
-		bad: []string{`delete firewall family inet filter MGMT`, `delete firewall`, `set firewall family inet6 filter MGMT term t then accept`},
+		bad: []string{`delete firewall family inet filter MGMT`, `delete firewall`, `delete firewall family inet6 filter MGMT term old`},
+	},
+	"junos.firewall.filter": {
+		// the sets of a term; the insert of its place and the delete of one
+		// terminating action are the block's lines too, held against the
+		// rendering in TestFirewallAllowedOnlyWhatTheRenderingStates
+		ok: []string{
+			`set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers`,
+			`set firewall family inet6 filter edge-in term allow-snmp then accept`,
+			`insert firewall family inet filter edge-in term allow-snmp before term deny-rest`,
+			`delete firewall family inet filter edge-in term allow-snmp then accept`,
+			`delete firewall family inet6 filter edge-in term allow-snmp then next term`,
+		},
+		bad: []string{
+			`delete firewall family inet6 filter edge-in`, `delete firewall family inet6 filter edge-in term allow-snmp`,
+			`delete firewall family inet6 filter edge-in term allow-snmp from protocol udp`,
+			`delete firewall family inet6 filter edge-in term allow-snmp then count c`,
+			`delete firewall family inet6 filter edge-in term allow-snmp then`,
+			`insert firewall family inet6 filter edge-in term a`, `set interfaces lo0 unit 0 family inet filter input edge-in`,
+		},
 	},
 }
 

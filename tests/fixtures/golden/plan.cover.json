@@ -437,6 +437,21 @@
     "extras": 1
   },
   {
+    "device": "dev-juniper-synthetic-firewall",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 4,
+    "left": 1,
+    "remaining": {
+      "access": 1,
+      "monitoring": 0,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
     "device": "dev-juniper-synthetic-policy-options-new",
     "scope": "lab",
     "vendor": "juniper",

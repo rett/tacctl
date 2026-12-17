@@ -132,6 +132,12 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 		}
 	}
 	d.Items = groupItems(d.Vendor, d.Items, p.blk)
+	for i := range d.Items {
+		if d.Items[i].Section == devconf.SectionFirewall {
+			// the statements are the firewall block's: its filters are the owner's own
+			d.Items[i].Words = strings.ReplaceAll(d.Items[i].Words, "management filter ", "firewall filter ")
+		}
+	}
 	if p.noLocal {
 		d.Items = append(d.Items, Item{Kind: KindNoLocal, Section: "aaa", Severity: SevAccess,
 			Words:     "the device has no local user at privilege 15",
@@ -347,6 +353,9 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 		if it.Section == devconf.SectionPolicyOptions {
 			left = "Left alone (the policy-options block only adds, it never removes)"
 		}
+		if it.Section == devconf.SectionFirewall {
+			left = "Left alone (the firewall block only adds and changes terms, it never removes)"
+		}
 		if e, ok := extraOf[it.Section+"|"+stem]; ok && len(e.Remove) > 0 && e.Guard == "" {
 			return left + ". To remove it later" + removeText(e.Remove)
 		} else if ok && e.Guard != "" {
@@ -413,6 +422,9 @@ func severityOf(vendor, section, stem, kind string) string {
 	case devconf.SectionPolicyOptions:
 		// a prefix list is read by a filter or a policy: an address the list
 		// lacks may be one a filter then turns away
+		return SevAccess
+	case devconf.SectionFirewall:
+		// a term that is missing may be the one that lets a login in
 		return SevAccess
 	}
 	return SevCosmetic

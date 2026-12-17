@@ -142,13 +142,14 @@ func (p *planner) junosBackout(d Delta) []Line {
 	if err := sim.Apply(applyable); err != nil {
 		return nil
 	}
-	for _, f := range termFilters(d.Lines) {
-		want := termOrder(before.Statements(), f, true)
-		cur := termOrder(sim.Statements(), f, true)
+	for _, fk := range termFilters(d.Lines) {
+		fam, f, _ := strings.Cut(fk, " ")
+		want := termOrderIn(before.Statements(), fam, f, true)
+		cur := termOrderIn(sim.Statements(), fam, f, true)
 		if slices.Equal(want, cur) || len(want) != len(cur) {
 			continue
 		}
-		for _, in := range termInserts("firewall family inet filter "+quoteTok(f)+" term ", want, cur) {
+		for _, in := range termInserts("firewall family "+fam+" filter "+quoteTok(f)+" term ", want, cur) {
 			push(in)
 		}
 	}
@@ -272,14 +273,15 @@ func pathHasPrefix(path, prefix []string) bool {
 	return true
 }
 
-// termFilters lists the filters (of family inet) the lines name a term of.
+// termFilters lists the filters the lines name a term of, as "<family>
+// <name>" (the block's filters are of either family).
 func termFilters(lines []Line) []string {
 	var out []string
 	for _, l := range lines {
 		t := splitTokens(l.Text)
-		if len(t) >= 8 && t[1] == "firewall" && t[2] == "family" && t[3] == "inet" && t[4] == "filter" && t[6] == "term" {
-			if !slices.Contains(out, t[5]) {
-				out = append(out, t[5])
+		if len(t) >= 8 && t[1] == "firewall" && t[2] == "family" && (t[3] == "inet" || t[3] == "inet6") && t[4] == "filter" && t[6] == "term" {
+			if k := t[3] + " " + t[5]; !slices.Contains(out, k) {
+				out = append(out, k)
 			}
 		}
 	}

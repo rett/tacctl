@@ -56,6 +56,13 @@ func expectedSections(t testing.TB, rel string) []devices.Section {
 			}
 			out = append(out, devices.Section{Name: name})
 			cur = &out[len(out)-1]
+		case strings.HasPrefix(l, "> ") && cur != nil:
+			// the insert line of a term of a firewall block
+			f := strings.Fields(l[2:])
+			if len(f) != 11 || f[0] != "insert" || f[1] != "firewall" {
+				t.Fatalf("%s: not an insert line: %q", rel, l)
+			}
+			cur.Inserts = append(cur.Inserts, devices.Insert{Family: f[3], Filter: f[5], Term: f[7], Before: f[8] == "before", Ref: f[10]})
 		case (strings.HasPrefix(l, "| ") || strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "& ") || strings.HasPrefix(l, "+ ") || strings.HasPrefix(l, "@ ")) && cur != nil:
 			cur.Lines = append(cur.Lines, l[2:])
 			cur.Secret = append(cur.Secret, l[0] == '*' || l[0] == '&' || l[0] == '@')
@@ -199,6 +206,10 @@ func fixtures(t testing.TB) []fixture {
 		// holds one entry of the block and others of its own, and the one
 		// that holds none of it
 		{name: "juniper.synthetic-policy-options", vendor: "juniper", raw: "juniper/synthetic-policy-options/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
+		// 0.2.31: the same with a firewall block (a term allowing the snmp
+		// pollers, before the discard that ends the filter): the device has
+		// the filter edge-in with its own terms, applied on a data interface
+		{name: "juniper.synthetic-firewall", vendor: "juniper", raw: "juniper/synthetic-firewall/display-set.txt", expected: "juniper/synthetic-firewall/expected.txt"},
 		{name: "juniper.synthetic-policy-options-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
 		// 0.2.31: the lab's rendering with a scope's snmp block of add lines
 		// (clients of communities tacctl does not own): the device that has

@@ -81,6 +81,10 @@ func ownKind(vendor, section, stem string) string {
 			return t[1]
 		case "policy-options":
 			return "prefix list entries"
+		case "firewall":
+			if section == devconf.SectionFirewall {
+				return "terms, matches and actions of those filters"
+			}
 		}
 		return t[0]
 	case devconf.FamilyWTI:

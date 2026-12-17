@@ -102,6 +102,12 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 			w = strings.TrimPrefix(w, pre)
 		}
 		w = strings.TrimPrefix(w, "the access-class binding: ")
+		// the firewall block's: the reason, then the statement
+		for _, mark := range []string{": set firewall ", ": delete firewall ", ": insert firewall "} {
+			if i := strings.LastIndex(w, mark); i >= 0 {
+				w = w[i+2:]
+			}
+		}
 		w = strings.TrimPrefix(w, "the login method of lines the record does not show: ")
 		withheld[strings.TrimSuffix(w, " "+secretMark)] = true
 	}

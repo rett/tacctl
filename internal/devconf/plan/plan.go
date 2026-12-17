@@ -135,6 +135,29 @@ func policyOptionsUnreadWhy(device string) string {
 		name + "` to plan them"
 }
 
+// firewallUnreadWhy is the same for the firewall block.
+func firewallUnreadWhy(device string) string {
+	name := device
+	if name == "" {
+		name = "<name>"
+	}
+	return "the firewall block of this scope is newer than the pull of this device, so its filters were not read: run `tacctl device config pull " +
+		name + "` to plan them"
+}
+
+// noteListAdds records the prefix list entries a section's lines type: the
+// firewall section reads the lists as they are after the plan.
+func (p *planner) noteListAdds(lines []Line) {
+	for _, l := range lines {
+		if t := splitTokens(l.Text); l.Op == OpSet && len(t) == 5 && t[1] == "policy-options" && t[2] == "prefix-list" {
+			if p.listAdds == nil {
+				p.listAdds = map[string][]string{}
+			}
+			p.listAdds[t[3]] = append(p.listAdds[t[3]], t[4])
+		}
+	}
+}
+
 // UnreadListsWhy is the warning of a plan whose pull did not read some of the
 // prefix lists the policy-options block names now.
 func UnreadListsWhy(device string, lists []string) string {
@@ -185,6 +208,9 @@ func unreadWhy(section, device string) string {
 	if section == devconf.SectionPolicyOptions {
 		return policyOptionsUnreadWhy(device)
 	}
+	if section == devconf.SectionFirewall {
+		return firewallUnreadWhy(device)
+	}
 	return systemUnreadWhy(device)
 }
 
@@ -204,7 +230,7 @@ func PlanOrder(family string) []string {
 		// out), then the AAA pages, and the IP tables paste last
 		return []string{devconf.SectionSNMP, devconf.SectionAAA, devconf.SectionMgmtACL}
 	}
-	return []string{"roles", "aaa", "snmp", devconf.SectionSystem, devconf.SectionPolicyOptions, devconf.SectionNetconf, "mgmt-acl"}
+	return []string{"roles", "aaa", "snmp", devconf.SectionSystem, devconf.SectionPolicyOptions, devconf.SectionFirewall, devconf.SectionNetconf, "mgmt-acl"}
 }
 
 // secOut is what one section's planner returns.
@@ -333,6 +359,10 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		if name == devconf.SectionPolicyOptions && len(p.expected(name).Lines) == 0 && len(p.expected(name).Removals) == 0 {
 			continue
 		}
+		// and the firewall section where the rendering has a firewall block
+		if name == devconf.SectionFirewall && len(p.expected(name).Lines) == 0 {
+			continue
+		}
 		// and the netconf section where the scope leaves the service alone
 		if name == devconf.SectionNetconf && !netconfRendered(expected) {
 			continue
@@ -340,7 +370,7 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		r := byName[name]
 		sp := SectionPlan{Name: name}
 		// a system section the record has not read has its own words, below
-		unread := (name == devconf.SectionSystem || name == devconf.SectionPolicyOptions) && r.State == devconf.StateNA
+		unread := (name == devconf.SectionSystem || name == devconf.SectionPolicyOptions || name == devconf.SectionFirewall) && r.State == devconf.StateNA
 		for _, n := range r.Notes {
 			if !slices.Contains(d.Notes, n) && !unread && n != devconf.NoteHiddenDoubt && (len(r.UnreadLists) == 0 || n != devconf.NoteUnreadLists(r.UnreadLists)) {
 				d.Notes = append(d.Notes, n)
@@ -389,10 +419,16 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 			d.Counts.SecretsNotVisible += r.NotVisible
 		default:
 			var o secOut
-			if fam == devconf.FamilyIOS {
+			switch {
+			case fam == devconf.FamilyIOS:
 				o = p.iosSection(name, r)
-			} else {
+			case name == devconf.SectionFirewall:
+				o = p.firewallSection(r)
+			default:
 				o = p.junosSection(name, r)
+			}
+			if name == devconf.SectionPolicyOptions {
+				p.noteListAdds(o.lines)
 			}
 			d.merge(&sp, o)
 		}
@@ -563,6 +599,10 @@ type planner struct {
 	// removalWhy says, per required-absent statement (section|stem), why the
 	// plan does not take it away on this device.
 	removalWhy map[string]string
+	// listAdds are the entries the plan types into prefix lists, by list (the
+	// policy-options section is planned before the firewall section, which
+	// reads them).
+	listAdds map[string][]string
 }
 
 func (p *planner) expected(name string) devices.Section {
