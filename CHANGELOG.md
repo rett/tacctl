@@ -438,9 +438,15 @@ current behaviour; this file is where history lives.
     what the block does not state, with the same warning. The management
     filter's `permit-snmp` term carries the clients of an SNMP block too and
     is not a block statement: when it would change, the plan warns and names
-    `--section mgmt-acl`; a client the plan adds that a filter of the device
-    on `lo0` or a management port may turn away is a warning that names that
-    filter (found by the device's own attachments, never by a name). The shape
+    `--section mgmt-acl`. On every Junos plan, with or without `--blocks`,
+    an SNMP client of the rendering or of a block that the device will have
+    after the plan is a warning that names the client and a filter of the
+    device on `lo0` or a management port (found by the device's own
+    attachments, never by a name) when the filter certainly accepted udp port
+    161 from it and would not certainly after the plan, or when the plan adds
+    the client and the filter does not certainly accept it; a client prefix
+    is accepted only when every address of it is, and nothing is held back
+    for SNMP. The shape
     of a blocks-only change is the hash of its own lines, and the back-out kept
     from the plan says it covers the blocks only (`blocks: yes` in the kept
     file, a line 0.2.30 reads past: the rollback to 0.2.30 converts nothing).

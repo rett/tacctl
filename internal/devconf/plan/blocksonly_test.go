@@ -411,7 +411,7 @@ func pollerPlan(t *testing.T, clients []string, lists string, opt Options) Delta
 func pollerWarned(d Delta) []string {
 	var out []string
 	for _, w := range d.Warnings {
-		if strings.Contains(w, "a client this plan adds to an SNMP community") {
+		if strings.Contains(w, pollerAdded) || strings.Contains(w, "an SNMP client of the device") {
 			out = append(out, w)
 		}
 	}
@@ -422,7 +422,7 @@ func pollerWarned(d Delta) []string {
 // named with the filter, where it is applied and the address; one that the
 // filter accepts, or that the plan's own list entries make it accept, is not.
 // The filter is the device's: nothing here names it by anything but its
-// statements.
+// statements. The plan says the same with and without --blocks.
 func TestBlocksOnlyWarnsOfAPollerTheDevicesFilterTurnsAway(t *testing.T) {
 	o := fwOpt
 	o.Blocks = true
@@ -442,9 +442,9 @@ func TestBlocksOnlyWarnsOfAPollerTheDevicesFilterTurnsAway(t *testing.T) {
 	if w := pollerWarned(pollerPlan(t, []string{"192.0.2.50/32"}, extra, o)); len(w) != 0 {
 		t.Errorf("a poller the plan's own list entry admits warns: %q", w)
 	}
-	// without --blocks the plan says nothing of it
-	if w := pollerWarned(pollerPlan(t, []string{"192.0.2.50/32"}, lists, fwOpt)); len(w) != 0 {
-		t.Errorf("without --blocks: %q", w)
+	// without --blocks the plan says the same: one rule for every plan
+	if w2 := pollerWarned(pollerPlan(t, []string{"192.0.2.50/32"}, lists, fwOpt)); !slices.Equal(w2, w) {
+		t.Errorf("without --blocks: %q", w2)
 	}
 	// it is a warning: the line is typed
 	if got := lines(d, "snmp"); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "clients 192.0.2.50/32") {

@@ -638,9 +638,10 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         paste; blocks only: N other differences left`. The back-out kept from the plan says it
         covers the blocks only. When the management filter's `permit-snmp` term (it carries the
         clients of an SNMP block too) would change, `--blocks` leaves it and warns, naming
-        `--section mgmt-acl`; a client the plan adds that a filter of the device on `lo0` or a
-        management port may turn away is a warning that names that filter. Not with `--converge`
-        or `--backout`, not for a WTI unit; `--section` must name a section with a block
+        `--section mgmt-acl`; an SNMP client that a filter of the device on `lo0` or a management
+        port may turn away after the plan is warned of as without `--blocks`
+        (devices/configuration.md, "The SNMP pollers"). Not with `--converge` or `--backout`, not
+        for a WTI unit; `--section` must name a section with a block
     --converge
         Add the cleanup of a device with nothing else to paste: the region that removes the old
         servers and the like (a device with a first region gets that and a line to plan again after

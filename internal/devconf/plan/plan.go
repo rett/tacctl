@@ -501,11 +501,10 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 	// what can be said only of the lines the guards left
 	p.settleReplaced(&d)
 	p.settleLastClients(&d)
-	if opt.Blocks {
-		// a client the plan adds to a community and a filter of the device's
-		// own that may turn the poller away (D342): a warning, nothing held
-		d.Warnings = appendNew(d.Warnings, p.pollerWarnings(&d)...)
-	}
+	// an SNMP client and a filter on lo0 or a management port that may turn
+	// the poller away after the plan (D342, pollers.go): a warning, nothing
+	// held, with or without --blocks
+	d.Warnings = appendNew(d.Warnings, p.pollerWarnings(&d)...)
 	// The system block's NTP key lines have not been run on a device (its
 	// other lines and the SNMP block's were pasted and read back on IOS 12.4,
 	// 15.6 and IOS-XE 16.7): the report says so where the block has them.
