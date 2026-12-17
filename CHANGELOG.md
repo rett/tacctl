@@ -11,7 +11,8 @@ current behaviour; this file is where history lives.
    the rollback converts no other file, removes no key and no field. The file transfer
    settings of `console.yaml` (`settings.file_transfer`) stay, 0.2.30 has them,
    and so do the limits of the stored reports, the chassis `members` of the
-   pull records and every report in the users' homes, the PDF ones included,
+   pull records (and the `lists` of their `policy-options` entry, item 7, a key
+   0.2.30 ignores) and every report in the users' homes, the PDF ones included,
    with the marker `/var/lib/tacctl/pdf-tools-offered` and the packages
    `weasyprint` and `fonts-dejavu-core`. The per-tier sudoers drop-in is left
    too: 0.2.30 and this release write the same text. The break-glass firewall,
@@ -178,6 +179,26 @@ current behaviour; this file is where history lives.
    it, so the recipe "Add a management address to every Junos device" in
    `docs/devices/planning.md` starts with the term's action; tacctl attaches no
    filter. The manual page and `docs/devices/planning.md` say so.
+
+8. **A second plan from the same pull no longer prints the first plan's
+   back-out as its own.** Every plan with changes keeps its back-out beside the
+   record, and a later plan from the same pull kept the earlier one whenever
+   its sections were among the earlier plan's, even when its lines were not:
+   after a block was edited between two plans (`192.0.2.51/32` added to the
+   list the first plan had typed one address into), `--backout` printed the
+   first plan's lines for the second, and a plan whose back-out lines all hold
+   a secret said "type that command before the next pull" while the command
+   printed an earlier plan's. The kept back-out now stands for a later plan of
+   the same pull only when it holds every line of that plan's own back-out
+   (the lines are compared, not the names of the sections; a line for a
+   community or trap group, whose name tacctl does not hold, is never taken for
+   an earlier plan's); otherwise the later plan's own back-out replaces it, or,
+   when every line of it holds a secret and nothing can be kept, the kept one
+   is removed. When the replaced back-out held a line the new one lacks, or was
+   of another pull, the report says that the earlier plan's back-out is no
+   longer kept and to use the device's own rollback (the earlier wording told
+   the reader to print what the plan had just replaced). `docs/devices/planning.md`
+   and the manual page say so.
 
 ## 0.2.30 (2026-11-10)
 

@@ -13369,10 +13369,16 @@ and
 .B \-\-backout
 prints the kept one whenever one exists, with a first comment line that names
 the sections and the pull, and prints it even when the plan itself cannot be
-made (a stale record), with one line on standard error. A narrower plan from
-the same pull does not replace it; a later plan with changes does, and the
-report then says
-.BR "this plan replaces the kept back\-out of the plan from the pull of <time> (UTC); print it first with 'tacctl device config plan <name> \-\-backout'" ;
+made (a stale record), with one line on standard error. A later plan from the
+same pull whose back\-out lines the kept one all holds (a narrower plan:
+.B plan <name>
+then
+.BR "plan <name> \-\-section snmp" )
+does not replace it; the lines are compared, never the names of the sections,
+so a block edited between two plans gets its own back\-out. Any other later
+plan with changes replaces it, and the report then says
+.BR "this plan replaced the kept back\-out of the plan from the pull of <time> (UTC), of <sections>: if that plan was pasted and not undone, its back\-out is no longer kept; use the device's own rollback"
+when the kept one was of another pull or holds a line the new one lacks;
 a plan with changes and no line tacctl can type to undo them removes it and
 says so; a plan whose back\-out lines all hold a secret (a Junos plan whose only
 change is a client of an snmp block's community) has a back\-out and keeps
