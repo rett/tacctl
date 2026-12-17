@@ -604,10 +604,12 @@ device config diff <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         block (`snmp` lines the block states, `system`, `policy-options`, `firewall`; Cisco:
         `snmp` and `system`): the rest of what tacctl renders (aaa, roles, mgmt-acl, tacctl's own
         SNMP settings) is not compared, and the device's heading says `blocks only: N other
-        differences left` (the JSON has `blocks_only` and `other_differences`). `--section`
-        narrows it further and must name a section with a block; `--differs` with it selects the
-        devices whose blocks differ, and keeps one whose block the pull has not read whole (a
-        block, a list or a filter added after the pull); not for a WTI unit
+        differences left` (the JSON has `blocks_only` and `other_differences`); a section is
+        missing only when a block statement is (a device with no `snmp` statement and no `snmp`
+        block is ok there). `--section` narrows it further and must name a section with a block;
+        `--differs` with it selects the devices whose blocks differ, and keeps one whose block the
+        pull has not read whole (a block, a list or a filter added after the pull); not for a WTI
+        unit
 
 device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vendor> | --stale
                    | --differs | --name <text> | --ip <addr|cidr|text>

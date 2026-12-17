@@ -180,8 +180,11 @@ func selectSNMP(fam string, expected []devices.Section, scope string, r devconf.
 	}
 	// the state of the statements kept: a section with a difference of a block
 	// differs, one whose block statements are all there is ok (what the device
-	// holds beside them is not this selection's)
-	if kept.State == devconf.StateDiffers || kept.State == devconf.StateOK {
+	// holds beside them is not this selection's). A device with no snmp
+	// statement is missing only what a block states: with no difference of a
+	// block it is ok too.
+	missing := kept.State == devconf.StateMissing && countDifferences(kept.Lines) == 0
+	if kept.State == devconf.StateDiffers || kept.State == devconf.StateOK || missing {
 		kept.State = devconf.StateOK
 		if countDifferences(kept.Lines) > 0 {
 			kept.State = devconf.StateDiffers

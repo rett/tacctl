@@ -426,7 +426,8 @@ current behaviour; this file is where history lives.
     reports, the read-back after an apply's commit and its proofs judge the
     block statements alone, and the lines say `blocks only: N other
     differences left` (`no change; blocks only: N other differences left` for
-    a device whose blocks are right; the JSON has `blocks_only` and
+    a device whose blocks are right, also when it has no `snmp` statement at
+    all and no block states one; the JSON has `blocks_only` and
     `other_differences`). `--section` narrows the selection and must name a
     section with a block (exit 2 otherwise); `--differs` with it selects the
     devices whose blocks differ, and keeps a device whose block the pull has

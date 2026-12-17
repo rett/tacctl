@@ -9665,7 +9665,9 @@ and description) is neither planned nor proved, and is counted: a device that
 differs elsewhere stays different, and its line says
 .BR "blocks only: N other differences left" ;
 a device whose blocks are right prints
-.BR "no change; blocks only: N other differences left" .
+.BR "no change; blocks only: N other differences left" ,
+and a section is missing only when a statement a block states is (a device with
+no snmp statement and no snmp block is ok there).
 The selection is made before any guard, so the lock\-out guards, the allow\-list,
 the shape, the back\-out and an apply's read\-back see exactly the statements
 that are typed. A community a block owns whole still loses what the block does

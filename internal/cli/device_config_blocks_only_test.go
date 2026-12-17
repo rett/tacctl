@@ -227,3 +227,48 @@ func TestBlocksOnlyDiffersKeepsABlockThePullHasNotRead(t *testing.T) {
 		})
 	}
 }
+
+// A device with no snmp statement at all, a scope with a policy-options
+// block and no snmp block, and the block's entries on the device: the blocks
+// are right, so diff --blocks --exit-code exits 0 and --differs --blocks
+// leaves the device out (the snmp section is not "missing" under --blocks).
+func TestBlocksOnlyDeviceWithNoSNMPAndNoSNMPBlock(t *testing.T) {
+	b := newApplyBox(t)
+	path := filepath.Join(b.dir, "config.set")
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keep []string
+	for _, l := range strings.Split(string(text), "\n") {
+		if !strings.HasPrefix(l, "set snmp ") {
+			keep = append(keep, l)
+		}
+	}
+	keep = append(keep, "set policy-options prefix-list mgmt-hosts 192.0.2.50/32", "set policy-options prefix-list snmp-pollers 198.51.100.0/24", "")
+	if err := os.WriteFile(path, []byte(strings.Join(keep, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b.register("example-sw1")
+	b.sb.blk("", "lab", "juniper", "set", "policy-options", "--file", b.sb.blockFile("po.txt", poBlockBoth), "--yes")
+	b.sb.expect(0, "", "")
+	b.sb.cfgRun(blocksCommunity+"\n", []string{"scope", "snmp", "lab", "community", "--stdin"}, route, "SUDO_USER=alice")
+	if b.sb.code != 0 {
+		t.Fatalf("scope snmp community: %d %s", b.sb.code, b.sb.stderr())
+	}
+	if out := b.run("device", "config", "pull", "example-sw1"); b.sb.code != 0 {
+		t.Fatalf("pull: %d %s", b.sb.code, out)
+	}
+	if out := b.run("device", "config", "diff", "example-sw1"); !strings.Contains(plain(out), "snmp        missing") {
+		t.Fatalf("the device has snmp statements: the test proves nothing:\n%s", out)
+	}
+	out := b.run("device", "config", "diff", "example-sw1", "--blocks", "--exit-code")
+	if b.sb.code != 0 || strings.Contains(plain(out), "missing") {
+		t.Errorf("diff --blocks --exit-code: %d\n%s", b.sb.code, out)
+	}
+	for _, verb := range []string{"plan", "diff"} {
+		if out := b.run("device", "config", verb, "--differs", "--blocks"); strings.Contains(out, "example-sw1") {
+			t.Errorf("%s --differs --blocks selects the device:\n%s", verb, out)
+		}
+	}
+}

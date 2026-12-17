@@ -611,3 +611,53 @@ func TestBlocksOnlyIOSGuardsGiveTheSameAnswerForTheBlockStatements(t *testing.T)
 		})
 	}
 }
+
+// A device with no snmp statement and a scope with no snmp block: the
+// selection keeps no line of the section, and the section is ok, not
+// missing, so diff --blocks --exit-code and --differs --blocks do not call
+// the device different. With a block statement the device lacks it is
+// missing, as before.
+func TestBlocksOnlyNoSNMPAndNoSNMPBlockIsNotMissing(t *testing.T) {
+	exp := fwExpected(t, "", fwLists)
+	var keep []string
+	for _, l := range strings.Split(fwDevice(t, ownerDeny), "\n") {
+		if !strings.HasPrefix(l, "set snmp") {
+			keep = append(keep, l)
+		}
+	}
+	cur, err := devconf.Extract("juniper", strings.Join(keep, "\n"), exp...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := devconf.CompareAll(exp, cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _, err := SelectBlocks("juniper", exp, results, "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range kept {
+		if r.Name == devconf.SectionSNMP && (r.State != devconf.StateOK || len(r.Lines) != 0) {
+			t.Errorf("snmp: %s, %d lines", r.State, len(r.Lines))
+		}
+	}
+	// a block's statement the device lacks: missing
+	for i := range exp {
+		if exp[i].Name == devconf.SectionSNMP {
+			exp[i].Block = make([]bool, len(exp[i].Lines))
+			exp[i].Lines = append(exp[i].Lines, blockStatementGone)
+			exp[i].Secret = append(exp[i].Secret, true)
+			exp[i].Block = append(exp[i].Block, true)
+		}
+	}
+	if results, err = devconf.CompareAll(exp, cur); err != nil {
+		t.Fatal(err)
+	}
+	kept, _, _ = SelectBlocks("juniper", exp, results, "lab")
+	for _, r := range kept {
+		if r.Name == devconf.SectionSNMP && r.State != devconf.StateMissing {
+			t.Errorf("a block statement the device lacks: %s", r.State)
+		}
+	}
+}
