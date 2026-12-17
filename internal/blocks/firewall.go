@@ -137,6 +137,20 @@ var FirewallTerminating = []string{"accept", "discard", "reject", "next term"}
 // terminating action.
 func IsTerminating(words string) bool { return slices.Contains(FirewallTerminating, words) }
 
+// endsTerm are the first words of the actions that say what becomes of a
+// packet, the ones the block does not take included: a term of a device that
+// has one and gets another is a term with two.
+var endsTerm = []string{"accept", "discard", "reject", "routing-instance", "logical-system", "topology",
+	"next-interface", "next-ip", "next-ip6", "encapsulate", "decapsulate"}
+
+// EndsTerm reports whether the words of a 'then' statement of a device are a
+// terminating action, in any form ('reject tcp-reset', 'discard accounting
+// <name>', 'routing-instance <name>').
+func EndsTerm(words string) bool {
+	first, _, _ := strings.Cut(words, " ")
+	return IsTerminating(words) || slices.Contains(endsTerm, first)
+}
+
 const firewallTakes = "a firewall block takes 'set firewall family <inet|inet6> filter <name> term <name> from <match>', " +
 	"'... term <name> then <action>', 'insert firewall family <inet|inet6> filter <name> term <name> before|after term <name>' " +
 	"and 'delete firewall family <inet|inet6> filter <name> [term <name>]' only " +
@@ -430,7 +444,13 @@ func fwMatch(fam string, w []string) (string, string) {
 		if len(args) != 1 {
 			return "", key + " takes one prefix: one statement for each (and 'except' after it)"
 		}
-		pfx, why := prefixEntryProblem(args[0])
+		// 0.0.0.0/0 and ::/0 are taken here ('every address but this list' is
+		// written with one and an except) and not in a prefix list, which
+		// other terms read too, with whatever action they have
+		if placeholder(args[0]) {
+			return "", "the prefix " + placeholderWhy
+		}
+		pfx, why := parsePrefix(args[0])
 		if why != "" {
 			return "", "the prefix " + why
 		}
@@ -612,39 +632,91 @@ func CheckFirewall(b *FirewallBlock, layer Layer) []Finding {
 }
 
 // FirewallOrder is the order of the filter's terms as the block states them:
-// the terms in the order of their first statement, then each term with an
-// insert line moved, in the order of the insert lines, to the place it says
-// (the way a device types them). When a later insert breaks the place an
-// earlier one gave (the lines contradict each other, or go round) the reason
-// is returned with the order as far as it got.
+// the terms without an insert line in the order of their first statement, then
+// each term with one beside the term it names, once that one has its place.
+// The order of the insert lines does not matter. Terms that name each other in
+// a ring are put in the first order that all their places allow. When no order
+// does (the lines contradict each other) the reason is returned with an order
+// that breaks one of them.
 func FirewallOrder(f *FWFilter) ([]string, string) {
-	var order []string
-	for _, t := range f.Terms {
-		order = append(order, t.Name)
+	// ring is the terms that a term's insert lines lead back to it through
+	ring := func(t *FWTerm) []*FWTerm {
+		out := []*FWTerm{t}
+		for x := t; len(out) <= len(f.Terms); out = append(out, x) {
+			if x.Pos == nil {
+				return nil
+			}
+			if x = f.Term(x.Pos.Ref); x == nil {
+				return nil
+			}
+			if x == t {
+				return out
+			}
+		}
+		return nil
 	}
-	byLine := slices.Clone(f.Terms)
-	byLine = slices.DeleteFunc(byLine, func(t FWTerm) bool { return t.Pos == nil })
-	sort.SliceStable(byLine, func(i, j int) bool { return byLine[i].Pos.Line < byLine[j].Pos.Line })
-	for _, t := range byLine {
-		if !slices.Contains(order, t.Pos.Ref) {
-			continue
+	var order, broken []string
+	var waiting []*FWTerm
+	for i := range f.Terms {
+		t := &f.Terms[i]
+		switch r := ring(t); {
+		case slices.Contains(order, t.Name):
+		case r != nil:
+			names, bad := ringOrder(f, r)
+			order = append(order, names...)
+			broken = append(broken, bad...)
+		case t.Pos == nil || f.Term(t.Pos.Ref) == nil:
+			order = append(order, t.Name)
+		default:
+			waiting = append(waiting, t)
 		}
-		order = slices.Delete(order, slices.Index(order, t.Name), slices.Index(order, t.Name)+1)
-		where := slices.Index(order, t.Pos.Ref)
-		if !t.Pos.Before {
-			where++
-		}
-		order = slices.Insert(order, where, t.Name)
 	}
-	var broken []string
-	for _, t := range byLine {
-		i, j := slices.Index(order, t.Name), slices.Index(order, t.Pos.Ref)
-		if j < 0 || t.Pos.Before == (i < j) {
-			continue
-		}
-		broken = append(broken, t.Name+" "+map[bool]string{true: "before", false: "after"}[t.Pos.Before]+" "+t.Pos.Ref)
+	sort.SliceStable(waiting, func(i, j int) bool { return waiting[i].Pos.Line < waiting[j].Pos.Line })
+	for len(waiting) > 0 {
+		waiting = slices.DeleteFunc(waiting, func(t *FWTerm) bool {
+			where := slices.Index(order, t.Pos.Ref)
+			if where < 0 {
+				return false
+			}
+			if !t.Pos.Before {
+				where++
+			}
+			order = slices.Insert(order, where, t.Name)
+			return true
+		})
 	}
 	return order, strings.Join(broken, ", ")
+}
+
+// ringOrder is the first order of the terms of a ring, by their place in the
+// block, in which every insert line holds; broken says the lines that
+// contradict each other when there is none.
+func ringOrder(f *FWFilter, ring []*FWTerm) (order, broken []string) {
+	left := slices.Clone(ring)
+	slices.SortFunc(left, func(a, b *FWTerm) int { return f.index(a.Name) - f.index(b.Name) })
+	// later says whether a has to stand after b
+	later := func(a, b *FWTerm) bool {
+		return !a.Pos.Before && a.Pos.Ref == b.Name || b.Pos.Before && b.Pos.Ref == a.Name
+	}
+	for len(left) > 0 {
+		i := slices.IndexFunc(left, func(a *FWTerm) bool {
+			return !slices.ContainsFunc(left, func(b *FWTerm) bool { return a != b && later(a, b) })
+		})
+		if i < 0 {
+			for _, t := range left {
+				order = append(order, t.Name)
+				broken = append(broken, t.Name+" "+map[bool]string{true: "before", false: "after"}[t.Pos.Before]+" "+t.Pos.Ref)
+			}
+			return order, broken
+		}
+		order = append(order, left[i].Name)
+		left = slices.Delete(left, i, i+1)
+	}
+	return order, nil
+}
+
+func (f *FWFilter) index(name string) int {
+	return slices.IndexFunc(f.Terms, func(t FWTerm) bool { return t.Name == name })
 }
 
 // LintFirewall is ParseFirewall then CheckFirewall: the block and every
@@ -740,9 +812,9 @@ func (b *FirewallBlock) apply(d FWNotManaged) {
 // --- statements, text -------------------------------------------------------
 
 // FirewallStatements are the 'set' lines of the block in a stable order: each
-// filter in the order of its first statement, its terms in the order of their
-// first statement, the matches before the actions. This is what the managed
-// firewall section is made of.
+// filter in the order of its first statement, its terms in the order the block
+// gives them (FirewallOrder: a filter created from them has it), the matches
+// before the actions. This is what the managed firewall section is made of.
 func FirewallStatements(b *FirewallBlock) []string {
 	if b == nil {
 		return nil
@@ -750,7 +822,9 @@ func FirewallStatements(b *FirewallBlock) []string {
 	var out []string
 	for _, f := range b.Filters {
 		pre := "set firewall family " + f.Family + " filter " + f.Name + " term "
-		for _, t := range f.Terms {
+		order, _ := FirewallOrder(&f)
+		for _, name := range order {
+			t := f.Term(name)
 			for _, s := range t.From {
 				out = append(out, pre+t.Name+" from "+s.Words)
 			}

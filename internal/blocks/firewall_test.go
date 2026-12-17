@@ -89,7 +89,6 @@ func TestParseFirewallRefuses(t *testing.T) {
 		{"set firewall family inet6 filter F term T from protocol tcp", "states a protocol with next-header"},
 		{pre + "from source-address 192.0.2.0/24 except extra", "takes one prefix"},
 		{pre + "from source-address 198.51.100.7", "needs a prefix length"},
-		{pre + "from source-address 0.0.0.0/0", "matches every address"},
 		{pre + "from source-address 192.0.2.1/24", "host bits"},
 		{pre + "from source-address 2001:db8::/32", "not of the family inet"},
 		{"set firewall family inet6 filter F term T from address 192.0.2.0/24", "not of the family inet6"},
