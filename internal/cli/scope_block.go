@@ -25,7 +25,7 @@ func init() {
 
 const scopeBlockUse = "block <scope> cisco|juniper list|show|check|set|remove|edit|adopt [<block>] [options]"
 
-const scopeBlockShort = "A scope's configuration blocks (snmp and system for Junos and IOS, policy-options for Junos): list, show, check, set, remove, edit, adopt"
+const scopeBlockShort = "A scope's configuration blocks (snmp and system for Junos and IOS, policy-options and firewall for Junos): list, show, check, set, remove, edit, adopt"
 
 var (
 	flagFile    = Flag{Names: []string{"--file"}, Value: true, Kind: KindFile}
@@ -106,7 +106,7 @@ func scopeBlockUsage(scope string) string {
 A block is the vendor's own syntax and nothing else, kept as a text file of
 its own: Junos 'set' statements (a 'delete' line says "not managed on this
 device") for juniper, IOS configuration lines (a 'no' line says it) for
-cisco; <block> is snmp, system or (Junos only) policy-options. The Junos snmp block's communities, client
+cisco; <block> is snmp, system or (Junos only) policy-options or firewall. The Junos snmp block's communities, client
 lists and trap groups, and the IOS snmp block's communities and the standard
 access lists it defines, are objects tacctl owns once the block is in force:
 'device config plan' sets what a device lacks and removes the statements of
@@ -125,7 +125,17 @@ its text does not contain). The policy-options block (Junos only) holds
 explicit prefix length: the device's own lists (a firewall filter reads them)
 gain the entries, and no entry or list is ever removed by a plan or by
 --converge; 'delete policy-options prefix-list <name> [<prefix>]' says "not
-managed on this device". A block holds community strings and NTP keys, so
+managed on this device". The firewall block (Junos only) holds 'set firewall
+family inet|inet6 filter <name> term <name> from|then ...' lines, and
+'insert firewall family <family> filter <name> term <name> before|after term
+<other>' for a new term's place: the terms of the owner's own filters, to
+add or to change; a plan adds a term the filter lacks, the statements of a
+term that it lacks and replaces a changed terminating action, and it removes
+nothing (a 'delete firewall family <family> filter <name> [term <name>]' line
+says "not managed on this device"). tacctl never attaches or detaches a filter:
+the block has no 'interfaces' statement. The plan refuses a change after which
+a login or a server answer the filter accepted is no longer accepted, as it
+does for a prefix list entry that a filter reads. A block holds community strings and NTP keys, so
 'show' elides them and only 'show --reveal' prints them. A block is in force
 only while tacctl.yaml names it (blocks.<scope>.<vendor>); the files are
 /etc/tacctl/blocks/<scope>/<vendor>/ (0600) and are in every snapshot.

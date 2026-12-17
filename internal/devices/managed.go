@@ -72,6 +72,10 @@ type Section struct {
 	// Lines. A removal of a community's client holds the community string,
 	// a secret, in its Words.
 	Removals []Removal
+	// Inserts are the places the section's block puts its terms (D339, the
+	// firewall block's 'insert ... before|after term' lines): commands of a
+	// plan, which a device never prints. Nil for every other section.
+	Inserts []Insert
 	// Absent says the section's hierarchy is expected to hold nothing (0.2.10,
 	// D146: the NETCONF service of a scope that disables it). Lines is empty;
 	// a statement the device has under the section is a difference, and the
@@ -115,8 +119,11 @@ const (
 	// sectionPolicyOptions is the Junos policy-options block's section: its
 	// prefix list entries, present only when a block is in force.
 	sectionPolicyOptions = "policy-options"
-	sectionNetconf       = "netconf"
-	sectionBreakGlass    = "breakglass"
+	// sectionFirewall is the Junos firewall block's section: the terms of
+	// filters that are not tacctl's, present only when a block is in force.
+	sectionFirewall   = "firewall"
+	sectionNetconf    = "netconf"
+	sectionBreakGlass = "breakglass"
 )
 
 // Managed returns the managed sections expected for one device, built from
@@ -157,7 +164,47 @@ func Managed(req Request, d Data) ([]Section, error) {
 	case "wti":
 		return managedWTI(req, d), nil
 	}
-	return managedJuniper(req, d), nil
+	secs := managedJuniper(req, d)
+	if err := firewallConflict(req, d, secs); err != nil {
+		return nil, err
+	}
+	return secs, nil
+}
+
+// firewallConflict is the refusal of a firewall block that names a filter
+// tacctl renders itself (the management filter): that filter is the business
+// of the mgmt-acl section, and two sections cannot own one object. The names
+// are the rendering's own, never a fixed one.
+func firewallConflict(req Request, d Data, secs []Section) error {
+	var mgmt, fw *Section
+	for i := range secs {
+		switch secs[i].Name {
+		case sectionMgmtACL:
+			mgmt = &secs[i]
+		case sectionFirewall:
+			fw = &secs[i]
+		}
+	}
+	if mgmt == nil || fw == nil {
+		return nil
+	}
+	own := map[string]bool{}
+	for _, l := range mgmt.Lines {
+		if f := strings.Fields(l); len(f) >= 6 && f[0] == "set" && f[1] == "firewall" && f[2] == "family" && f[4] == "filter" {
+			own[f[5]] = true
+		}
+	}
+	scope := d.Blocks.Scope
+	if scope == "" {
+		scope = req.Scope
+	}
+	for _, name := range d.Blocks.Firewall.FilterNames() {
+		if own[name] {
+			return errors.New("the firewall block of scope '" + scope + "' names the filter " + name + ", which is the management filter tacctl renders itself (the mgmt-acl section): " +
+				"name your own filter differently, or leave this one to tacctl")
+		}
+	}
+	return nil
 }
 
 // sections collects the sections of one device, in order; a section with
@@ -257,6 +304,14 @@ func (s *sections) forbid(name string, targets []string, from map[string]string)
 			sec.ForbidOrigin[k] = from[t]
 		}
 	}
+}
+
+// inserts sets the insert lines of the named section (the last one added).
+func (s *sections) inserts(name string, in []Insert) {
+	if len(in) == 0 || len(s.out) == 0 || s.out[len(s.out)-1].Name != name {
+		return
+	}
+	s.out[len(s.out)-1].Inserts = in
 }
 
 // remove sets the removals of the named section; a block with no other
@@ -363,6 +418,12 @@ func managedJuniper(req Request, d Data) []Section {
 	s.addFrom(sectionPolicyOptions, po, setOf(po))
 	s.origins(sectionPolicyOptions, d.Blocks.policyOptionsOrigins())
 	s.remove(sectionPolicyOptions, d.Blocks.policyOptionsRemovals())
+	// The firewall block's terms, after the policy-options lists they read: a
+	// section of its own, present only when a block is in force.
+	fw := junosStatements(v["FIREWALL_BLOCK"])
+	s.addFrom(sectionFirewall, fw, setOf(fw))
+	s.origins(sectionFirewall, d.Blocks.firewallOrigins())
+	s.inserts(sectionFirewall, d.Blocks.firewallInserts())
 	switch d.Netconf.State {
 	case NetconfEnable:
 		s.add(sectionNetconf, junosStatements(v["NETCONF_BLOCK"]))

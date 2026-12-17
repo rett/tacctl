@@ -233,8 +233,8 @@ that says so; --legacy is the IOS 12.x syntax whatever that is.
 'pull' logs in to the devices as you (your username and your tacctl password,
 asked for once, never stored or logged), reads each one's configuration over
 NETCONF where it answers (Junos) or the ssh command line, and keeps the managed
-sections (aaa, roles, mgmt-acl, snmp, netconf, breakglass, and system and
-policy-options for a scope that has such a block) with the state of their comparison with what
+sections (aaa, roles, mgmt-acl, snmp, netconf, breakglass, and system,
+policy-options and firewall for a scope that has such a block) with the state of their comparison with what
 tacctl renders for that device. A secret is compared by presence only and no
 secret value is kept or printed (a login message is kept as its size and a
 digest, never as text). A device

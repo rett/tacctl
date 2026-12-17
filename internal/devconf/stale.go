@@ -94,7 +94,8 @@ func (r *Record) Extracted(secs map[string]devices.Section) Extracted {
 	}
 	return Extracted{Vendor: fam, Sections: secs, SecretsVisible: r.SecretsVisible, Interfaces: r.Interfaces,
 		PolicyLists: slices.Clone(r.Sections[SectionPolicyOptions].Lists), PolicyVisible: r.Sections[SectionPolicyOptions].Visible,
-		Removals: slices.Clone(r.Sections[SectionSNMP].Removals), Refs: r.Sections[SectionPolicyOptions].Refs.Clone()}
+		Removals: slices.Clone(r.Sections[SectionSNMP].Removals), Refs: r.Sections[SectionPolicyOptions].Refs.Clone(),
+		FWRefs: r.Sections[SectionFirewall].FWRefs.Clone()}
 }
 
 // SetSections keeps the fingerprint and the comparison state of every
@@ -112,6 +113,8 @@ func (r *Record) SetSections(got Extracted, results []SectionResult) error {
 			rec.Lists = slices.Clone(got.PolicyLists)
 			rec.Visible = got.PolicyVisible
 			rec.Refs = got.Refs.Clone()
+		case SectionFirewall:
+			rec.FWRefs = got.FWRefs.Clone()
 		case SectionSNMP:
 			rec.Removals = slices.Clone(got.Removals)
 		}

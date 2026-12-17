@@ -37,6 +37,7 @@
 package filtereval
 
 import (
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -913,3 +914,11 @@ func Attachments(stmts []string, filter string) []Attachment {
 	}
 	return out
 }
+
+// ProtocolNames are the protocol names Junos prints, by their numbers (a
+// copy): the block that states a protocol uses the same table, so the name it
+// writes is the one the device prints and the one this package evaluates.
+func ProtocolNames() map[string]int { return maps.Clone(protocolNames) }
+
+// PortNames are the port names Junos prints, by their numbers (a copy).
+func PortNames() map[string]int { return maps.Clone(portNames) }

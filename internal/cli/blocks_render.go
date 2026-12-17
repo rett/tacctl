@@ -50,7 +50,7 @@ func blockLayer(l policy.BlockLayers) devices.BlockLayer {
 type blockLayers map[string]policy.BlockLayers
 
 // resolveBlocks are the blocks a device of scope and vendor is rendered
-// with: the blocks of a Junos (snmp, system, policy-options) or an IOS
+// with: the blocks of a Junos (snmp, system, policy-options, firewall) or an IOS
 // (snmp, system) device, from blocks.KnownBlocksFor; the scope's files and,
 // for a device named, its own over them (a layer's file is read when the
 // manifest names it). The zero Blocks is none. The layers are by the name of
@@ -91,13 +91,18 @@ func (inv *invocation) resolveBlocks(vendor, scope, device string, ov *blockOver
 	if err != nil {
 		return devices.Blocks{}, layers, err
 	}
-	layers = blockLayers{blocks.BlockSNMP: snmpLayers, blocks.BlockSystem: systemLayers, blocks.BlockPolicyOptions: polLayers}
-	if snmp == nil && system == nil && pol == nil {
+	fw, fwLayers, err := policy.ResolveFirewallTexts(scope, device, sc[blocks.BlockFirewall], dv[blocks.BlockFirewall])
+	if err != nil {
+		return devices.Blocks{}, layers, err
+	}
+	layers = blockLayers{blocks.BlockSNMP: snmpLayers, blocks.BlockSystem: systemLayers, blocks.BlockPolicyOptions: polLayers,
+		blocks.BlockFirewall: fwLayers}
+	if snmp == nil && system == nil && pol == nil && fw == nil {
 		return devices.Blocks{}, layers, nil
 	}
-	b := devices.Blocks{Scope: scope, SNMP: snmp, System: system, PolicyOptions: pol,
+	b := devices.Blocks{Scope: scope, SNMP: snmp, System: system, PolicyOptions: pol, Firewall: fw,
 		SNMPLayer: blockLayer(snmpLayers), SystemLayer: blockLayer(systemLayers),
-		Layers: map[string]devices.BlockLayer{blocks.BlockPolicyOptions: blockLayer(polLayers)}}
+		Layers: map[string]devices.BlockLayer{blocks.BlockPolicyOptions: blockLayer(polLayers), blocks.BlockFirewall: blockLayer(fwLayers)}}
 	// the layers as written, for the words of a refusal (the texts parsed
 	// well: a layer with errors was refused above)
 	if t := sc[blocks.BlockSNMP]; t != nil {
@@ -118,7 +123,13 @@ func (inv *invocation) resolveBlocks(vendor, scope, device string, ov *blockOver
 	if t := dv[blocks.BlockPolicyOptions]; t != nil {
 		b.DevicePolicyOptions, _ = blocks.ParsePolicyOptions(string(t))
 	}
-	if (snmp != nil && snmpLayers.Device) || (system != nil && systemLayers.Device) || (pol != nil && polLayers.Device) {
+	if t := sc[blocks.BlockFirewall]; t != nil {
+		b.ScopeFirewall, _ = blocks.ParseFirewall(string(t))
+	}
+	if t := dv[blocks.BlockFirewall]; t != nil {
+		b.DeviceFirewall, _ = blocks.ParseFirewall(string(t))
+	}
+	if (snmp != nil && snmpLayers.Device) || (system != nil && systemLayers.Device) || (pol != nil && polLayers.Device) || (fw != nil && fwLayers.Device) {
 		b.Device = device
 	}
 	return b, layers, nil

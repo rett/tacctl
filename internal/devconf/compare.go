@@ -72,6 +72,10 @@ type Extracted struct {
 	// rendering requires an entry absent from; nil when it looked for none (a
 	// record made before, or a rendering with no such removal).
 	Refs *PolicyRefs
+	// FWRefs is what the read recorded of where the filters of the firewall
+	// section are applied and which prefix lists they read; nil for a text
+	// read with no firewall block and for a record made before.
+	FWRefs *FirewallRefs
 }
 
 // Options are the optional inputs of ExtractWith.
@@ -895,6 +899,9 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 			return nil, err
 		}
 		r.Name = n
+		if n == SectionFirewall && got.Vendor == FamilyJunos {
+			r.Notes = append(r.Notes, firewallNotes(expected, got)...)
+		}
 		if doubt {
 			r.Doubt = true
 			r.Notes = append(r.Notes, NoteHiddenDoubt)
@@ -957,12 +964,19 @@ func itThey(l []string) string {
 	return "they are"
 }
 
+// noteFirewallUnread is the same for the firewall section.
+const noteFirewallUnread = "the firewall block of this scope is newer than the pull of this record: " +
+	"the filters it names are not compared until the next pull"
+
 // NoteUnread is the note of an optional section (system, policy-options) that
 // the rendering has and the record, which was made before it, does not: it
 // says to pull again.
 func NoteUnread(section string) string {
-	if section == SectionPolicyOptions {
+	switch section {
+	case SectionPolicyOptions:
 		return notePolicyOptionsUnread
+	case SectionFirewall:
+		return noteFirewallUnread
 	}
 	return noteNoSystem
 }

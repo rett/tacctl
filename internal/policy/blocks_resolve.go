@@ -375,3 +375,44 @@ func errLines(err error) []string {
 	}
 	return []string{err.Error()}
 }
+
+// ResolveFirewallBlock is the Junos firewall block of a scope, and of one
+// device of it when device is not empty, as the renderers take it, with the
+// same rules as ResolvePolicyOptionsBlock: nil when no layer has one in force,
+// an error (naming the scope or device and the verb that checks it) when a
+// layer cannot be rendered whole. A block of delete lines only renders nothing.
+func ResolveFirewallBlock(store *blocks.Store, c *conf.Config, scope, device string) (*blocks.FirewallBlock, BlockLayers, error) {
+	scopeText, deviceText, err := layerTexts(store, c, blocks.VendorJuniper, scope, device, blocks.BlockFirewall)
+	if err != nil {
+		return nil, BlockLayers{}, err
+	}
+	return ResolveFirewallTexts(scope, device, scopeText, deviceText)
+}
+
+// ResolveFirewallTexts is ResolveFirewallBlock for texts already in hand.
+func ResolveFirewallTexts(scope, device string, scopeText, deviceText []byte) (*blocks.FirewallBlock, BlockLayers, error) {
+	var sc, dv *blocks.FirewallBlock
+	var layers BlockLayers
+	if scopeText != nil {
+		b, findings := blocks.LintFirewall(string(scopeText), blocks.LayerScope)
+		if err := blockFindingsError(blocks.VendorJuniper, blocks.ScopeLevel(scope), blocks.BlockFirewall, findings); err != nil {
+			return nil, BlockLayers{}, err
+		}
+		sc, layers.Scope = b, true
+	}
+	if deviceText != nil {
+		b, findings := blocks.LintFirewall(string(deviceText), blocks.LayerDevice)
+		if err := blockFindingsError(blocks.VendorJuniper, blocks.DeviceLevel(device), blocks.BlockFirewall, findings); err != nil {
+			return nil, BlockLayers{}, err
+		}
+		dv, layers.Device = b, true
+	}
+	if sc == nil && dv == nil {
+		return nil, BlockLayers{}, nil
+	}
+	r := blocks.ResolveFirewall(nil, sc, dv)
+	if len(blocks.FirewallStatements(r)) == 0 {
+		return nil, BlockLayers{}, nil
+	}
+	return r, layers, nil
+}

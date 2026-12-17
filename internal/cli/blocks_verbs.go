@@ -54,6 +54,7 @@ var blockNameRows = [][2]string{
 	{blocks.BlockSNMP, "SNMP communities, client lists, trap groups and hosts, and the trap source"},
 	{blocks.BlockSystem, "Names, time, NTP, syslog, login policy, messages and banners, ssh, and services that must be absent"},
 	{blocks.BlockPolicyOptions, "Junos prefix lists: entries added to the device's lists, never removed"},
+	{blocks.BlockFirewall, "Junos firewall filters: terms added to the device's own filters, never removed"},
 }
 
 // blockRowsUsage is the text of the rows of a list of {word, description}
@@ -187,7 +188,7 @@ func (f blockFile) state() string {
 // block, never a word of it. A block that holds no secret (policy-options)
 // has nothing to reveal, so nothing is logged.
 func (c *blockCtx) logReveal(block string) {
-	if block == blocks.BlockPolicyOptions {
+	if block == blocks.BlockPolicyOptions || block == blocks.BlockFirewall {
 		return
 	}
 	c.inv.secretRead("block", c.logName(block))
@@ -341,6 +342,10 @@ func blockUnits(doc blocks.Doc) []blockUnit {
 		// one unit per entry (and per delete line): a list is added to, so
 		// the units of a list are not one object; the key groups them
 		return pairUnits(ownLines(b.String(false)), ownLines(b.String(true)), policyOptionsKey)
+	case *blocks.FirewallBlock:
+		// one unit per statement: a term is added to, so the key groups the
+		// statements of one term
+		return pairUnits(ownLines(b.String(false)), ownLines(b.String(true)), firewallKey)
 	case *blocks.SystemBlock:
 		var out []blockUnit
 		rest := *b
@@ -375,6 +380,16 @@ func policyOptionsKey(line string) string {
 	f := strings.Fields(line)
 	if len(f) >= 4 && f[1] == "policy-options" && f[2] == "prefix-list" {
 		return strings.Join(f[:4], " ")
+	}
+	return line
+}
+
+// firewallKey is the term a statement of the firewall block belongs to: its
+// words up to the term's name (set firewall family F filter N term T).
+func firewallKey(line string) string {
+	f := strings.Fields(line)
+	if len(f) >= 8 && f[1] == "firewall" && f[6] == "term" {
+		return strings.Join(f[:8], " ")
 	}
 	return line
 }
@@ -509,6 +524,23 @@ func blockCounts(doc blocks.Doc) string {
 		}
 		if a := len(b.Absent); a > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", a, plural(a, "absent line", "absent lines")))
+		}
+		if d := len(b.NotManaged); d > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", d, plural(d, "delete line", "delete lines")))
+		}
+		if len(parts) == 0 {
+			return "nothing"
+		}
+		return strings.Join(parts, ", ")
+	case *blocks.FirewallBlock:
+		var parts []string
+		terms := 0
+		for _, f := range b.Filters {
+			terms += len(f.Terms)
+		}
+		if len(b.Filters) > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s, %d %s", len(b.Filters), plural(len(b.Filters), "filter", "filters"),
+				terms, plural(terms, "term", "terms")))
 		}
 		if d := len(b.NotManaged); d > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", d, plural(d, "delete line", "delete lines")))
@@ -809,6 +841,15 @@ func (c *blockCtx) showEffective(block string, reveal bool) error {
 			d = devDoc.(*blocks.PolicyOptionsBlock)
 		}
 		res = blocks.ResolvePolicyOptions(nil, s, d)
+	case block == blocks.BlockFirewall:
+		var s, d *blocks.FirewallBlock
+		if scopeDoc != nil {
+			s = scopeDoc.(*blocks.FirewallBlock)
+		}
+		if devDoc != nil {
+			d = devDoc.(*blocks.FirewallBlock)
+		}
+		res = blocks.ResolveFirewall(nil, s, d)
 	case c.vendor == blocks.VendorCisco:
 		var s, d *blocks.IOSSystemBlock
 		if scopeDoc != nil {
@@ -829,7 +870,7 @@ func (c *blockCtx) showEffective(block string, reveal bool) error {
 		res = blocks.ResolveSystem(nil, s, d)
 	}
 	if reveal {
-		if scopeText != nil && block != blocks.BlockPolicyOptions {
+		if scopeText != nil && block != blocks.BlockPolicyOptions && block != blocks.BlockFirewall {
 			inv.secretRead("block", c.scope+"/"+c.vendor+"/"+block)
 		}
 		if devText != nil {
@@ -1194,6 +1235,8 @@ func sectionOfBlock(block string) string {
 		return "system"
 	case blocks.BlockPolicyOptions:
 		return devconf.SectionPolicyOptions
+	case blocks.BlockFirewall:
+		return devconf.SectionFirewall
 	}
 	return "snmp"
 }

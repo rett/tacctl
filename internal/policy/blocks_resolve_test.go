@@ -479,3 +479,55 @@ func TestResolvePolicyOptionsBlockWithTheDevicesOwn(t *testing.T) {
 		t.Errorf("errors: %v", err)
 	}
 }
+
+// The firewall block: the device's terms are laid over the scope's, a delete
+// line takes the scope's filter out for that device, and the findings of a
+// refusal name the device and the verb.
+func TestResolveFirewallBlockWithTheDevicesOwn(t *testing.T) {
+	c, _ := newConf(t, "")
+	store := blocks.NewStore(t.TempDir())
+	scope, dev := blocks.ScopeLevel("lab"), blocks.DeviceLevel("sw1")
+	scopeText := "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts\n" +
+		"set firewall family inet filter edge-in term allow-mgmt then accept\n" +
+		"insert firewall family inet filter edge-in term allow-mgmt before term deny-rest\n" +
+		"set firewall family inet filter other term t then discard\n"
+	devText := "set firewall family inet filter edge-in term allow-mgmt from protocol tcp\n" +
+		"delete firewall family inet filter other\n"
+	if err := store.Write(scope, blocks.VendorJuniper, blocks.BlockFirewall, []byte(scopeText)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockFirewall, []byte(devText)); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := ResolveFirewallBlock(store, c, "lab", "sw1"); b != nil || err != nil {
+		t.Fatalf("not in force: %v %v", b, err)
+	}
+	if err := SetBlockInForce(c, "lab", blocks.VendorJuniper, blocks.BlockFirewall, true); err != nil {
+		t.Fatal(err)
+	}
+	b, l, err := ResolveFirewallBlock(store, c, "lab", "")
+	if err != nil || b == nil || l != (BlockLayers{Scope: true}) || len(blocks.FirewallStatements(b)) != 3 {
+		t.Fatalf("scope: %v %v %v", b, l, err)
+	}
+	if err := SetDeviceBlockInForce(c, "sw1", blocks.VendorJuniper, blocks.BlockFirewall, true); err != nil {
+		t.Fatal(err)
+	}
+	b, l, err = ResolveFirewallBlock(store, c, "lab", "sw1")
+	if err != nil || b == nil || l != (BlockLayers{Scope: true, Device: true}) {
+		t.Fatalf("%v %v %v", b, l, err)
+	}
+	want := "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts\n" +
+		"set firewall family inet filter edge-in term allow-mgmt from protocol tcp\n" +
+		"set firewall family inet filter edge-in term allow-mgmt then accept"
+	if got := strings.Join(blocks.FirewallStatements(b), "\n"); got != want {
+		t.Errorf("statements:\n%s\nwant\n%s", got, want)
+	}
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockFirewall, []byte("set firewall family inet filter x term t from protocol 6\n")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = ResolveFirewallBlock(store, c, "lab", "sw1")
+	if err == nil || !strings.Contains(err.Error(), "The firewall block of device 'sw1' has errors") ||
+		!strings.Contains(err.Error(), "tacctl device block sw1 check firewall") || !strings.Contains(err.Error(), "line 1") {
+		t.Errorf("errors: %v", err)
+	}
+}

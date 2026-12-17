@@ -238,7 +238,7 @@ func TestPullJunosOverNetconfThenListShowDiff(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 	for _, n := range devconf.SectionNames {
-		if n == "system" || n == "policy-options" {
+		if n == "system" || n == "policy-options" || n == "firewall" {
 			// only a scope that has a system or policy-options block has the section
 			continue
 		}

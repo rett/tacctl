@@ -20,6 +20,8 @@ func Template(block string, layer Layer) string {
 	switch block {
 	case BlockPolicyOptions:
 		return policyOptionsTemplate(level)
+	case BlockFirewall:
+		return firewallTemplate(level)
 	case BlockSNMP:
 		add(
 			"# The snmp block of this "+level+" (Junos). One 'set' statement per line; blank lines and",

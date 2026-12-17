@@ -99,6 +99,14 @@ type Blocks struct {
 	// written, for the comment above each statement that names the block it
 	// comes from. Nil is "not known" or "that layer has none".
 	ScopePolicyOptions, DevicePolicyOptions *blocks.PolicyOptionsBlock
+	// Firewall is the Junos firewall block: terms of filters that are the
+	// owner's own, added and changed where the device differs (D339). Nil is
+	// "no block in force": the managed firewall section is then not rendered
+	// at all. Nothing in it is secret. Its layers are
+	// Layers[blocks.BlockFirewall].
+	Firewall *blocks.FirewallBlock
+	// ScopeFirewall and DeviceFirewall are its layers as they were written.
+	ScopeFirewall, DeviceFirewall *blocks.FirewallBlock
 	// Layers say, by the name of a block, which layers its resolved block is
 	// made of: the table that a block with no field of its own above is held
 	// in (policy-options; the next block adds a row to blocks.BlockTable and
@@ -250,6 +258,73 @@ func (b Blocks) snmpRemovals() []Removal {
 	for i, a := range b.SNMP.Absent {
 		out = append(out, Removal{Words: []string{"snmp", "community", a.String, "clients", a.Prefix.String()}, Secret: true,
 			Origin: from[blocks.SNMPAbsentTargets(&blocks.SNMPBlock{Absent: b.SNMP.Absent[i : i+1]})[0]]})
+	}
+	return out
+}
+
+// firewallOrigins is the statement-to-block map of the firewall block (nil
+// when it has no layer as written).
+func (b Blocks) firewallOrigins() map[string]string {
+	if b.ScopeFirewall == nil && b.DeviceFirewall == nil {
+		return nil
+	}
+	return originsOf(blocks.FirewallStatements(b.ScopeFirewall), blocks.FirewallStatements(b.DeviceFirewall),
+		b.Scope, b.Device, blocks.VendorJuniper, blocks.BlockFirewall)
+}
+
+// Insert is the place a term of the firewall block goes to: before or after
+// another term of the filter. The managed section carries them beside its
+// statements; they are commands of a plan, never statements a device prints.
+type Insert struct {
+	Family, Filter, Term string
+	Before               bool
+	Ref                  string
+}
+
+// Text is the insert line.
+func (i Insert) Text() string {
+	return blocks.FWInsert{Family: i.Family, Filter: i.Filter, Term: i.Term, Before: i.Before, Ref: i.Ref}.Text()
+}
+
+// firewallInserts are the firewall block's insert lines, in the order of its
+// filters and terms.
+func (b Blocks) firewallInserts() []Insert {
+	var out []Insert
+	for _, i := range blocks.FirewallInserts(b.Firewall) {
+		out = append(out, Insert(i))
+	}
+	return out
+}
+
+// firewallLines are the lines of the firewall block in the walkthrough: a
+// comment that names the block, then its statements and its insert lines as
+// live lines. None when there is no block.
+func (b Blocks) firewallLines(scope string) []string {
+	st := blocks.FirewallStatements(b.Firewall)
+	if len(st) == 0 {
+		return nil
+	}
+	out := []string{"# " + b.head(blocks.BlockFirewall, b.LayerOf(blocks.BlockFirewall), scope) +
+		": the terms of filters that are not tacctl's, added where the device lacks them (nothing is removed, and no filter is attached)."}
+	if b.LayerOf(blocks.BlockFirewall) == LayerScopeDevice {
+		st = withOrigins(st, b.firewallOrigins(), "#")
+	}
+	out = append(out, st...)
+	for _, i := range b.firewallInserts() {
+		out = append(out, i.Text())
+	}
+	return out
+}
+
+// firewallHierarchies are the 'show configuration' arguments that read back
+// what the firewall block states: each of its filters.
+func firewallHierarchies(b *blocks.FirewallBlock) []string {
+	var out []string
+	if b == nil {
+		return nil
+	}
+	for _, f := range b.Filters {
+		out = append(out, "firewall family "+f.Family+" filter "+f.Name)
 	}
 	return out
 }
