@@ -104,7 +104,7 @@ func readingOf(got []stmt, unseen []string) Reading {
 	for _, x := range got {
 		p := x.path
 		if len(p) < 5 || p[0] != "system" || p[1] != "services" || p[len(p)-2] != "port" ||
-			!(len(p) == 5 && p[2] == "ssh" || len(p) == 6 && p[2] == "netconf" && p[3] == "ssh") ||
+			!slices.Contains([]string{"ssh", "netconf ssh"}, strings.Join(p[2:len(p)-2], " ")) ||
 			slices.ContainsFunc(off, func(d []string) bool { return len(d) <= len(p) && slices.Equal(d, p[:len(d)]) }) {
 			continue
 		}
@@ -127,7 +127,7 @@ func (r *FirewallRefs) Clone() *FirewallRefs {
 	c.Lists = slices.Clone(r.Lists)
 	c.ListNames = slices.Clone(r.ListNames)
 	c.Policers = slices.Clone(r.Policers)
-	c.Reading = r.Reading.clone()
+	c.Reading = r.clone()
 	return &c
 }
 

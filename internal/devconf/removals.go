@@ -179,7 +179,7 @@ func (r *PolicyRefs) Clone() *PolicyRefs {
 	c.Filters = slices.Clone(r.Filters)
 	c.Other = slices.Clone(r.Other)
 	c.Attach = slices.Clone(r.Attach)
-	c.Reading = r.Reading.clone()
+	c.Reading = r.clone()
 	return &c
 }
 

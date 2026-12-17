@@ -338,8 +338,10 @@ func (g *guard) touching(k filtereval.Key, ids []int) []int {
 		reads = append(reads, filtereval.ListsOf(splitTokens(g.lines[i].Text))...)
 	}
 	return slices.DeleteFunc(slices.Clone(ids), func(i int) bool {
-		list, ok := listLinePath(g.lines[i])
-		return !slices.Contains(own, i) && !(ok && slices.Contains(reads, list))
+		if list, ok := listLinePath(g.lines[i]); ok {
+			return !slices.Contains(reads, list)
+		}
+		return !slices.Contains(own, i)
 	})
 }
 
