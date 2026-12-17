@@ -42,7 +42,9 @@ type planOptions struct {
 	sections                                    []string
 	converge, secrets, noSecrets                bool
 	plain, asJSON, backout, pull, force, exitOn bool
-	out, outDir, from                           string
+	// blocks is --blocks (D342): the statements of the blocks only.
+	blocks            bool
+	out, outDir, from string
 	// restore is --restore-point (IOS and IOS-XE): the restore block before
 	// the region; restoreFS the file system --restore-point=<fs> named ("" for
 	// the bare flag: the device's archive path, from the pull).
@@ -93,7 +95,7 @@ func (inv *invocation) parsePlanOptions(p Parsed) (planOptions, error) {
 	o := planOptions{
 		converge: p.Has("--converge"), secrets: p.Has("--secrets"), noSecrets: p.Has("--no-secrets"),
 		plain: p.Has("--plain"), asJSON: p.Has("--json"), backout: p.Has("--backout"), pull: p.Has("--pull"),
-		force: p.Has("--force"), exitOn: p.Has("--exit-code"),
+		force: p.Has("--force"), exitOn: p.Has("--exit-code"), blocks: p.Has("--blocks"),
 		out: p.Value("--out"), outDir: p.Value("--out-dir"), from: p.Value("--from"),
 		restore: p.Has("--restore-point"), restoreFS: strings.ToLower(p.Value("--restore-point")),
 	}
@@ -111,6 +113,10 @@ func (inv *invocation) parsePlanOptions(p Parsed) (planOptions, error) {
 		return bad("--backout prints the back-out region; its lines are in the \"backout\" list of --json.")
 	case o.backout && o.converge:
 		return bad("--backout is the undo of the plan; the cleanup (--converge) has none of its own.")
+	case o.blocks && o.converge:
+		return bad("--blocks with --converge: the cleanup removes what the rendering does not state, and --blocks leaves everything of the rendering but the blocks alone. Drop one of them.")
+	case o.blocks && o.backout:
+		return bad("--backout prints the back-out kept from a plan (it says when that plan was of the blocks only); --blocks is for making a plan. Drop one of them.")
 	case o.backout && o.pull:
 		return bad("--backout with --pull: a pull replaces the picture a back-out is computed from, so it would undo nothing. Leave --pull out: --backout prints the back-out tacctl kept from the plan.")
 	case o.restore && o.plain:
@@ -153,6 +159,9 @@ func (inv *invocation) parsePlanOptions(p Parsed) (planOptions, error) {
 				o.sections = append(o.sections, s)
 			}
 		}
+	}
+	if o.blocks && len(o.sections) > 0 && !sectionsHaveBlock(o.sections) {
+		return bad(blocksSectionsWhy())
 	}
 	if !o.pull {
 		for _, f := range []string{"--transport", "--concurrency", "--timeout", "--max-failures", "--timing"} {
@@ -268,7 +277,7 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 	}
 
 	opt := plan.Options{Sections: r.opt.sections, Secrets: r.opt.secrets, NoSecrets: r.opt.noSecrets, From: r.opt.from,
-		Scope: e.Scope, Device: name, Converge: r.opt.converge, SSHPort: e.SSHPort()}
+		Scope: e.Scope, Device: name, Converge: r.opt.converge, SSHPort: e.SSHPort(), Blocks: r.opt.blocks}
 	if e.Vendor == "juniper" {
 		// the mode the rendering of the mgmt-acl section followed (0.2.20)
 		opt.MgmtMode = r.inv.readMgmtACLMode(e.Scope)
@@ -358,7 +367,7 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 		case samePull && rel.Undoes:
 			// a narrower plan from the same pull: the back-out kept holds every
 			// line of this plan's own, and stands for it
-			out.backoutNote = "the back-out kept from this pull (" + strings.Join(kept.Sections, ", ") +
+			out.backoutNote = "the back-out kept from this pull (" + strings.Join(kept.Sections, ", ") + blocksOnlyAfter(kept.Blocks) +
 				") undoes every line of this plan and is kept"
 			if rn := plan.RestoreName(d, out.h); rn != "" && rn != kept.RestorePoint {
 				out.backoutNote += "; it does not name this plan's restore point (" + rn + "): type 'configure replace' with that file yourself if you need it"
@@ -367,7 +376,7 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 			text, berr := plan.StoredBackout(d, out.h, r.wrap)
 			if berr == nil {
 				berr = r.store.SaveBackout(name, devconf.StoredBackout{Pulled: rec.Pulled, Vendor: e.Vendor, Address: e.Address,
-					Sections: sections, Text: text, RestorePoint: plan.RestoreName(d, out.h)})
+					Sections: sections, Text: text, RestorePoint: plan.RestoreName(d, out.h), Blocks: d.BlocksOnly})
 			}
 			if errors.Is(berr, plan.ErrNoBackout) {
 				// The plan has a back-out (HasBackout held), and every line of
@@ -408,7 +417,7 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 func replacedBackoutWarning(kept *devconf.StoredBackout) string {
 	what := "the plan from the pull of " + kept.Pulled.UTC().Format("2006-01-02 15:04") + " (UTC)"
 	if len(kept.Sections) > 0 {
-		what += ", of " + strings.Join(kept.Sections, ", ")
+		what += ", of " + strings.Join(kept.Sections, ", ") + blocksOnlyAfter(kept.Blocks)
 	}
 	return "this plan replaced the kept back-out of " + what + ": if that plan was pasted and not undone, " +
 		"its back-out is no longer kept; use the device's own rollback"
@@ -674,6 +683,9 @@ func storedBackoutText(r planDevice) string {
 	what := "the plan"
 	if len(r.backout.Sections) > 0 {
 		what = "the plan of " + strings.Join(r.backout.Sections, ", ")
+	}
+	if r.backout.Blocks {
+		what += " (blocks only: it undoes the statements of the blocks that plan typed, and nothing else)"
 	}
 	line := c + " This back-out undoes " + what + " made from the pull of " + r.backout.Pulled.UTC().Format("2006-01-02 15:04") + " (UTC)"
 	switch rp := r.backout.RestorePoint; rp {
@@ -1057,6 +1069,8 @@ func (inv *invocation) deviceConfigPlan(args []string) error {
 		case opt.plain:
 			return inv.argErr("--plain is a file of statements to load, and a WTI unit ("+names+") has none: its plan is menu steps to type and one IP tables block to paste. "+
 				"Drop --plain, or name the other devices.", usage)
+		case opt.blocks:
+			return inv.refuseBlocksForUnits(chosen.entries, usage)
 		case slices.ContainsFunc(opt.sections, func(s string) bool { return s == "roles" || s == "system" || s == "policy-options" || s == "firewall" }):
 			return inv.argErr("--section: a WTI unit ("+names+") has no roles, system, policy-options or firewall section; it has aaa, snmp and mgmt-acl. Name the other devices, or leave those sections out.", usage)
 		}
@@ -1435,13 +1449,18 @@ func statusLine(r planDevice) string {
 	case !r.planned():
 		return r.e.Name + ": cannot be planned: " + cleanLine(r.cannot) + "\n"
 	}
+	// a --blocks plan of a device that differs elsewhere says so (D342)
+	other := ""
+	if w := blocksOnlyWords(r.status.BlocksOnly, r.status.OtherDifferences); w != "" {
+		other = "; " + w
+	}
 	switch r.status.State {
 	case plan.StatusConsistent:
-		return r.e.Name + ": consistent\n"
+		return r.e.Name + ": consistent" + other + "\n"
 	case plan.StatusLeftAlone:
-		return r.e.Name + ": not consistent, nothing to paste\n"
+		return r.e.Name + ": not consistent, nothing to paste" + other + "\n"
 	}
-	return r.e.Name + ": needs change\n"
+	return r.e.Name + ": needs change" + other + "\n"
 }
 
 // confirmTimeout is device.config.confirm_timeout (D104): the minutes of

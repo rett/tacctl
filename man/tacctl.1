@@ -13356,6 +13356,9 @@ Read the devices first (takes the pull options).
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system, policy\-options, firewall, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
 .TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
+.TP
 \fB\-\-json\fR
 (pull, diff, plan, list) Print JSON (a pull: one line per device, then the summary).
 .TP
@@ -14055,6 +14058,9 @@ Read the devices first (takes the pull options); the plan is made from that pull
 .TP
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system (the report still names the others).
+.TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
 .TP
 \fB\-\-converge\fR
 Add the cleanup of a device with nothing else to paste: the region that removes the old servers and the like (a device with a first region gets that and a line to plan again after the paste; a WTI unit: the read/write community and the other protocol's switch).

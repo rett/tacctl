@@ -41,6 +41,9 @@ type selection struct {
 	// CIDR or a text the address contains), any of which matches (D267).
 	differs                bool
 	nameFilter, addrFilter []string
+	// blocks is --blocks (D342): --differs keeps the devices whose blocks
+	// differ, not those whose whole rendering does.
+	blocks bool
 }
 
 // anyFilter says whether a filter was given: the selectors that combine.
@@ -99,6 +102,7 @@ func (inv *invocation) parseSelection(p Parsed, verb string) (selection, error) 
 		}
 	}
 	s.all, s.stale, s.differs = p.Has("--all"), p.Has("--stale"), p.Has("--differs")
+	s.blocks = p.Has("--blocks")
 	s.scope, s.vendor = p.Value("--scope"), p.Value("--vendor")
 	if p.Has("--scope") && s.scope == "" {
 		return s, inv.argErr("--scope takes a scope name.", usage)
@@ -363,6 +367,12 @@ func (inv *invocation) applyStaleFilters(sel selection, c *chosenDevices) {
 	var keep []devreg.Entry
 	for _, e := range c.entries {
 		st, err := inv.staleness(store, recs, c.render, e)
+		if sel.blocks && err == nil && sel.differs {
+			// --differs says whether the blocks differ (--stale stays whole:
+			// it is about the pull)
+			rec, _ := recs.Of(e.Name)
+			st = inv.stalenessBlocks(st, rec, store, c.render, e)
+		}
 		if sel.stale && err == nil && !st.IsStale() {
 			continue
 		}
