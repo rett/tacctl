@@ -110,8 +110,13 @@ func (inv *invocation) configNudge(name string) {
 
 // scopeNudge is configNudge for a scope-level change: one line when at least
 // one device of the scope has a stored pull the planner would change. The
-// work is bounded by the scope's devices and stops at the first that would;
-// every error is silence.
+// line names the apply's check for a superuser only when a Junos device of the
+// scope would change (apply writes to Junos devices only: on a scope of Cisco
+// or WTI devices, or when none of its Junos devices would change, it has
+// nothing to check), the plan of the scope otherwise. The work is bounded by
+// the scope's devices and stops at the first Junos device that would change,
+// or at the end of them when only another vendor's would; every error is
+// silence.
 func (inv *invocation) scopeNudge(scope string) {
 	if scope == "" || !inv.configVisible() {
 		return
@@ -134,18 +139,26 @@ func (inv *invocation) scopeNudge(scope string) {
 		return
 	}
 	run := inv.nudgeRun(entries)
+	changes, junos := false, false
 	for _, e := range entries {
 		pd := run.planOne(e)
 		if !pd.planned() || pd.d.Empty() {
 			continue
 		}
-		verb := "plan --scope " + scope
-		if inv.canApply() {
-			verb = "apply --scope " + scope + " --check"
+		changes = true
+		if e.Vendor == "juniper" {
+			junos = true
+			break
 		}
-		inv.app.Out.Info("The configuration of devices in scope " + scope + " would change: tacctl device config " + verb)
+	}
+	if !changes {
 		return
 	}
+	verb := "plan --scope " + scope
+	if junos && inv.canApply() {
+		verb = "apply --scope " + scope + " --check"
+	}
+	inv.app.Out.Info("The configuration of devices in scope " + scope + " would change: tacctl device config " + verb)
 }
 
 // scopeWrites says whether a 'scope <verb> <args>' invocation writes what

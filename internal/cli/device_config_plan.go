@@ -360,7 +360,13 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 				berr = r.store.SaveBackout(name, devconf.StoredBackout{Pulled: rec.Pulled, Vendor: e.Vendor, Address: e.Address,
 					Sections: sections, Text: text, RestorePoint: plan.RestoreName(d, out.h)})
 			}
-			if berr != nil {
+			if errors.Is(berr, plan.ErrNoBackout) {
+				// The plan has a back-out (HasBackout held), and every line of
+				// it holds a secret: the kept copy elides each of them and is
+				// empty. tacctl stores no secret (M1), so nothing is kept; the
+				// back-out is still printed from the plan, until the next pull.
+				r.noKeptBackout(&out, name, kept)
+			} else if berr != nil {
 				out.backoutNote = "the back-out of this plan could not be kept for later: " + strings.Join(msgs(berr), " ") +
 					" Print it now: tacctl device config plan " + name + " --backout"
 			} else if kept != nil && !kept.Pulled.Equal(rec.Pulled) {
@@ -381,6 +387,25 @@ func (r *planRun) planOne(e devreg.Entry) planDevice {
 		}
 	}
 	return out
+}
+
+// noKeptBackout is the note of a plan whose back-out exists and is not kept
+// because every line of it holds a secret, and the removal of the back-out an
+// earlier plan kept: --backout prints the kept one before it computes one, so
+// it would print that plan's for this one (the case of a plan with changes and
+// nothing to type, below).
+func (r *planRun) noKeptBackout(out *planDevice, name string, kept *devconf.StoredBackout) {
+	out.backoutNote = "the back-out of this plan is not kept: its lines hold a secret and tacctl stores none. " +
+		"Print it before the next pull: tacctl device config plan " + name + " --backout"
+	if kept == nil {
+		return
+	}
+	if berr := r.store.RemoveBackout(name); berr != nil {
+		out.backoutNote += "; the back-out kept from an earlier plan could not be removed: " + strings.Join(msgs(berr), " ")
+		return
+	}
+	out.d.Warnings = append(slices.Clone(out.d.Warnings), "this plan has a back-out that is not kept (its lines hold a secret) and removes the kept back-out of the plan from the pull of "+
+		kept.Pulled.UTC().Format("2006-01-02 15:04")+" (UTC), so that --backout does not print that plan's for this one")
 }
 
 // keptBackout sets the back-out --backout prints from the kept one, or says

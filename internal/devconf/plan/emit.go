@@ -297,6 +297,33 @@ func StoredBackout(d Delta, h Header, w Wrapper) (string, error) {
 	return Backout(d.kept(), h, w)
 }
 
+// backoutKept reports whether tacctl keeps this plan's back-out beside the
+// device's record: the kept copy is the back-out with a note in place of each
+// line that holds a secret, so a plan whose back-out lines all hold one has a
+// back-out that is not kept (the plan's report says so, StoredBackout returns
+// ErrNoBackout).
+func (d Delta) backoutKept() bool {
+	return HasBackout(d.kept())
+}
+
+// keptBackoutSentence is what the plan's text says of how long its back-out
+// can be printed: the kept one until the next plan with changes, else the
+// plan's own until the next pull.
+func keptBackoutSentence(d Delta) string {
+	if !d.backoutKept() {
+		return "its lines hold a secret, so tacctl does not keep this back-out: type that command before the next pull, which replaces the picture it is computed from"
+	}
+	return "tacctl keeps this plan's back-out: after the check pull has replaced the picture, the command still prints this plan's, and says which pull it undoes, until the next plan with changes"
+}
+
+// keptBackoutWTI is keptBackoutSentence for the WTI text, which is shorter.
+func keptBackoutWTI(d Delta) string {
+	if !d.backoutKept() {
+		return "its steps hold a secret, so tacctl does not keep this back-out: type that command before the next pull"
+	}
+	return "tacctl keeps this plan's back-out until the next plan with changes"
+}
+
 // kept is the delta with every value elided, and every back-out line that
 // held one turned into a note.
 func (d Delta) kept() Delta {

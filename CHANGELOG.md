@@ -3,6 +3,71 @@
 All notable changes to tacctl. The README and the manual page describe only the
 current behaviour; this file is where history lives.
 
+## 0.2.31 (unreleased)
+
+1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**
+   So far this release changes no stored file 0.2.30 reads strictly, so 0.2.30
+   reads everything it writes: the rollback converts no file, removes no key
+   and no field, takes no snapshot and needs no `--yes`. The file transfer
+   settings of `console.yaml` (`settings.file_transfer`) stay, 0.2.30 has them,
+   and so do the limits of the stored reports, the chassis `members` of the
+   pull records and every report in the users' homes, the PDF ones included,
+   with the marker `/var/lib/tacctl/pdf-tools-offered` and the packages
+   `weasyprint` and `fonts-dejavu-core`. The per-tier sudoers drop-in is left
+   too: 0.2.30 and this release write the same text. The break-glass firewall,
+   the users' email addresses, the SNMPv3 users, the covered staging entries,
+   the server name, the timing scale and an emergency lockdown with enrolled
+   hosts, which the older targets drop or refuse, stay as well, and so does
+   every user, whatever the name. It is refused only while a device's apply is
+   not settled. The command ends with `tacctl upgrade --branch 0.2.30` and,
+   having nothing to avoid, has no closing note. `rollback 0.2.29` and older
+   behave as before (`0.2.29` and `0.2.28` still convert nothing, `0.2.27` and
+   older still remove the file transfer settings), and the lists of "every
+   target but" in the rollback pages and the manual page now include 0.2.30.
+   The top-level help, `docs/cli/conventions.md`, `docs/install/upgrading.md`
+   (Rolling back, To 0.2.30), `docs/releasing.md`, the manual page and the
+   completion list the new target, and `tacctl rollback` now takes seventeen
+   targets. The note that follows a rollback that took a snapshot names this
+   release, 0.2.31, as the state the snapshot holds ("Restore it with 0.2.31
+   only"); the pages that said 0.2.29 there now say 0.2.31.
+
+2. **A Junos plan whose back-out is not kept no longer says there is nothing
+   to undo it with.** A plan whose only change is a client of an `snmp`
+   block's community (`set snmp community <string> clients <prefix>` in the
+   statements, `delete snmp community <string> clients <prefix>` to undo it)
+   has a real back-out, and `--backout` prints it, but the copy tacctl keeps
+   beside the device's record elides every line that holds a secret, and the
+   community string is one, so nothing was left to keep. The note said `the
+   back-out of this plan could not be kept for later: plan: there is nothing
+   tacctl can type to undo this plan`, which was untrue. It now says `the
+   back-out of this plan is not kept: its lines hold a secret and tacctl
+   stores none. Print it before the next pull: tacctl device config plan
+   <name> --backout`; the text of the plan says the same in its undo line
+   (Junos, IOS and WTI), where it used to promise a kept back-out. No secret
+   is stored: no stored file holds the community string, as before. When a
+   back-out of an earlier pull is kept, the plan removes it and warns
+   (`this plan has a back-out that is not kept (its lines hold a secret) and
+   removes the kept back-out of the plan from the pull of <time> (UTC), so that
+   --backout does not print that plan's for this one`), as it does for a plan
+   with no line to type, so that `--backout` prints this plan's and not the
+   earlier one's. `docs/devices/planning.md` and the manual page (`device
+   config plan`) say so.
+
+3. **The line after a scope change names the plan when no Junos device would
+   change.** `tacctl scope block lab cisco set ...` (or any other verb that
+   writes what a scope's devices are rendered from) on a scope with only Cisco
+   devices said `The configuration of devices in scope lab would change:
+   tacctl device config apply --scope lab --check`, which skips every Cisco
+   device and checks nothing. The line now names `tacctl device config apply
+   --scope <name> --check` only when a Junos device of the scope has a stored
+   pull the planner would change, and a superuser is reading; in every other
+   case (a scope of Cisco or WTI devices, a Cisco block on a mixed scope whose
+   Junos devices agree with their rendering, a caller who is not a superuser)
+   it names `tacctl device config plan --scope <name>`. The nudge still reads
+   the stored pulls only and plans the scope's devices once each, stopping at
+   the first Junos device that would change. `docs/cli/scope.md` and the
+   manual page (`scope`) say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**
