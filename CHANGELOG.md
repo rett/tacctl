@@ -507,6 +507,19 @@ current behaviour; this file is where history lives.
     (section 5), `docs/devices/configuration.md`, `docs/cli/scope.md`,
     `docs/cli/config.md`, `docs/security/management-acl.md` and the manual
     page say so.
+18. **The example of a new `snmp` block names its strings `change-me-...`
+    again.** The commented example `edit` opens a new Junos `snmp` block with
+    had its names changed to `example-ro`, `example-other` and
+    `example-traps`, strings that someone may uncomment as they are and so give
+    every device of the scope a community string that is in the documentation.
+    The names are `change-me-community`, `change-me-other-community` and
+    `change-me-traps` again, with the advice kept (the community reads the
+    client list `snmp-pollers`, the list the `policy-options` example states and
+    the filter's SNMP term reads), and the template says to replace them.
+    `block check` does not refuse a string that starts with `change-me`: no
+    check of a placeholder exists for a community string, and the example of
+    every template has to pass the check uncommented. `docs/cli/scope.md` and
+    the manual page say so.
 
 ## 0.2.30 (2026-11-10)
 

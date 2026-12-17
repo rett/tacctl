@@ -275,7 +275,9 @@ scope block <name> cisco|juniper edit <block> [--yes]
     Superuser, at a terminal. Open the block in your editor (`VISUAL`, else `EDITOR`, else `editor`,
     else `vi`), run as you, never as root, on a private 0600 copy in a 0700 directory under
     `/var/tmp` that is removed afterwards; then check, show the diff, ask (`--yes` answers) and
-    install as `set` does. A new block opens as its grammar in `#` lines. A text that fails the
+    install as `set` does. A new block opens as its grammar in `#` lines, with an example to
+    uncomment (the `snmp` example names its community strings and trap group `change-me-...`:
+    replace them, a community string is a secret). A text that fails the
     check is offered back with the errors at the top as `# tacctl:` lines. Opening a block in force
     (or, on a device, the scope's objects as comments) is logged before the editor starts:
     `secret-read kind=block`
