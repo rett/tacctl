@@ -211,8 +211,10 @@ scope block <name> cisco|juniper list
     does not name), size and what it states (communities, trap groups, prefix lists, statements),
     and the findings. Nothing secret. An engineer: their own scopes. `<block>` is `snmp` or
     `system`, and for `juniper` also `policy-options` (the Junos prefix lists: see "The Junos
-    `policy-options` block" in the configuration page); `cisco` takes the first two only, and any
-    verb that names `policy-options` for it is refused before a file or `tacctl.yaml` is touched
+    `policy-options` block" in the configuration page) and `firewall` (terms of the owner's own
+    filters: see "the Junos `firewall` block" there); `cisco` takes the first two only, and any
+    verb that names `policy-options` or `firewall` for it is refused before a file or
+    `tacctl.yaml` is touched
 
 scope block <name> cisco|juniper show <block> [--reveal]
 
@@ -232,8 +234,14 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     from its last pull (nothing is written, no device is reached). For `policy-options` the
     findings name a host bit, a missing prefix length, a default route (`0.0.0.0/0`, `::/0`), a name
     outside letters, digits, `-`, `_` and `.` (64 at most) and any other `policy-options`
-    statement, each with its line. For a Junos `snmp` block with `add snmp community <string>
-    clients <prefix> [restrict]` lines (one client of a community the block does not own: see
+    statement, each with its line. For `firewall` they name a statement outside the closed table
+    of the block, any `interfaces` statement (tacctl never attaches a filter), an `absent` line
+    (not taken in this release), a number written where the device prints a name (`22` for the
+    name of the port), insert lines that go round and a term the block both states and deletes,
+    each with its line; a term with no insert line is a note (a device that lacks it withholds
+    it); `--against` also prints the terms withheld for the device (no place, a list the device
+    lacks). For a Junos `snmp` block with `add snmp community <string> clients <prefix>
+    [restrict]` lines (one client of a community the block does not own: see
     "Configuration blocks: add-only SNMP clients" in the configuration page) the findings name an
     `add` that takes anything but `clients`, a `/0` prefix, and a community stated with `set` and
     with `add` in one file (both lines); the communities the block owns and the ones it only adds
@@ -283,8 +291,9 @@ scope block <name> cisco|juniper adopt <device> <block> [--yes]
     takes the prefix-list entries only: every other statement (a policy statement, a community,
     an as-path) is named in one `# outside what a policy-options block takes` line and not
     adopted. A login that the device refuses the hierarchy to is a failed read, not an empty one;
-    a device with no prefix list has nothing to adopt and no editor opens. Nothing in the block
-    is secret, so no secret read is logged
+    a device with no prefix list has nothing to adopt and no editor opens. `adopt <device>
+    firewall` is refused with a message (the block states the owner's own terms and is not read
+    from a device in this release). Nothing in the block is secret, so no secret read is logged
 
 scope mgmt-acl <name> cisco-name|juniper-name [<label>]
 
@@ -349,7 +358,7 @@ scope breakglass <name> remove <user>
 **Words at the prompt.** In the shell and the console, `?` after `scope block
 <name> ` lists the vendors, after the vendor the verbs, and after `show`,
 `check`, `set`, `remove`, `edit` or `adopt <device>` the block names (`snmp`,
-`system`, and `policy-options` after `juniper` only), each with a description;
+`system`, and `policy-options` and `firewall` after `juniper` only), each with a description;
 `device block <name> ` does the same for its verbs and for the block names of
 the device's vendor.
 
