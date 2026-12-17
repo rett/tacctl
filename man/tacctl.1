@@ -20589,6 +20589,15 @@ Enable passwordless invocation for members of the adm group:
 .TP
 Print client-side bcrypt generation instructions to share with a user:
 .B tacctl hash commands
+.TP
+Add a poller network to the SNMP access of the Junos devices of a scope: its list entry, the filter term that reads it, the community client (the filter is attached by hand: docs/devices/junos\-management\-access.md):
+.nf
+.B "  tacctl scope block lab juniper edit policy-options"
+.B "  tacctl scope block lab juniper edit firewall"
+.B "  tacctl scope block lab juniper edit snmp"
+.B "  tacctl device config plan jsw1 --section policy-options,firewall,snmp"
+.B "  tacctl device config apply --scope lab --section policy-options,firewall,snmp --check"
+.fi
 .SH NOTES
 .B IPv4 only by default.
 The TACACS+ listener runs with
