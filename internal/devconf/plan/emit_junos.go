@@ -155,6 +155,8 @@ func junosVerifyHierarchy(text string) string {
 		return "system " + t[1]
 	case t[0] == "snmp":
 		return "snmp"
+	case t[0] == "policy-options" && len(t) >= 3 && t[1] == "prefix-list":
+		return joinTokens(t[:3])
 	case t[0] == "firewall" && len(t) >= 5:
 		return joinTokens(t[:5])
 	}

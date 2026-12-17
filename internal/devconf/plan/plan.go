@@ -118,12 +118,32 @@ func systemUnreadWhy(device string) string {
 		name + "` to plan them"
 }
 
+// policyOptionsUnreadWhy is the same for the policy-options block.
+func policyOptionsUnreadWhy(device string) string {
+	name := device
+	if name == "" {
+		name = "<name>"
+	}
+	return "the policy-options block of this scope is newer than the pull of this device, so its prefix lists were not read: run `tacctl device config pull " +
+		name + "` to plan them"
+}
+
+// unreadWhy is the reason of an optional section (system, policy-options) a
+// pull predates.
+func unreadWhy(section, device string) string {
+	if section == devconf.SectionPolicyOptions {
+		return policyOptionsUnreadWhy(device)
+	}
+	return systemUnreadWhy(device)
+}
+
 // PlanOrder is the order the sections go in a block (D95 for Junos, §4b for
 // IOS).
 //
 // The system section (0.2.7, a scope with a system block) follows snmp and
 // comes before mgmt-acl, which stays last; Plan leaves it out of a plan whose
-// rendering has none.
+// rendering has none. So does the Junos policy-options section (a scope with
+// that block), which follows system.
 func PlanOrder(family string) []string {
 	if family == devconf.FamilyIOS {
 		return []string{"aaa", "roles", "snmp", devconf.SectionSystem, "mgmt-acl"}
@@ -133,7 +153,7 @@ func PlanOrder(family string) []string {
 		// out), then the AAA pages, and the IP tables paste last
 		return []string{devconf.SectionSNMP, devconf.SectionAAA, devconf.SectionMgmtACL}
 	}
-	return []string{"roles", "aaa", "snmp", devconf.SectionSystem, devconf.SectionNetconf, "mgmt-acl"}
+	return []string{"roles", "aaa", "snmp", devconf.SectionSystem, devconf.SectionPolicyOptions, devconf.SectionNetconf, "mgmt-acl"}
 }
 
 // secOut is what one section's planner returns.
@@ -259,6 +279,9 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		if name == devconf.SectionSystem && len(p.expected(name).Lines) == 0 && len(p.expected(name).Forbid) == 0 {
 			continue
 		}
+		if name == devconf.SectionPolicyOptions && len(p.expected(name).Lines) == 0 {
+			continue
+		}
 		// and the netconf section where the scope leaves the service alone
 		if name == devconf.SectionNetconf && !netconfRendered(expected) {
 			continue
@@ -266,7 +289,7 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		r := byName[name]
 		sp := SectionPlan{Name: name}
 		// a system section the record has not read has its own words, below
-		unread := name == devconf.SectionSystem && r.State == devconf.StateNA
+		unread := (name == devconf.SectionSystem || name == devconf.SectionPolicyOptions) && r.State == devconf.StateNA
 		for _, n := range r.Notes {
 			if !slices.Contains(d.Notes, n) && !unread {
 				d.Notes = append(d.Notes, n)
@@ -288,7 +311,7 @@ func Plan(vendor string, expected []devices.Section, current, plain devconf.Extr
 		case unread:
 			// the block is newer than the pull: nothing of the section was
 			// read, and nothing is guessed
-			sp.State, sp.Why, sp.Kind = StateSkipped, systemUnreadWhy(opt.Device), KindNotPlannable
+			sp.State, sp.Why, sp.Kind = StateSkipped, unreadWhy(name, opt.Device), KindNotPlannable
 			d.Skipped = append(d.Skipped, Skip{name, KindNotPlannable, sp.Why})
 			d.Warnings = appendNew(d.Warnings, sp.Why)
 		case r.State == devconf.StateNA:

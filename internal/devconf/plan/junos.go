@@ -330,6 +330,13 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			if inOrder && orderTouched {
 				continue
 			}
+			if name == devconf.SectionPolicyOptions && deactivatedOver(live, x.path) {
+				// the device holds the entry, deactivated: a set does not make
+				// it live (the comparison reads it as missing because it is
+				// not in force), so nothing is typed and the person is told
+				o.withheld = append(o.withheld, deactivatedWithheldPrefix+x.stem)
+				continue
+			}
 			row, _ := rowFor(rows, x.path, communityOf)
 			fire(row)
 			if isBareNTPServer(x.path) && missingOptionOf(live, x.path) {
@@ -710,6 +717,18 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		}
 	}
 	return o
+}
+
+// deactivatedWithheldPrefix marks a Delta.Withheld entry as a statement the
+// device holds deactivated: it is not typed, and the entry says so.
+const deactivatedWithheldPrefix = "deactivated on the device, not typed (a set does not make it live): "
+
+// deactivatedOver reports whether a statement of the comparison is a
+// 'deactivate' of the path or of a hierarchy above it.
+func deactivatedOver(ls []jl, path []string) bool {
+	return slices.ContainsFunc(ls, func(x jl) bool {
+		return x.deact && x.op == devconf.OpExtra && len(x.path) <= len(path) && slices.Equal(x.path, path[:len(x.path)])
+	})
 }
 
 // blockScope names the scope whose block a row's reason speaks of.

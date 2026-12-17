@@ -245,6 +245,11 @@ var keptShapes = map[string][]keptShape{
 		{Row: "junos.system.ntp-trusted-key", Pattern: "system ntp trusted-key $", keep: notRendered},
 		// no row: the rest of 'system ntp' (threshold, interval-range, ...)
 		{Pattern: "system ntp", keep: always},
+		// The policy-options section: the entries of a list the block names
+		// that the block does not state are the device's own, whoever put
+		// them there. (The device's other lists are not in the section at
+		// all.)
+		{Row: "junos.policy-options.prefix-list", Pattern: "policy-options prefix-list $", keep: always},
 		// The NETCONF service (0.2.10): a limit the setting states and the
 		// device holds otherwise is a difference (the plan replaces it in
 		// place); a limit the setting states none of, the bare 'ssh' and every
@@ -433,7 +438,7 @@ func unmanaged(fam, section string, x stmt, rs *renderedSet) bool {
 		if wtiKept(section, x, rs) {
 			return true
 		}
-	} else if section != SectionSNMP && section != SectionSystem && section != SectionAAA && (fam != FamilyJunos || section != SectionNetconf) ||
+	} else if section != SectionSNMP && section != SectionSystem && section != SectionAAA && (fam != FamilyJunos || section != SectionNetconf && section != SectionPolicyOptions) ||
 		strings.HasPrefix(x.stem, "deactivate ") {
 		return false
 	}

@@ -349,6 +349,7 @@ func junosCanon(lines []string, marks []bool, lb *labels) []stmt {
 					s[i].s = "privacy-key"
 				}
 			}
+			canonPolicyPrefix(s)
 			stem, secret := junosStem(s, marked, lb)
 			x := stmt{text: head + " " + renderTokens(s), secret: secret}
 			x.stem = x.text
@@ -389,6 +390,13 @@ type junosCtx struct {
 	// the login message, domain, time zone, name servers and NTP of the
 	// device the section's statements.
 	system bool
+	// policy is set when the rendering has a policy-options section: only
+	// then are the prefix lists it names, and only those, the section's
+	// statements (the device's other lists and statements of policy-options
+	// are its own and are never extracted).
+	policy bool
+	// poLists are the names of the prefix lists the rendering states.
+	poLists map[string]bool
 	// ruleGroups are the rule groups (blocks.JunosRuleGroups) of the
 	// statements the rendering's system section states.
 	ruleGroups map[string]bool
@@ -471,6 +479,12 @@ func (c *junosCtx) section(x stmt) string {
 		}
 	case p[0] == "snmp":
 		return SectionSNMP
+	case p[0] == "policy-options":
+		// policy-options prefix-list <name> <prefix>: of a list the
+		// rendering names only
+		if c.policy && len(p) >= 3 && p[1] == "prefix-list" && c.poLists[p[2]] {
+			return SectionPolicyOptions
+		}
 	case p[0] == "firewall":
 		// firewall family <inet|inet6> filter <name> ...
 		if len(p) >= 5 && p[1] == "family" && p[3] == "filter" && c.filters[p[4]] {
@@ -601,7 +615,8 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 
 	c := &junosCtx{claim: map[string]string{}, users: map[string]string{},
 		userClass: map[string]string{}, lo0Filter: map[string]bool{},
-		system: len(sectionOf(expected, SectionSystem).Lines) > 0}
+		system: len(sectionOf(expected, SectionSystem).Lines) > 0,
+		policy: len(sectionOf(expected, SectionPolicyOptions).Lines) > 0, poLists: map[string]bool{}}
 	c.ruleGroups = ruleGroupsOf(expected, FamilyJunos)
 	c.forbid = forbidOf(expected)
 	haveExpected := false
@@ -620,6 +635,8 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 				if _, ok := c.users[p[3]]; !ok && (sec.Name == SectionRoles || sec.Name == SectionBreakGlass) {
 					c.users[p[3]] = sec.Name
 				}
+			case len(p) >= 4 && p[0] == "policy-options" && p[1] == "prefix-list" && sec.Name == SectionPolicyOptions:
+				c.poLists[p[2]] = true
 			case len(p) >= 5 && p[0] == "firewall" && p[1] == "family" && p[3] == "filter":
 				if c.filters == nil {
 					c.filters = map[string]bool{}
@@ -667,9 +684,12 @@ func junosExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 			by[s] = append(by[s], x)
 		}
 	}
+	if c.policy {
+		by[SectionPolicyOptions] = activePolicyOptions(got, by[SectionPolicyOptions])
+	}
 	out := make(map[string]devices.Section, len(SectionNames))
 	for _, n := range SectionNames {
-		if optionalSection(n) && !c.system && len(c.forbid) == 0 {
+		if n == SectionSystem && !c.system && len(c.forbid) == 0 || n == SectionPolicyOptions && !c.policy {
 			continue
 		}
 		out[n] = toSection(n, uniq(by[n]))

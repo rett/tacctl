@@ -785,7 +785,7 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 				// A record made before the block was set (or by an older
 				// tacctl) did not read the section: nothing is compared
 				// until the next pull.
-				out = append(out, SectionResult{Name: n, State: StateNA, Notes: []string{noteNoSystem}})
+				out = append(out, SectionResult{Name: n, State: StateNA, Notes: []string{NoteUnread(n)}})
 				continue
 			}
 		}
@@ -812,3 +812,19 @@ func CompareAll(expected []devices.Section, got Extracted) ([]SectionResult, err
 // the rendering has one.
 const noteNoSystem = "the system block of this scope is newer than the pull of this record: " +
 	"the system settings are not compared until the next pull"
+
+// notePolicyOptionsUnread is the same for the policy-options section: a
+// record made before the block was set, or by a tacctl that had no such
+// block, did not read the prefix lists.
+const notePolicyOptionsUnread = "the policy-options block of this scope is newer than the pull of this record: " +
+	"the prefix lists are not compared until the next pull"
+
+// NoteUnread is the note of an optional section (system, policy-options) that
+// the rendering has and the record, which was made before it, does not: it
+// says to pull again.
+func NoteUnread(section string) string {
+	if section == SectionPolicyOptions {
+		return notePolicyOptionsUnread
+	}
+	return noteNoSystem
+}

@@ -490,6 +490,18 @@ var junosRowCases = map[string]rowCase{
 		noLine(t, d, "system", "delete")
 		wantKept(t, d, "system", "system ntp trusted-key 9")
 	},
+	"junos.policy-options.prefix-list": func(t *testing.T) {
+		// the entries the block states are set where the device lacks them
+		// (a new list, a new entry of a list it has); the device's own entries
+		// and lists are kept, and nothing is ever deleted
+		f := fixtureNamed(t, "juniper.synthetic-policy-options")
+		d := planJ(t, f, nil, Options{Scope: "lab"})
+		wantLine(t, d, "policy-options", "set policy-options prefix-list manager-ip 192.0.2.50/32")
+		wantLine(t, d, "policy-options", "set policy-options prefix-list manager-v6 2001:db8:a::/48")
+		noLine(t, d, "policy-options", "delete")
+		noLine(t, d, "policy-options", "198.51.100.0/24")
+		wantKept(t, d, "policy-options", "prefix-list manager-ip 203.0.113.9/32")
+	},
 	"junos.mgmt-acl.filter": func(t *testing.T) {
 		f := fixtureNamed(t, "juniper.synthetic-lab")
 		d := planJ(t, f, func(c *JunosConfig) {

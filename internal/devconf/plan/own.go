@@ -79,6 +79,8 @@ func ownKind(vendor, section, stem string) string {
 				return k
 			}
 			return t[1]
+		case "policy-options":
+			return "prefix list entries"
 		}
 		return t[0]
 	case devconf.FamilyWTI:

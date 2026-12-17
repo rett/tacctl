@@ -330,7 +330,7 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 			sections = append(sections, name)
 		}
 	}
-	var whole, additive, unnamed bool
+	var whole, additive, unnamed, unstated bool
 	for _, name := range sections {
 		var exp devices.Section
 		for _, s := range a.Expected {
@@ -348,6 +348,12 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 			}
 			if at >= 0 && a.Expected != nil && !r.names[obj] {
 				unnamed = true
+				continue
+			}
+			if r.Exact && verb == string(OpSet) && a.Expected != nil && !a.rendered(line) {
+				// an entry the rendering does not state (of a list it does
+				// name) is the device's own, whoever asks
+				unstated = true
 				continue
 			}
 			if r.Depth > 0 && len(path) > r.Depth {
@@ -392,6 +398,8 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 		return refuse(line, false, "deletes a whole object the rendering owns")
 	case additive:
 		return refuse(line, false, "deletes under a list the plan only adds to")
+	case unstated:
+		return refuse(line, false, "an entry the rendering does not state (the device's other entries are its own)")
 	case unnamed:
 		return refuse(line, false, "names an object the rendering does not (a class or user that is not tacctl's)")
 	case verb == string(OpDelete) && a.isAncestor(sections, path):

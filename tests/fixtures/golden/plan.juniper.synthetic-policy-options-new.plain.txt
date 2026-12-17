@@ -1,0 +1,4 @@
+set snmp description "Core switch"
+set policy-options prefix-list manager-ip 192.0.2.50/32
+set policy-options prefix-list manager-ip 198.51.100.0/24
+set policy-options prefix-list manager-v6 2001:db8:a::/48
