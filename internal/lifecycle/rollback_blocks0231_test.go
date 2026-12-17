@@ -266,6 +266,64 @@ func TestRollbackBlocksNamesAnAddLineOverAnOwnedCommunity(t *testing.T) {
 	}
 }
 
+// A device's absent line over a client its scope's set states is all that keeps
+// the client off the device: the older release types it again, so the plan
+// names the line, says no sentence that denies it, and names no other line.
+func TestRollbackBlocksNamesAnAbsentLineOverAScopesSet(t *testing.T) {
+	const title = "A client a device's block requires absent is stated by its scope's"
+	const scope = "set snmp community nms-ro-secret clients 192.0.2.50/32\nset snmp community nms-ro-secret clients 192.0.2.51/32\nset snmp community nms-ro-secret clients 2001:db8:0::/48 restrict\n"
+	for _, c := range []struct {
+		name, scope, device string
+		want                []string
+	}{
+		{"the scope states it", scope, "absent snmp community nms-ro-secret clients 192.0.2.51/32\nabsent snmp community nms-ro-secret clients 192.0.2.99/32\nabsent snmp community nms-ro-secret clients 2001:db8::/48\n",
+			[]string{"<secret:1> clients 192.0.2.51/32", "<secret:1> clients 2001:db8::/48"}},
+		{"the scope states the community without it", scope, "absent snmp community nms-ro-secret clients 192.0.2.99/32\n", nil},
+		{"the scope only adds it", "add snmp community nms-ro-secret clients 192.0.2.51/32\n", "absent snmp community nms-ro-secret clients 192.0.2.51/32\n", nil},
+		{"the device states the community whole", scope, "set snmp community nms-ro-secret clients 192.0.2.50/32\nabsent snmp community nms-ro-secret clients 192.0.2.51/32\n", nil},
+		{"the scope requires it absent and the device states it", "absent snmp community nms-ro-secret clients 192.0.2.51/32\n", "set snmp community nms-ro-secret clients 192.0.2.51/32\n", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newRBSandbox(t)
+			s.write(s.p.Overrides, rbConf+"blocks:\n  lab:\n    juniper:\n    - snmp\nblocks_device:\n  jsw1~lab~example~net:\n    juniper:\n    - snmp\n", 0o640)
+			s.write(s.blockFile("lab", "juniper", "snmp"), c.scope, 0o600)
+			s.write(s.blockFile("_devices/jsw1.lab.example.net", "juniper", "snmp"), c.device, 0o600)
+			s.reload()
+			s.in.Target = RollbackTarget0230
+			p, err := PlanRollback(s.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := planText(p)
+			if strings.Contains(text, title) != (c.want != nil) {
+				t.Errorf("the warning is there: %v, want %v:\n%s", !(c.want != nil), c.want != nil, text)
+			}
+			var got int
+			for _, w := range p.Warnings {
+				if w.Title == title {
+					got = len(w.Lines) - 2
+				}
+			}
+			if got != len(c.want) {
+				t.Errorf("the warning names %d lines, want %d:\n%s", got, len(c.want), text)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(text, "  device jsw1.lab.example.net: absent snmp community "+w+" (set in the block of scope lab)") {
+					t.Errorf("the plan does not name %s:\n%s", w, text)
+				}
+			}
+			if c.want != nil && !strings.Contains(text, "removes none of them, but for the clients the warnings below name") {
+				t.Errorf("the plan says that nothing is typed again:\n%s", text)
+			}
+			for _, bad := range []string{"nms-ro-secret", "stays where it is on every device", "neither removes it nor lists it"} {
+				if strings.Contains(text, bad) {
+					t.Errorf("the plan says %q:\n%s", bad, text)
+				}
+			}
+		})
+	}
+}
+
 // The converted text is one the grammar of the block accepts as it was in
 // 0.2.30: the same parser without its add statements reads it, and the block
 // types of a juniper scope are the ones the rollback treats.
@@ -354,7 +412,7 @@ func TestRollbackBlocksStringsWithBlanksAreNeverShown(t *testing.T) {
 
 // An absent line (D337) is kept back like an add line: written as a comment,
 // the original whole beside the blocks, never a set line, never anything else;
-// the plan names it with no string and says the entry stays on every device.
+// the plan names it with no string.
 func TestRollbackBlocksKeepsAbsentLinesBack(t *testing.T) {
 	snmp := "set snmp community nms-ro-secret clients 192.0.2.50/32\nabsent snmp community nms-ro-secret clients 192.0.2.51/32\n" +
 		"absent snmp community other-ro-secret clients 198.51.100.0/24\nadd snmp community poller-ro-secret clients 192.0.2.60/32\n" +

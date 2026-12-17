@@ -127,7 +127,10 @@ current behaviour; this file is where history lives.
    (`tacctl scope block <scope> juniper set <block> --file <original>`) and is
    idempotent. An `add` line over a community another block states with `set`
    is named in a warning of its own: the older plan would list the client as an
-   extra of the community. Tested against the real 0.2.30 build: its `config
+   extra of the community. So is an `absent` line of a device's block (item 9)
+   over a client its scope's block states with `set`: the older release reads no
+   `absent` line, renders the client for that device again and types it with its
+   next plan. Tested against the real 0.2.30 build: its `config
    validate` refuses the state before and reads it after. `docs/install/upgrading.md`
    (Rolling back, To 0.2.30) and the manual page (`rollback`) say so.
 
@@ -266,8 +269,9 @@ current behaviour; this file is where history lives.
    rendering requires absent. The shared lock-out function
    (`internal/devconf/filtereval`) is pure and is the one the `firewall` block
    uses. `tacctl rollback 0.2.30` keeps an `absent snmp` line like an `add`
-   line (a `#` comment, never a `set`) and counts the `absent` lines of the
-   policy-options block it moves out. Replacing an address is: add the new one,
+   line (a `#` comment, never a `set`), counts the `absent` lines of the
+   policy-options block it moves out and names the clients the older release
+   types again (item 5). Replacing an address is: add the new one,
    roll out, verify, then `absent` the old one, roll out, and drop the line once
    no device has it (`tacctl scope block <scope> juniper check <block>
    --against <device>`, `tacctl device config diff --scope <scope>`). The

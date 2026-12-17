@@ -24,15 +24,16 @@ package lifecycle
 //     lines turned into '# ' comments, the original, whole, going to the same
 //     directory. A block that states nothing else is moved whole and leaves
 //     its list. An absent line is kept back like an add line and never turned
-//     into anything else: the entry it named stays on every device, and the
-//     older release neither removes it nor lists it as managed.
+//     into anything else.
 //
-// Nothing is deleted from a device: the older release does not type the
-// moved entries and clients again, and deletes none of them (an add line
-// owned nothing). What the plan typed for an add line over a community the
-// older release owns whole through a set line of another block is named in a
-// warning, because the older plan lists such a client as an extra of the
-// community.
+// The rollback deletes nothing from a device, and the older release neither
+// types the moved entries and clients again nor deletes them (an add line
+// owned nothing), but for a community that a set line of a block states, which
+// the older release owns whole. Both cases have a warning of their own that
+// names the lines: a client an add line typed into such a community, which the
+// older plan lists as an extra and deletes, and a client the scope's set states
+// and a device's absent line kept off that device, which the older release
+// renders again and its next plan types.
 //
 // --apply takes the snapshot first (the files are converted), and the plan
 // is idempotent: once the files are converted the next dry run has nothing.
@@ -147,6 +148,9 @@ func (p *RollbackPlan) planBlocksSince0231() error {
 	// A client an add line states, of a community another block owns with
 	// set: named in a warning.
 	p.blockOwned = ownedAddedCommunities(snmpText, p.blockFiles)
+	// A client a device's absent line keeps off that device and a scope's set
+	// states: the older release types it again.
+	p.blockAbsent = absentClientsSetElsewhere(snmpText, p.blockFiles)
 
 	// The lists of tacctl.yaml: policy-options everywhere, and snmp where the
 	// file leaves the store.
@@ -261,19 +265,30 @@ func (p *RollbackPlan) addBlocksSince0231() {
 
 	var lines []string
 	lines = append(lines, target+" refuses what these blocks state (an add line of an snmp block, the policy-options and firewall blocks), so it is taken out of what tacctl manages:")
-	absent := false
+	absent, absentSNMP := false, false
 	for _, c := range p.blockFiles {
 		lines = append(lines, "  "+c.label+", "+c.block+": "+c.summary())
 		for _, l := range c.lines {
 			lines = append(lines, "      "+l)
 		}
 		absent = absent || c.absents > 0
+		absentSNMP = absentSNMP || c.absents > 0 && c.block == blocks.BlockSNMP
 	}
 	if absent {
-		lines = append(lines, "An absent line is kept back like an add line and is never turned into anything else: the entry it names stays where it is on every device, and "+target+" neither removes it nor lists it.")
+		l := "An absent line is kept back like an add line and is never turned into anything else: " + target + " does not read it, so nothing keeps the entry it names off a device."
+		if absentSNMP {
+			l += " In a community that a block states with set, the set lines alone decide there: " + target + " deletes a client they do not state and types one they do."
+		}
+		lines = append(lines, l)
+	}
+	types := target + " types none of these entries and clients again and removes none of them"
+	if len(p.blockOwned) > 0 || len(p.blockAbsent) > 0 {
+		types += ", but for the clients the warnings below name"
+	} else if absentSNMP {
+		types += ", but for a community a block states with set"
 	}
 	lines = append(lines,
-		"Nothing is deleted from a device, and no add line becomes a set line: "+target+" types none of these entries and clients again and removes none of them, and the converted files are ones it reads.",
+		"Nothing is deleted from a device, and no add line becomes a set line: the rollback changes no device. "+types+", and the converted files are ones it reads.",
 		"After 0.2.31 is installed again, put each block back with its original (the commands are printed after --apply and listed here), then check it with 'tacctl scope block <scope> juniper check <block>':")
 	for _, cmd := range p.BlocksRestoreCommands() {
 		lines = append(lines, "  "+cmd)
@@ -287,6 +302,15 @@ func (p *RollbackPlan) addBlocksSince0231() {
 		}
 		w = append(w, "State the client with set in the block that owns the community (tacctl scope block <scope> juniper edit snmp, or tacctl device block <device> edit snmp) before the next plan on "+target+"; the rollback changes no device.")
 		p.Warnings = append(p.Warnings, RollbackWarning{Title: "A community owned by one block has clients another adds", Lines: w})
+	}
+
+	if len(p.blockAbsent) > 0 {
+		w := []string{"These absent lines keep a client off one device that the block of a scope states with set. Without the line " + target + " renders the client for the device again when the device is in that scope, and its next plan types it: the address can read the device over SNMP again."}
+		for _, a := range p.blockAbsent {
+			w = append(w, "  "+a)
+		}
+		w = append(w, "Before the next plan on "+target+", take the client out of the scope's block (tacctl scope block <scope> juniper edit snmp), or state the community whole, without it, in the device's (tacctl device block <device> edit snmp); the rollback changes no device.")
+		p.Warnings = append(p.Warnings, RollbackWarning{Title: "A client a device's block requires absent is stated by its scope's", Lines: w})
 	}
 }
 
@@ -619,4 +643,73 @@ func ownedAddedCommunities(snmp map[string]string, files []blockFileConv) []stri
 		}
 	}
 	return out
+}
+
+// absentClientsSetElsewhere names the absent lines, elided, of the devices'
+// blocks whose client the set line of a scope's block states: the line alone
+// keeps the client off the device. A scope's own absent line is none (a
+// device's set wins over it in this release too), and neither is the line of a
+// device whose block states the community with set or takes it out with
+// delete: the scope's object is not used there, in either release. Which scope
+// a device is in is not looked up, as for the add lines.
+func absentClientsSetElsewhere(snmp map[string]string, files []blockFileConv) []string {
+	type client struct{ name, prefix string }
+	owner := map[client][]string{}
+	for label, text := range snmp {
+		if !strings.HasPrefix(label, "scope ") {
+			continue
+		}
+		for _, raw := range strings.Split(text, "\n") {
+			verb, name, rest, ok := communityLine(raw)
+			if !ok || verb != "set" || len(rest) < 2 || rest[0] != "clients" {
+				continue
+			}
+			k := client{name, clientPrefix(rest[1])}
+			if !slices.Contains(owner[k], label) {
+				owner[k] = append(owner[k], label)
+			}
+		}
+	}
+	var out []string
+	for _, c := range files {
+		if c.block != blocks.BlockSNMP || !c.level.IsDevice() {
+			continue
+		}
+		lines := strings.Split(snmp[c.label], "\n")
+		own := map[string]bool{}
+		for _, raw := range lines {
+			if verb, name, rest, ok := communityLine(raw); ok && (verb == "set" || verb == "delete" && len(rest) == 0) {
+				own[name] = true
+			}
+		}
+		marks := communityMarks{}
+		for _, raw := range lines {
+			verb, name, rest, ok := communityLine(raw)
+			if !ok {
+				continue
+			}
+			mark := marks.of(name)
+			tail, shown := addTail(rest)
+			if verb != "absent" || !shown || len(rest) != 2 || own[name] {
+				continue
+			}
+			if by := owner[client{name, clientPrefix(rest[1])}]; len(by) > 0 {
+				slices.Sort(by)
+				out = append(out, c.label+": absent snmp community "+mark+" "+tail+" (set in the block of "+strings.Join(by, ", ")+")")
+			}
+		}
+	}
+	return out
+}
+
+// clientPrefix is the canonical text of a client's prefix; text that is none
+// is returned as it is.
+func clientPrefix(s string) string {
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return p.Masked().String()
+	}
+	if a, err := netip.ParseAddr(s); err == nil {
+		return netip.PrefixFrom(a, a.BitLen()).String()
+	}
+	return s
 }
