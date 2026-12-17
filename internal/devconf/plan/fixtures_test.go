@@ -207,6 +207,9 @@ func fixtures(t testing.TB) []fixture {
 		// of it
 		{name: "juniper.synthetic-snmp-add", vendor: "juniper", raw: "juniper/synthetic-snmp-add/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
 		{name: "juniper.synthetic-snmp-add-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
+		// the same with community strings that hold a blank (the device
+		// prints them in double quotes): no part of one is shown or kept
+		{name: "juniper.synthetic-snmp-blank", vendor: "juniper", raw: "juniper/synthetic-snmp-blank/display-set.txt", expected: "juniper/synthetic-snmp-blank/expected.txt"},
 	}
 }
 

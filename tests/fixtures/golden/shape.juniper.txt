@@ -211,3 +211,10 @@ set snmp community <secret:5> clients 192.0.2.61/32
 set snmp community <secret:6> clients 198.51.100.7/32
 set snmp description <v>
 
+# juniper.synthetic-snmp-blank
+shape 381f557bd6db algo 1
+[snmp]
+set snmp community <secret:2> clients 203.0.113.9/32
+set snmp community <secret:3> clients 192.0.2.50/32
+set snmp community <secret:3> clients 2001:db8::50/128
+

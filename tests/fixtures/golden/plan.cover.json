@@ -482,6 +482,21 @@
     "extras": 1
   },
   {
+    "device": "dev-juniper-synthetic-snmp-blank",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 1,
+    "left": 4,
+    "remaining": {
+      "access": 1,
+      "monitoring": 3,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
     "device": "dev-not-pulled",
     "scope": "lab",
     "vendor": "juniper",

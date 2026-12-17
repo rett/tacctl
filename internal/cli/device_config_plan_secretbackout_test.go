@@ -142,3 +142,112 @@ func TestPlanCommunityClientRemovesTheBackoutOfAnEarlierPull(t *testing.T) {
 		t.Errorf("the community string is in a stored file:\n%s", files)
 	}
 }
+
+// leaksBlankCommunity reports where a text holds the community string
+// "example ro" or a part of it: the whole, a quoted half, or a word of it on
+// its own (as the device prints a quoted string with a blank: in double quotes).
+func leaksBlankCommunity(text string) string {
+	for _, bad := range []string{"example ro", `"example`, `ro"`} {
+		if strings.Contains(text, bad) {
+			return bad
+		}
+	}
+	for _, f := range strings.Fields(text) {
+		if f == "example" || f == "ro" {
+			return f
+		}
+	}
+	return ""
+}
+
+// outsideRegions is a plan's text without the lines a person pastes (the
+// region and the back-out region hold the statements as the device takes
+// them, and say so in their first comment): what is left is what is read.
+func outsideRegions(text string) string {
+	var keep []string
+	in := false
+	for _, l := range strings.Split(text, "\n") {
+		switch {
+		case strings.Contains(l, "PASTE FROM HERE") || strings.Contains(l, "BACK-OUT FROM HERE"):
+			in = true
+		case strings.Contains(l, "PASTE TO HERE") || strings.Contains(l, "BACK-OUT TO HERE"):
+			in = false
+		case !in:
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "\n")
+}
+
+// A community string that holds a blank is printed by the device in double
+// quotes and is a secret like any other: the plan types it where it must (the
+// region is the one place that holds it, and the report says so), and the
+// report, the notes, the diff, the show, the JSON and every file under the
+// store show no part of it, the kept back-out included (its lines that hold the
+// string are not kept).
+func TestPlanQuotedCommunityWithABlankIsNeverShownOrKept(t *testing.T) {
+	b := newPullBox(t)
+	b.devices([3]string{"lab-j", "192.168.1.20", "juniper"})
+	b.sb.blk("set snmp community \"example ro\" authorization read-only\nset snmp community \"example ro\" clients 192.0.2.0/24\n", "lab", "juniper", "set", "snmp", "-", "--yes")
+	b.sb.expect(0, "", "")
+	exp := b.expected("lab-j")
+	if !strings.Contains(exp, `"example ro"`) {
+		t.Fatalf("the rendering does not hold the quoted string:\n%s", exp)
+	}
+	// the device holds the community without the client, and lacks the
+	// authentication order (a change whose back-out holds no secret)
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(exp), "\n") {
+		if !strings.HasPrefix(l, `set snmp community "example ro" clients `) && !strings.HasPrefix(l, "set system authentication-order") {
+			lines = append(lines, l)
+		}
+	}
+	text := strings.Join(lines, "\n") + "\n"
+	b.serve("juniper", text)
+	b.servePlain(text)
+	b.mustRun("device", "config", "pull", "lab-j")
+
+	out := b.run("device", "config", "plan", "lab-j")
+	stderr := b.sb.stderr()
+	if b.sb.code != 0 || !strings.Contains(out, "PASTE FROM HERE: lab-j") {
+		t.Fatalf("plan: %d\n%s\n%s", b.sb.code, out, stderr)
+	}
+	// the region types the string as the device needs it, and nowhere else
+	if !strings.Contains(out, `set snmp community "example ro" clients 192.0.2.0/24`) || !strings.Contains(out, "set snmp community <secret:1> clients 192.0.2.0/24") {
+		t.Errorf("the region does not hold the line, or the report not its mark:\n%s", out)
+	}
+	texts := map[string]string{"plan": outsideRegions(out), "plan stderr": stderr}
+	bo := b.run("device", "config", "plan", "lab-j", "--backout")
+	texts["diff"] = b.run("device", "config", "diff", "lab-j")
+	texts["list"] = b.run("device", "config", "list")
+	for name, got := range texts {
+		if bad := leaksBlankCommunity(got); bad != "" {
+			t.Errorf("%s shows %q:\n%s", name, bad, got)
+		}
+	}
+	// the kept back-out is the plan's as it printed it: the line that holds the
+	// string is a comment that says to type it with its own value
+	if !strings.Contains(bo, "# type yourself, with its own value: delete snmp community <secret:1> clients 192.0.2.0/24") {
+		t.Errorf("the back-out does not hold the community's line as a mark:\n%s", bo)
+	}
+	if bad := leaksBlankCommunity(bo); bad != "" {
+		t.Errorf("the back-out shows %q:\n%s", bad, bo)
+	}
+	// the kept back-out holds the lines without a string only: no part of the
+	// string, and no line that names the community
+	if _, err := os.Stat(b.sb.path("var-lib", "device-config", "lab-j.backout")); err != nil {
+		t.Errorf("no kept back-out (the authentication order is undone by it): %v", err)
+	}
+	files := keptFiles(t, b)
+	if bad := leaksBlankCommunity(files); bad != "" {
+		t.Errorf("a stored file shows %q:\n%s", bad, files)
+	}
+	if strings.Contains(files, "delete snmp community") && !strings.Contains(files, "type yourself, with its own value: delete snmp community <secret:1> ") {
+		t.Errorf("the kept back-out holds a line of the community that is no mark:\n%s", files)
+	}
+	// the JSON of the plan holds the lines without the string altogether
+	js := b.run("device", "config", "plan", "lab-j", "--json")
+	if bad := leaksBlankCommunity(strings.NewReplacer(`\"`, `"`, ",", " ", "[", " ", "]", " ", "{", " ", "}", " ", ":", " ").Replace(js)); bad != "" {
+		t.Errorf("the JSON shows %q:\n%s", bad, js)
+	}
+}
