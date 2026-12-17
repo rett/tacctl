@@ -8,6 +8,7 @@ by number and file name.
 | File | What it is |
 |---|---|
 | `backlog.md` | The roadmap (section 0) and the open items |
+| `0.2.31-plan.md` | The plan of 0.2.31, the release in progress (Junos: prefix lists, an SNMP client, a filter's terms; D335-D339) |
 | `apply-deferred.md` | NETCONF apply and rollback, deferred (D77-D93) |
 | `asa-deferred.md` | Cisco ASA, deferred |
 | `wti-interface.md` | The WTI units' menus and levels (a reference) |
