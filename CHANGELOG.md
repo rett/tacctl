@@ -53,6 +53,21 @@ current behaviour; this file is where history lives.
    earlier one's. `docs/devices/planning.md` and the manual page (`device
    config plan`) say so.
 
+3. **The line after a scope change names the plan when no Junos device would
+   change.** `tacctl scope block lab cisco set ...` (or any other verb that
+   writes what a scope's devices are rendered from) on a scope with only Cisco
+   devices said `The configuration of devices in scope lab would change:
+   tacctl device config apply --scope lab --check`, which skips every Cisco
+   device and checks nothing. The line now names `tacctl device config apply
+   --scope <name> --check` only when a Junos device of the scope has a stored
+   pull the planner would change, and a superuser is reading; in every other
+   case (a scope of Cisco or WTI devices, a Cisco block on a mixed scope whose
+   Junos devices agree with their rendering, a caller who is not a superuser)
+   it names `tacctl device config plan --scope <name>`. The nudge still reads
+   the stored pulls only and plans the scope's devices once each, stopping at
+   the first Junos device that would change. `docs/cli/scope.md` and the
+   manual page (`scope`) say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**

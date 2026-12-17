@@ -248,3 +248,74 @@ func TestScopeSecretStdinNudges(t *testing.T) {
 		}
 	}
 }
+
+// nudgeMixedBox is a scope with a Junos and a Cisco device, both pulled. The
+// Cisco device lacks its server block (its plan has changes); the Junos device
+// lacks its authentication order when junosChanges is set, and agrees with the
+// rendering when it is not.
+func nudgeMixedBox(t *testing.T, junosChanges bool) *pullBox {
+	t.Helper()
+	b := newPullBox(t)
+	b.devices([3]string{"lab-j", "192.168.1.20", "juniper"}, [3]string{"lab-c", "192.168.1.30", "cisco"})
+	b.serve("cisco", b.expected("lab-c"))
+	b.version(ciscoVersionModern)
+	// the first pull records the image the rendering is made in
+	b.run("device", "config", "pull", "lab-c")
+	b.serve("cisco", planDropServer(b.expected("lab-c")))
+	b.version(ciscoVersionModern)
+	b.run("device", "config", "pull", "lab-c")
+	if b.sb.code != 0 {
+		t.Fatalf("pull of lab-c: %d %s", b.sb.code, b.sb.stderr())
+	}
+	text := b.expected("lab-j")
+	if junosChanges {
+		text = strings.Replace(text, "set system authentication-order tacplus\n", "", 1)
+	}
+	b.serve("juniper", text)
+	b.servePlain(text)
+	if out := b.run("device", "config", "pull", "lab-j"); b.sb.code != 0 {
+		t.Fatalf("pull of lab-j: %d %s %s", b.sb.code, out, b.sb.stderr())
+	}
+	return b
+}
+
+// A scope whose changed devices are not Junos is not sent to 'apply --scope
+// --check' (apply writes to Junos devices only): the line names the plan of
+// the scope. A scope with a Junos device that would change names the apply's
+// check, whatever else would change beside it.
+func TestScopeNudgeNamesTheVerbThatCoversTheChangedDevices(t *testing.T) {
+	const prefix = "The configuration of devices in scope lab would change: tacctl device config "
+	t.Run("Cisco only", func(t *testing.T) {
+		b := planCiscoBox(t, "", ciscoVersionModern)
+		out := plain(b.sb.cfgRun("clock timezone UTC 0\nip domain name lab.example.net\n", []string{"scope", "block", "lab", "cisco", "set", "system", "-", "--yes"}, route, "SUDO_USER=alice"))
+		if b.sb.code != 0 || strings.Count(out, "would change") != 1 || !strings.Contains(out, prefix+"plan --scope lab\n") || strings.Contains(out, "apply") {
+			t.Errorf("%d %q", b.sb.code, out)
+		}
+	})
+	t.Run("Junos only", func(t *testing.T) {
+		b := planBoxJunos(t)
+		if out := b.run("device", "config", "pull", "lab-j"); b.sb.code != 0 {
+			t.Fatalf("pull: %d %s %s", b.sb.code, out, b.sb.stderr())
+		}
+		out := b.run("scope", "mgmt-acl", "lab", "add", "203.0.113.0/24")
+		if b.sb.code != 0 || strings.Count(out, "would change") != 1 || !strings.Contains(out, prefix+"apply --scope lab --check\n") {
+			t.Errorf("%d %q", b.sb.code, out)
+		}
+	})
+	t.Run("mixed, the Junos device changes", func(t *testing.T) {
+		b := nudgeMixedBox(t, true)
+		out := b.run("scope", "mgmt-acl", "lab", "add", "203.0.113.0/24")
+		if b.sb.code != 0 || strings.Count(out, "would change") != 1 || !strings.Contains(out, prefix+"apply --scope lab --check\n") {
+			t.Errorf("%d %q", b.sb.code, out)
+		}
+	})
+	t.Run("mixed, only the Cisco device changes", func(t *testing.T) {
+		// a block of the Cisco vendor changes nothing the Junos device is
+		// rendered from, and the Junos device agrees with its rendering
+		b := nudgeMixedBox(t, false)
+		out := plain(b.sb.cfgRun("clock timezone UTC 0\nip domain name lab.example.net\n", []string{"scope", "block", "lab", "cisco", "set", "system", "-", "--yes"}, route, "SUDO_USER=alice"))
+		if b.sb.code != 0 || strings.Count(out, "would change") != 1 || !strings.Contains(out, prefix+"plan --scope lab\n") || strings.Contains(out, "apply") {
+			t.Errorf("%d %q", b.sb.code, out)
+		}
+	})
+}

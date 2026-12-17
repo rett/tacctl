@@ -7996,7 +7996,10 @@ when at least one device of the scope has a stored pull that
 would now change:
 .B "The configuration of devices in scope <name> would change: tacctl device config apply \-\-scope <name> \-\-check"
 (a caller who is not a superuser is pointed to
-.BR "device config plan \-\-scope" ).
+.BR "device config plan \-\-scope" ,
+and so is any caller when no Junos device of the scope would change, since
+.B "device config apply"
+writes to Junos devices only).
 It reads the stored pulls only: no login, no network, and nothing for a scope
 with no pulled device.
 .SS Top-level \fB(tacctl scope)\fR
