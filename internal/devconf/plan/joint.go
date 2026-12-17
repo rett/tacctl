@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rett/tacctl/internal/devconf"
@@ -158,6 +159,9 @@ type guard struct {
 	blind     bool
 	flows     []flow
 	fromGiven bool
+	// elsewhere says that the device sees the login from another address
+	// than --from ("" when nothing says so): see loginElsewhere.
+	elsewhere string
 }
 
 // jointGuard judges the whole plan (see the top of the file), takes the lines
@@ -187,6 +191,9 @@ func (p *planner) jointGuard(d *Delta) {
 			held[i] = why
 		}
 		live = slices.DeleteFunc(live, func(i int) bool { return held[i] != "" })
+	}
+	if g.elsewhere != "" {
+		d.Warnings = appendNew(d.Warnings, g.elsewhereWarning())
 	}
 	d.Warnings = appendNew(d.Warnings, g.notes(live)...)
 	if len(held) > 0 {
@@ -223,8 +230,78 @@ func (p *planner) newGuard(lines []Line) *guard {
 	v := p.cur.PolicyVisible
 	g.blind = len(g.lists) == 0 && (v == nil || !*v) || p.unseen(devconf.HierarchyPolicy) != ""
 	g.flows, g.fromGiven, _ = p.flows()
+	if g.elsewhere = g.loginElsewhere(); g.elsewhere != "" {
+		for i := range g.flows {
+			if fl := &g.flows[i]; fl.login {
+				fl.unknown = true
+				fl.what = fmt.Sprintf("your login to tcp port %d, from the address the device sees", fl.port)
+			}
+		}
+	}
 	return g
 }
+
+// loginElsewhere says why the device does not see the login from --from (""
+// when nothing says so): an input filter that alone decides on lo0 or a
+// management port, as the pull recorded it, certainly does not accept the
+// login from that address on any of its ports. A login that works was
+// accepted there, so the device sees it from another address (a NAT, a VPN, a
+// container between tacctl and the device). The login is then judged for an
+// address that is not known: what holds for every address, never what holds
+// for --from alone.
+func (g *guard) loginElsewhere() string {
+	var login []flow
+	for _, fl := range g.flows {
+		if fl.login {
+			login = append(login, fl)
+		}
+	}
+	if len(login) == 0 {
+		return ""
+	}
+	from := login[0].peer
+	for _, k := range g.keys() {
+		f := g.filters[k]
+		if !filtereval.Modelled(k.Family) || !filtereval.Sees(k.Family, from) {
+			continue
+		}
+		for _, at := range g.p.places(g.attach, g.may, k) {
+			if !at.Alone() || at.Output || at.Kind != filtereval.Loopback && at.Kind != filtereval.Management {
+				continue
+			}
+			// refused: on every port some packet of the login is not accepted
+			refused := true
+			var ports []string
+			for _, fl := range login {
+				ports = append(ports, strconv.Itoa(fl.port))
+				refused = refused && slices.ContainsFunc(fl.packets(false), func(pk filtereval.Packet) bool {
+					return f.Judge(pk, g.lists).Answer == filtereval.NotAccepted
+				})
+			}
+			if refused {
+				whose := "the address given with --from"
+				if g.p.opt.Apply {
+					whose = "the address this apply connects from"
+				}
+				return fmt.Sprintf("the device seems to see your login from another address than %s, %s (a NAT, a VPN, a container): "+
+					"the firewall filter %s (applied on %s) does not accept a login from it (tcp to port %s) as the device has it now",
+					from, whose, k.Name, at.Where(), strings.Join(ports, ", "))
+			}
+		}
+	}
+	return ""
+}
+
+// elsewhereWarning is the warning of a plan whose login the device sees from
+// another address than the one it was judged for.
+func (g *guard) elsewhereWarning() string {
+	return g.elsewhere + "; the changes of the firewall filters were judged for a login from any address, and what is not proved for every address is " +
+		"held back: " + elsewhereWayOut
+}
+
+// elsewhereWayOut is what to do when the device sees the login from another
+// address.
+const elsewhereWayOut = "plan with --from <the address the device sees>"
 
 // with are the filters and the lists of the device with the lines typed.
 func (g *guard) with(ids []int) (map[filtereval.Key]*filtereval.Filter, filtereval.Lists, error) {
@@ -412,9 +489,15 @@ func (g *guard) judge(k filtereval.Key, c *filtereval.Change) string {
 			}
 			for _, output := range at.Outputs() {
 				for _, pk := range fl.packets(output) {
-					if f := c.Judge(pk, at.Alone()); !f.Safe {
-						return unproved(k, at, pk, f) + ": " + fl.what + " could be cut off" + fwKindWords(at) +
+					// 4 of the rule holds for the servers, never for the
+					// login (flow.login)
+					if f := c.Judge(pk, at.Alone() && !fl.login); !f.Safe {
+						why := unproved(k, at, pk, f) + ": " + fl.what + " could be cut off" + fwKindWords(at) +
 							" (judged with every change of this plan to the filter and the prefix lists it reads)"
+						if fl.unknown {
+							why += "; " + g.elsewhere + ", so it was judged for any address: " + elsewhereWayOut
+						}
+						return why
 					}
 				}
 			}
@@ -452,6 +535,10 @@ func unproved(k filtereval.Key, at filtereval.Attachment, pk filtereval.Packet, 
 	case f.Before.Term == "" && f.Before.Answer == filtereval.CannotTell:
 		return "tacctl cannot tell what " + filter + " does with " + describe(pk) + " (" + f.Before.Why + ")"
 	case f.Before.Answer == filtereval.NotAccepted:
+		if others == "" {
+			// only a login gets here: 4 of the rule holds for the servers
+			return filter + " does not accept " + describe(pk) + ", and the login, which works, may reach the device another way or from another address" + meets
+		}
 		return filter + " does not accept " + describe(pk) + " itself (" + others + ")" + meets
 	}
 	verb := "accepts"

@@ -314,8 +314,14 @@ current behaviour; this file is where history lives.
     the filter accepts (new terms that state `accept`, an entry added to a list
     that only accepting terms read, one taken from a list that only discarding
     terms read), when the traffic certainly does not match what changes, when
-    the filter certainly accepts it afterwards, or when it certainly did not
-    before and the filter alone decides. What tacctl cannot tell counts against
+    the filter certainly accepts it afterwards, or, for the answers of a
+    server only, when it certainly did not before and the filter alone decides.
+    Never for the login: a filter on `lo0` or a management port that alone
+    decides and does not accept the login from `--from` (or from the address
+    an apply connects from) means the device sees the login from another
+    address (a NAT, a VPN, a container), so the plan warns, judges the login
+    for any address, holds back what is not proved for every address and says
+    to plan with `--from <the address the device sees>`. What tacctl cannot tell counts against
     the change: a match it does not model, the device's own address, a filter of
     a family it does not evaluate, the interfaces of a device whose login is not
     shown them. Two changes that are harmless alone and cut the login off

@@ -294,9 +294,10 @@ func TestBlocksOnlyGuardsJudgeWhatIsTyped(t *testing.T) {
 	if len(only.Held) != len(wide.Held) || len(only.Held) == 0 {
 		t.Errorf("Held: %d against %d", len(only.Held), len(wide.Held))
 	}
-	// a login of the list: the term is decided, and the plan is typed, the
-	// inserts included
+	// a login of the list, which the filter lets in: the term is decided,
+	// and the plan is typed, the inserts included
 	o.From = "198.51.100.7"
+	dev = fwDevice(t, jp+"ops from source-address 203.0.113.0/24\n"+jp+"ops from source-address 198.51.100.0/24\n"+jp+"ops then accept\n"+jp+"rest then discard\n"+fwLo0)
 	if got := lines(jointPlan(t, dev, b, b, fwLists, fwLists, nil, o), "firewall"); len(got) != 3 {
 		t.Errorf("an address the term decides: the plan types %q", got)
 	}

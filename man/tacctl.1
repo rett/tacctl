@@ -9568,8 +9568,19 @@ what the filter accepts (new terms that state
 .BR "then accept" ,
 an entry added to a list that only accepting terms read, one taken from a list
 that only discarding terms read); or the traffic certainly does not match what
-changes; or the filter certainly accepts it afterwards; or the filter certainly
-did not accept it before and alone decides there. The longest prefix that holds
+changes; or the filter certainly accepts it afterwards; or, for the answers of
+a server only, the filter certainly did not accept them before and alone decides
+there. Never for the login: a login that works was let in, so a filter that
+alone decides on the loopback or a management port and does not accept the
+login from the
+.B \-\-from
+address (on any of its ports) means that the device sees the login from another
+address (a NAT, a VPN, a container). The plan then warns, judges the login for
+an address that is not known (what can only widen and what holds for every
+address is typed, the rest is held back with that reason) and says to plan with
+.BR "\-\-from <the address the device sees>" ;
+an apply, which takes the address of its own connection, holds back the same.
+The longest prefix that holds
 an address decides, over the prefixes and lists of a term together, with or
 without
 .BR except .

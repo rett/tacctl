@@ -28,6 +28,14 @@ type flow struct {
 	// for a server.
 	port      int
 	peerOpens bool
+	// login is set for the person's login (the flows of --from). The rule's
+	// "did not accept it before" (4) is no proof for it: a login that works
+	// was accepted on its way, so a filter that does not accept it from
+	// --from says that the device sees it from another address.
+	login bool
+	// unknown is set when that is so: the packets stand for every address of
+	// the peer's family.
+	unknown bool
 }
 
 // packets are the packets of the flow that cross a filter: an input filter
@@ -48,6 +56,10 @@ func (f flow) packets(output bool) []filtereval.Packet {
 	// the packets of the one that opens the connection are the request
 	request := f.peerOpens == !output
 	pk := filtereval.Packet{Addr: f.peer, Role: role, Proto: f.proto, SrcPort: other, DstPort: f.port}
+	if f.unknown {
+		pk.Range = netip.PrefixFrom(f.peer, 0).Masked()
+		pk.Addr = pk.Range.Addr()
+	}
 	if !request {
 		pk.SrcPort, pk.DstPort = f.port, other
 	}
@@ -73,7 +85,14 @@ func describe(pk filtereval.Packet) string {
 	if pk.Role == filtereval.Destination {
 		dir = "to"
 	}
-	s := proto + " " + dir + " " + pk.Addr.String()
+	addr := pk.Addr.String()
+	switch r := pk.Range; {
+	case r.IsValid() && r.Bits() == 0:
+		addr = "an address tacctl does not know"
+	case r.IsValid() && r.Bits() < r.Addr().BitLen():
+		addr = r.String()
+	}
+	s := proto + " " + dir + " " + addr
 	switch {
 	case pk.DstPort > 0:
 		s += " to port " + strconv.Itoa(pk.DstPort)
@@ -100,7 +119,7 @@ func (p *planner) flows() (fl []flow, fromGiven, bad bool) {
 			fromGiven = true
 			for _, port := range p.loginPorts() {
 				fl = append(fl, flow{what: fmt.Sprintf("the address you are logged in from (%s) reaching tcp port %d", a, port),
-					peer: a, proto: filtereval.ProtoTCP, port: port, peerOpens: true})
+					peer: a, proto: filtereval.ProtoTCP, port: port, peerOpens: true, login: true})
 			}
 		} else {
 			bad = true

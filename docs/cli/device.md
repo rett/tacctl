@@ -663,7 +663,10 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         keep reachable: a removal that would take its ssh login (and NETCONF) away from a term of
         a filter applied on the device is refused (without it, or with something that is not an
         address, the plan warns and checks only the authentication servers; `apply` uses the
-        address of its connection and does not type the removal without it)
+        address of its connection and does not type the removal without it). A filter on `lo0`
+        or a management port that does not accept the address means the device sees your login
+        from another address (a NAT, a VPN, a container): the plan warns, judges the login for
+        any address and says to plan with `--from <the address the device sees>`
     --restore-point[=<fs>]
         (IOS and IOS-XE only) A restore point before the region, in a banner pair of its own: `copy
         running-config <fs>tacctl-<device>-<time>.cfg` on the file system named (`flash:`,

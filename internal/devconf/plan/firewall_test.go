@@ -496,6 +496,8 @@ func TestFirewallGuardKeepsTheAuthenticationServersAnswers(t *testing.T) {
 set firewall family inet filter edge-in term allow-aaa from protocol tcp
 set firewall family inet filter edge-in term allow-aaa from source-port tacacs
 set firewall family inet filter edge-in term allow-aaa then accept
+set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts
+set firewall family inet filter edge-in term allow-mgmt then accept
 set firewall family inet filter edge-in term deny-rest then discard
 `+fwLo0)
 	block := "set firewall family inet filter edge-in term allow-aaa then discard\n"
