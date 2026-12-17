@@ -201,20 +201,20 @@ flat() {
     cap pull device config pull --scope lab
     assert_success
     assert_line --regexp '^  jsw1  ok, differs in .*policy-options.*firewall'
-    cap plan device config plan jsw1 --section policy-options,firewall,snmp --from 192.0.2.10
+    cap plan device config plan jsw1 --blocks --from 192.0.2.10
     assert_success
     assert_output --partial "set policy-options prefix-list snmp-pollers 203.0.113.0/24"
     assert_output --partial "insert firewall family inet filter protect-re term allow-snmp before term discard-rest"
     assert_output --partial "set snmp community example-ro clients 203.0.113.0/24"
 
     # the check of the scope: nothing is committed
-    cap apply-check device config apply --scope lab --section policy-options,firewall,snmp --check
+    cap apply-check device config apply --scope lab --blocks --check
     assert_success
-    assert_line --regexp '^  jsw1  checked: shape [0-9a-f]{12} \(new\) \(.*policy-options.*: 6 set, 0 delete, 1 insert\); kept [0-9]+; check ok$'
+    assert_line --regexp '^  jsw1  checked: shape [0-9a-f]{12} \(new\) \(.*policy-options.*: 6 set, 0 delete, 1 insert\); kept [0-9]+; check ok; blocks only: [0-9]+ other differences left$'
     assert_output --partial "Nothing was committed"
 
     # one device, the name typed back
-    typed apply-one 'jsw1\n' device config apply jsw1 --section policy-options,firewall,snmp
+    typed apply-one 'jsw1\n' device config apply jsw1 --blocks
     [[ "$status" -eq 0 ]]
     assert_output --partial "Type the device name to apply to jsw1:"
     assert_output --regexp "jsw1  applied \(.*: 6 set, 0 delete, 1 insert\) \[tacctl-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}\]"
@@ -232,7 +232,7 @@ flat() {
 
     # the run for the scope: the device that is done reads no change, and any
     # other device of the shape would be applied without a question
-    cap apply-scope device config apply --scope lab --section policy-options,firewall,snmp --confirmed --yes --max 20
+    cap apply-scope device config apply --scope lab --blocks --confirmed --yes --max 20
     assert_success
     assert_output --partial "jsw1  no change"
     assert_output --partial "1 no change"
@@ -251,7 +251,7 @@ flat() {
         "$T" scope block lab juniper set "$b" --file "${BATS_TEST_TMPDIR}/$b.txt" --yes > /dev/null 2>&1
     done
     "$T" device config pull --scope lab > /dev/null 2>&1
-    typed held 'jsw1\n' device config apply jsw1 --section policy-options,firewall
+    typed held 'jsw1\n' device config apply jsw1 --blocks
     [[ "$status" -eq 0 ]]
     assert_output --regexp "jsw1  applied \(policy-options: 1 set, 0 delete\) \[tacctl-[0-9T]+Z-[0-9a-f]{4}\]; held back, not typed: the firewall filter protect-re \(inet\): the term allow-snmp of the firewall filter protect-re \(inet\) has no place: it is to stand before the term discard-rest, which the device's filter lacks"
     assert_output --partial "1 applied, 1 with changes held back"
@@ -262,7 +262,7 @@ flat() {
     block policy-options retire "${BATS_TEST_TMPDIR}/retire.txt"
     "$T" scope block lab juniper set policy-options --file "${BATS_TEST_TMPDIR}/retire.txt" --yes > /dev/null 2>&1
     "$T" device config pull --scope lab > /dev/null 2>&1
-    cap retire device config plan jsw1 --section policy-options --from 192.0.2.10
+    cap retire device config plan jsw1 --blocks --from 192.0.2.10
     assert_success
     assert_output --partial "delete policy-options prefix-list mgmt-hosts 10.0.0.0/24"
     assert_output --partial "set policy-options prefix-list mgmt-hosts 10.0.2.0/24"
@@ -270,10 +270,10 @@ flat() {
     block policy-options refused "${BATS_TEST_TMPDIR}/server.txt"
     "$T" scope block lab juniper set policy-options --file "${BATS_TEST_TMPDIR}/server.txt" --yes > /dev/null 2>&1
     "$T" device config pull --scope lab > /dev/null 2>&1
-    cap retire-server device config plan jsw1 --section policy-options --from 192.0.2.10
+    cap retire-server device config plan jsw1 --blocks --from 192.0.2.10
     assert_success
     flat
-    assert_output --partial "Not removed: the firewall filter protect-re (applied on lo0 unit 0 family inet input) accepts tcp from 192.0.2.10 to port 22 (opening a connection) by its term allow-ssh and would not after the removal: the address you are logged in from (192.0.2.10) reaching tcp port 22 could be cut off."
+    assert_output --partial "Not removed: the firewall filter protect-re (applied on lo0 unit 0 family inet input) accepts tcp from 192.0.2.10 to port 22 (opening a connection) by its term allow-ssh and would not after this plan: the address you are logged in from (192.0.2.10) reaching tcp port 22 could be cut off (lo0 filters all the traffic to the routing engine) (judged with every change of this plan to the filter and the prefix lists it reads)."
 }
 
 @test "names: a filter named like tacctl's management filter is refused by check and by set" {

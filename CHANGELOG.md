@@ -451,18 +451,22 @@ current behaviour; this file is where history lives.
     discards, a protocol and a port in every accept term, what a loopback
     filter must not cut and how to find where a filter is attached, tacctl's
     own management filter against your own, SNMP read-only with a client list
-    that agrees with the filter, the rollout (pull, plan, `apply --check`, one
-    device first, `--confirmed`, `commit confirmed`, what the fresh login
-    proves) and a checklist. It shows one whole recipe, the poller network of
+    that agrees with the filter, the rollout (pull, `plan --blocks`,
+    `apply --blocks --check`, one device first, `--confirmed`, `commit
+    confirmed`, what the fresh login proves), what the lock-out guard types and
+    holds back as undecided, and a checklist. It shows one whole recipe, the poller network of
     many devices, block by block and command by command. tacctl still
     attaches no filter: attaching one is a step of yours, on each device. The
     names of lists, filters and terms are free: no page, check or template
     reads a meaning into a name. The commented examples that `edit` opens a
     new `policy-options`, `firewall` or `snmp` block with follow the same
     advice (several lists, a term with a protocol and a port, a last term
-    that discards, SNMP clients from a list). A test checks every block of
-    the page with `block check`, and a bats test runs its recipe on a fake
-    device. The manual page, `docs/devices/README.md`,
+    that discards, SNMP clients from a list). The terms for VRRP and BFD read
+    a list of the neighbours, and the BFD one names udp and the control port
+    (the echo and multihop ports are left out, and the page says so). A test
+    checks every block of the page with `block check`, and a bats test runs
+    its recipe, with `--blocks`, on a fake device and writes the outputs the
+    page shows. The manual page, `docs/devices/README.md`,
     `docs/devices/junos.md`, `docs/devices/configuration.md` and
     `docs/security/management-acl.md` say so.
 16. **A device whose last pull has not read a block of its scope is no longer
