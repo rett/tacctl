@@ -293,8 +293,9 @@ func (a Allow) removalAllowed(verb string, path []string) bool {
 // firewallAllowed reports whether a statement is one of the two lines of the
 // firewall block that are not sets: the insert that puts a term where the block
 // states (exactly its words), and the delete of one terminating action of a
-// term ('then accept', 'then discard', 'then reject', 'then next term'), where
-// the rendering states another for the same term. Nothing shorter is deleted.
+// term ('then accept', 'then discard', 'then reject', 'then next term', or one
+// the block does not take), where the rendering states another for the same
+// term. Nothing shorter is deleted.
 // With the rendering the words are held against it; without, the tables decide
 // the shape alone.
 func (a Allow) firewallAllowed(verb string, path, whole []string) bool {
@@ -324,7 +325,7 @@ func (a Allow) firewallAllowed(verb string, path, whole []string) bool {
 		want := joinTokens(append([]string{string(OpInsert)}, whole...))
 		return slices.ContainsFunc(exp.Inserts, func(in devices.Insert) bool { return joinTokens(splitTokens(in.Text())) == want })
 	case string(OpDelete):
-		if len(path) < 8 || path[7] != "then" || !blocks.IsTerminating(strings.Join(path[8:], " ")) {
+		if len(path) < 8 || path[7] != "then" || !blocks.EndsTerm(strings.Join(path[8:], " ")) {
 			return false
 		}
 		if a.Expected == nil {

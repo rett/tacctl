@@ -264,6 +264,7 @@ var keptShapes = map[string][]keptShape{
 		// plan, not a difference of its own. (A deactivated statement is a
 		// finding.)
 		{Row: "junos.firewall.filter", Pattern: "firewall family $ filter $", keep: always},
+		{Row: "junos.firewall.filter", Pattern: "firewall filter $", keep: always},
 		// The NETCONF service (0.2.10): a limit the setting states and the
 		// device holds otherwise is a difference (the plan replaces it in
 		// place); a limit the setting states none of, the bare 'ssh' and every

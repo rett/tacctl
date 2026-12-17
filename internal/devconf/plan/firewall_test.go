@@ -93,6 +93,10 @@ const fwLists = `set policy-options prefix-list snmp-pollers 203.0.113.0/24
 set policy-options prefix-list mgmt-hosts 198.51.100.0/24
 `
 
+// anInterface is a port of a device read by a login that is shown the
+// interfaces: a text without one is of a login that is not (Reading.Unseen).
+const anInterface = "set interfaces ge-0/0/47 unit 0 family inet address 192.0.2.10/24\n"
+
 // fwDevice is the synthetic device without its own edge-in filter, with the
 // statements given (the filter, where it is applied, the lists).
 func fwDevice(t *testing.T, extra string) string {
@@ -108,7 +112,7 @@ func fwDevice(t *testing.T, extra string) string {
 		keep = append(keep, s)
 	}
 	c.stmts = keep
-	return c.Text() + fwLists + extra
+	return c.Text() + fwLists + anInterface + extra
 }
 
 // fwPlan plans a device against a block (and the lists it names).
@@ -225,7 +229,8 @@ set firewall family inet filter guard term deny-rest then discard
 insert firewall family inet filter guard term deny-rest after term allow-ssh
 `
 	d := fwPlan(t, fwDevice(t, fwReal+fwLo0), block, fwOpt)
-	if got := lines(d, "firewall"); len(got) != 5 || !strings.HasPrefix(got[4], "insert firewall family inet filter guard term deny-rest after term allow-ssh") {
+	// in the order the block gives the terms, so no line places one
+	if got := lines(d, "firewall"); len(got) != 4 || got[3] != "set firewall family inet filter guard term deny-rest then discard" {
 		t.Errorf("lines %q", got)
 	}
 	if !fwHas(d.Warnings, "is not on this device and is created whole") || !fwHas(d.Warnings, "filters nothing until it is attached, by hand") {
@@ -501,20 +506,35 @@ set firewall family inet filter edge-in term deny-rest then discard
 }
 
 // Without --from the plan warns and an apply withholds what changes a filter
-// that is applied somewhere; a filter applied nowhere is typed.
+// that is applied somewhere; a filter applied nowhere is typed, and so is a
+// change that can only widen what the filter accepts, whoever logs in.
 func TestFirewallGuardUnknownFromIsWarnedAndWithheldByApply(t *testing.T) {
 	device := fwDevice(t, fwReal+fwLo0)
-	d := fwPlan(t, device, fwSNMP, Options{Scope: "lab", Device: "jsw1"})
+	plain, apply := Options{Scope: "lab", Device: "jsw1"}, Options{Scope: "lab", Device: "jsw1", Apply: true}
+	noNTP := "set firewall family inet filter edge-in term allow-ntp then discard\n"
+	d := fwPlan(t, device, noNTP, plain)
 	if len(lines(d, "firewall")) == 0 || !fwHas(d.Warnings, "no usable --from address was given") {
 		t.Errorf("plan: lines %q, warnings %q", lines(d, "firewall"), d.Warnings)
 	}
-	d = fwPlan(t, device, fwSNMP, Options{Scope: "lab", Device: "jsw1", Apply: true})
+	d = fwPlan(t, device, noNTP, apply)
 	if len(lines(d, "firewall")) != 0 || !fwHas(d.Withheld, "the address tacctl reaches the device from is not known") {
 		t.Errorf("apply: lines %q, withheld %q", lines(d, "firewall"), d.Withheld)
 	}
-	d = fwPlan(t, fwDevice(t, fwReal), fwSNMP, Options{Scope: "lab", Device: "jsw1", Apply: true})
+	d = fwPlan(t, fwDevice(t, fwReal), noNTP, apply)
 	if len(lines(d, "firewall")) == 0 {
 		t.Errorf("apply, applied nowhere: %q", d.Withheld)
+	}
+	for _, o := range []Options{plain, apply} {
+		d = fwPlan(t, device, fwSNMP, o)
+		if len(lines(d, "firewall")) != 5 || fwHas(d.Warnings, "--from") {
+			t.Errorf("a new accepting term, apply %v: lines %q, withheld %q, warnings %q", o.Apply, lines(d, "firewall"), d.Withheld, d.Warnings)
+		}
+	}
+	// an address that is none is said when it was needed
+	bad := plain
+	bad.From = "nowhere"
+	if d = fwPlan(t, device, noNTP, bad); !fwHas(d.Warnings, "--from nowhere is not an address") {
+		t.Errorf("a bad --from: %q", d.Warnings)
 	}
 }
 

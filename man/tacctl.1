@@ -9433,24 +9433,20 @@ ways, and
 .B \-\-converge
 deletes nothing. The plan refuses the removal on the device where it would
 leave a list that statements of the configuration use, or may (they have its
-name as a word), with no entry, or where a firewall filter applied on the
-device would take traffic that must keep passing away from a term that let it
-through and is not certain to accept it afterwards: the login from the address
+name as a word), with no entry, or where it is not proved that the firewall
+filters applied on the device let pass what must keep passing (the rule is below,
+at the
+.B firewall
+block): the login from the address
 tacctl reaches the device from (\c
 .BR \-\-from :
-tcp to ssh, to the registry's port when that is another and to NETCONF's port
+tcp to ssh, to the registry's port when that is another, to the ports the
+device's own ssh and NETCONF services are set to and to NETCONF's port
 where it is used, the opening packet and those within the connection) and the
-answers of each authentication server (tacplus from tcp port 49 or the port
-the rendering states, radius from its udp ports), the mirror image for an
-output filter. The filters are read for protocol, next\-header, port,
-source\-port, destination\-port (numbers, names, ranges, the
-.B \-except
-forms), tcp\-established and tcp\-initial, in the order of their terms; a
-term for another protocol or port does not cloud the answer, and a condition
-tacctl does not model makes a term a maybe that counts. A filter in a list of
-several on one unit, one that a statement tacctl does not read as an
-application may apply, and one a deactivate line covers in a way that is not
-told apart hold the removal back; a filter applied nowhere is named and not
+answers of each authentication server, of the rendering and of the device's own
+configuration (tacplus from tcp port 49 or the port
+stated, radius from its udp ports), the mirror image for an
+output filter. A filter applied nowhere is named and not
 considered. A plan without
 .B \-\-from
 checks the servers only and says so; the plan of an apply, which has the
@@ -9533,25 +9529,46 @@ deletes nothing of it. A filter the device lacks is created whole, with the
 warning that it filters nothing until it is attached by hand. In one commit the
 prefix list entries come first, then the terms, then the
 .B insert
-lines. The plan judges the filters as the whole plan leaves them (every typed
-line of the policy\-options and firewall sections together), on each
-attachment (the loopback, a management port,
+lines, which the block may state in any order. A policer a term uses has to be on
+the device, as a list it reads has to be there or in the plan.
+.PP
+A change of a filter that is applied, or may be, is typed only when it is proved
+not to stop what must keep passing (the login from
+.B \-\-from
+and the answers of the authentication servers), and is withheld with the reason
+when it is not. The filters and the lists they read are judged as the pull
+recorded them against what the whole plan leaves (every typed line of the
+policy\-options and firewall sections together), in each place: the loopback, a
+management port,
 .BR irb ,
-a data interface, an input list, none), for the login from
-.B \-\-from
-and the answers of the authentication servers. Where a flow a filter accepted, or
-may have, would be refused or would no longer be certain to be accepted, every
-typed line that touches the filter is withheld with the reason: its terms, and
-the entries added to or removed from the prefix lists it reads. Two changes that
-are harmless alone and cut the login off together are held back together, and a
-term that would read a list nothing creates any longer goes with them. An entry,
-a list or the hierarchy deactivated on the device counts as absent. The plan
-warns for a new term after a catch\-all, for a filter attached nowhere and for
-ssh accepted from every address, and
-.B apply
+a data interface, an input list, a filter nested in another
+.RB ( "term <t> filter <x>" ),
+a statement or a group that names the filter. It is proved when it can only widen
+what the filter accepts (new terms that state
+.BR "then accept" ,
+an entry added to a list that only accepting terms read, one taken from a list
+that only discarding terms read); or the traffic certainly does not match what
+changes; or the filter certainly accepts it afterwards; or the filter certainly
+did not accept it before and alone decides there. The longest prefix that holds
+an address decides, over the prefixes and lists of a term together, with or
 without
-.B \-\-from
-withholds the change of an attached filter. An entry added to a list that is used
+.BR except .
+What tacctl cannot tell counts against the change: a condition it does not model
+(a fragment, a tcp flag, an icmp type), the device's own address, a
+.B deactivate
+line it cannot place, an interface the login is not shown. An entry,
+a list or the hierarchy deactivated on the device counts as absent. A filter
+written in the older form
+.RB ( "firewall filter <name>" ,
+without the family) is read and not changed. Changes that cut the login off only
+together are held back together; otherwise the one that stands in the way is,
+and a term that would read a list nothing creates any longer goes with it. The plan
+warns for a new term after a catch\-all, for a filter attached nowhere, for
+ssh accepted from every address and where the read does not show which
+authentication servers the device uses, and
+.B apply
+without the address of the login
+withholds the change of an attached filter unless it can only widen. An entry added to a list that is used
 by more statements than a pull records is not typed, in a plan or an apply, as a
 removal is not. What a guard holds back is said: the report of a plan gives
 each statement not typed its reason (and the JSON has it as

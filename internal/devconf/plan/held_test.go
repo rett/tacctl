@@ -38,7 +38,7 @@ func TestHeldBackGroupsTheStatementsPerListAndFilter(t *testing.T) {
 	// the report says why the term is not typed, not that the login cannot
 	// change the section
 	rep := strings.Join(strings.Fields(strings.ReplaceAll(Report(d, Header{}, Wrapper{}), "\n#", "\n")), " ")
-	if !strings.Contains(rep, "term b then discard). Not typed: the filter edge-in") || strings.Contains(rep, "Not fixable by this login: cannot change 'firewall'") {
+	if !strings.Contains(rep, "term b then discard). Not typed: the firewall filter edge-in") || strings.Contains(rep, "Not fixable by this login: cannot change 'firewall'") {
 		t.Errorf("the report of the held term:\n%s", rep)
 	}
 	if !strings.Contains(rep, "WARNING: not typed: the changes of the firewall filter edge-in (inet) are held back") {

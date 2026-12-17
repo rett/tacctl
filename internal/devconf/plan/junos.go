@@ -737,7 +737,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		}
 	}
 	// an entry added to a list that a filter reads may cut a login off
-	sets = p.guardAdditions(name, r, p.recorded(name), sets, &o)
+	sets = p.guardAdditions(name, sets, &o)
 	o.lines = append(o.lines, orderLines...)
 	o.lines = append(o.lines, sets...)
 	o.lines = append(o.lines, deletes...)

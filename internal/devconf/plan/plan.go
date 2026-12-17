@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/rett/tacctl/internal/devconf"
+	"github.com/rett/tacctl/internal/devconf/filtereval"
 	"github.com/rett/tacctl/internal/devices"
 )
 
@@ -801,43 +802,7 @@ func placeholderOf(stem string) string {
 // backslash and the character after it stay together (so '\"' does not end
 // the quote and a login message's '\n' stays a '\n'), and quoteTok writes
 // the word back the same way.
-func splitTokens(s string) []string {
-	var out []string
-	var b strings.Builder
-	in := rune(0)
-	has := false
-	esc := false
-	for _, r := range s {
-		switch {
-		case esc:
-			b.WriteRune(r)
-			esc = false
-		case in == '"' && r == '\\':
-			b.WriteRune(r)
-			esc = true
-		case in != 0:
-			if r == in {
-				in = 0
-			} else {
-				b.WriteRune(r)
-			}
-		case r == '"' || r == '\'':
-			in, has = r, true
-		case r == ' ' || r == '\t':
-			if has || b.Len() > 0 {
-				out = append(out, b.String())
-				b.Reset()
-				has = false
-			}
-		default:
-			b.WriteRune(r)
-		}
-	}
-	if has || b.Len() > 0 {
-		out = append(out, b.String())
-	}
-	return out
-}
+func splitTokens(s string) []string { return filtereval.Words(s) }
 
 // quoteTok writes a path token back the way a Junos statement has it: bare
 // unless it holds a blank, a quote or a character Junos reads as structure.

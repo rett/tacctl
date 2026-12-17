@@ -144,8 +144,15 @@ func TestPolicyOptionsWithheldFromAClassThatCannotSeeIt(t *testing.T) {
 			t.Errorf("a line for a class that cannot see it: %q", l.Text)
 		}
 	}
-	// a class with the bit plans it
-	en := &Class{Name: "EN-CLASS", Permissions: []string{"view", "view-configuration", "routing-control"}}
+	// a class with the bit and without the firewall's sees the list and not
+	// who reads it: the entries are held back for it
+	part := &Class{Name: "EN-CLASS", Permissions: []string{"view", "view-configuration", "routing-control"}}
+	d, _ = poPlan(t, nil, Options{Scope: "lab", Device: "jsw1", Class: part})
+	if got := lines(d, "policy-options"); len(got) != 0 || !heldWith(d, "class EN-CLASS is not shown the firewall hierarchy") {
+		t.Errorf("without the firewall bit: %q, withheld %q", got, d.Withheld)
+	}
+	// a class that is shown both plans it
+	en := &Class{Name: "EN-CLASS", Permissions: []string{"view", "view-configuration", "routing-control", "firewall", "interface"}}
 	d, _ = poPlan(t, nil, Options{Scope: "lab", Device: "jsw1", Class: en})
 	if sp := d.Of("policy-options"); sp.State != StatePlanned {
 		t.Errorf("policy-options with the bit: %+v", sp)

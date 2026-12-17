@@ -17,7 +17,8 @@ package devconf
 //     would lock anybody out (PolicyRefs): the statements that use the lists
 //     the rendering names for removal (a word after a keyword that takes a
 //     prefix list), the filters among them, and where those filters are
-//     attached (a word after a keyword that applies a filter). A statement
+//     attached (a word after a keyword that applies a filter, and the terms of
+//     other filters that refer to them). A statement
 //     that has the name of a list or of a filter as a word anywhere else may
 //     be a use, and is recorded as one that may be (Loose), cut before the
 //     word: its other words are not kept, so no value of a secret can be.
@@ -29,6 +30,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rett/tacctl/internal/devconf/filtereval"
 	"github.com/rett/tacctl/internal/devices"
 )
 
@@ -145,24 +147,23 @@ type PolicyRefs struct {
 	// Other are the statements of the prefix lists those filters use besides
 	// Lists (their entries, and any other statement of them).
 	Other []string `json:"other,omitempty"`
-	// Attach are the statements outside the firewall hierarchy that apply one
-	// of the filters of Filters (the name after filter, input, output,
-	// input-list or output-list: an interface's unit, a forwarding-options
-	// statement).
-	Attach []string `json:"attach,omitempty"`
-	// MayAttach are the statements outside the firewall hierarchy that have
-	// the name of one of the filters as a word anywhere else.
-	MayAttach []Loose `json:"may_attach,omitempty"`
+	// Attach are the statements that apply one of the filters of Filters, and
+	// MayAttach those that may, as in FirewallRefs.
+	Attach    []string `json:"attach,omitempty"`
+	MayAttach []Loose  `json:"may_attach,omitempty"`
+	Reading
 	// Truncated is set when the configuration has more uses than are kept.
 	Truncated bool `json:"truncated,omitempty"`
 }
 
 // Loose is a statement that has a name as a word where no keyword makes it a
 // reference: Name is the list or the filter, Where the statement cut before
-// the word ('set system login ...'), never more of it.
+// the word ('set system login ...'), never more of it. Dir is the direction it
+// would apply a filter in ('input', 'output'), empty when it does not say.
 type Loose struct {
 	Name  string `json:"name"`
 	Where string `json:"where"`
+	Dir   string `json:"dir,omitempty"`
 }
 
 // Clone is a deep copy.
@@ -178,6 +179,7 @@ func (r *PolicyRefs) Clone() *PolicyRefs {
 	c.Filters = slices.Clone(r.Filters)
 	c.Other = slices.Clone(r.Other)
 	c.Attach = slices.Clone(r.Attach)
+	c.Reading = r.clone()
 	return &c
 }
 
@@ -204,7 +206,7 @@ func removalLists(expected []devices.Section) []string {
 func refLists(expected []devices.Section) []string {
 	out := removalLists(expected)
 	for _, l := range sectionOf(expected, SectionPolicyOptions).Lines {
-		f := strings.Fields(l)
+		f := filtereval.Words(l)
 		if len(f) >= 4 && f[0] == "set" && f[1] == "policy-options" && f[2] == "prefix-list" && !slices.Contains(out, f[3]) {
 			out = append(out, f[3])
 		}
@@ -214,27 +216,17 @@ func refLists(expected []devices.Section) []string {
 }
 
 // firewallFilter is the family and the name of the filter a statement of the
-// firewall hierarchy belongs to ("" when it is none): 'firewall family <f>
-// filter <name> ...', and the older 'firewall filter <name> ...' (inet).
+// firewall hierarchy belongs to ("" when it is none).
 func firewallFilter(p []string) (family, name string) {
-	switch {
-	case len(p) >= 5 && p[0] == "firewall" && p[1] == "family" && p[3] == "filter":
-		return p[2], p[4]
-	case len(p) >= 3 && p[0] == "firewall" && p[1] == "filter":
-		return "inet", p[2]
-	}
-	return "", ""
+	family, name, _, _ = filtereval.FilterOf(p)
+	return family, name
 }
 
-// listRefKeys are the keywords of a filter's term whose next word is the name
-// of a prefix list.
-var listRefKeys = []string{"source-prefix-list", "destination-prefix-list", "prefix-list"}
-
-// useKeys are the keywords after which the name of a prefix list is a use of
-// it: the terms of a firewall filter and of a service rule, a policy
-// statement's prefix-list and prefix-list-filter, an snmp community's
-// client-list-name.
-var useKeys = append(slices.Clone(listRefKeys), "prefix-list-filter", "client-list-name")
+// otherUseKeys are the keywords after which the name of a prefix list is a use
+// of it, beside those that end in prefix-list (the terms of a firewall filter
+// and of a service rule, a policy statement): a policy statement's
+// prefix-list-filter, an snmp community's client-list-name.
+var otherUseKeys = []string{"prefix-list-filter", "client-list-name"}
 
 // applyKeys are the keywords after which the name of a filter is applied by
 // the statement: an interface unit's filter input|output|input-list|
@@ -273,11 +265,11 @@ func addLoose(l []Loose, x Loose) []Loose {
 
 // collectRefs reads the uses of the lists from the statements of the whole
 // configuration as the pull has them.
-func collectRefs(got []stmt, lists []string) *PolicyRefs {
+func collectRefs(got []stmt, lists []string, facts Reading) *PolicyRefs {
 	if len(lists) == 0 {
 		return nil
 	}
-	r := &PolicyRefs{Lists: slices.Clone(lists)}
+	r := &PolicyRefs{Lists: slices.Clone(lists), Reading: facts}
 	named := func(p []string) bool {
 		return slices.ContainsFunc(p, func(w string) bool { return slices.Contains(lists, w) })
 	}
@@ -306,7 +298,7 @@ func collectRefs(got []stmt, lists []string) *PolicyRefs {
 		used := false
 		for _, l := range lists {
 			switch {
-			case follows(p, useKeys, l):
+			case slices.Contains(filtereval.ListsOf(p), l) || follows(p, otherUseKeys, l):
 				used = true
 			case slices.Contains(p, l):
 				r.MayUse = addLoose(r.MayUse, looseOf(x, l))
@@ -337,9 +329,9 @@ func collectRefs(got []stmt, lists []string) *PolicyRefs {
 			continue
 		}
 		r.Filters = append(r.Filters, x.stem)
-		for i, w := range x.path[:len(x.path)-1] {
-			if slices.Contains(listRefKeys, w) && !slices.Contains(lists, x.path[i+1]) && !slices.Contains(others, x.path[i+1]) {
-				others = append(others, x.path[i+1])
+		for _, l := range filtereval.ListsOf(x.path) {
+			if !slices.Contains(lists, l) && !slices.Contains(others, l) {
+				others = append(others, l)
 			}
 		}
 		if !slices.Contains(names, name) {
@@ -355,40 +347,9 @@ func collectRefs(got []stmt, lists []string) *PolicyRefs {
 		case p[0] == "policy-options" && len(p) == 1 && len(others) > 0 && strings.HasPrefix(x.text, "deactivate "):
 			// the whole hierarchy deactivated: no list is in force
 			r.Other = append(r.Other, x.stem)
-		case p[0] != "firewall":
-			applied := false
-			for _, n := range names {
-				switch {
-				case follows(p, applyKeys, n):
-					applied = true
-				case slices.Contains(p, n):
-					r.MayAttach = addLoose(r.MayAttach, looseOf(x, n))
-				}
-			}
-			if applied {
-				r.Attach = append(r.Attach, x.stem)
-			}
 		}
 	}
-	// the other filters a unit applies beside one of them, in the same
-	// direction: the unit's answer is theirs together
-	unitOf := func(p []string) string {
-		if len(p) == 9 && p[0] == "interfaces" && p[2] == "unit" && p[4] == "family" && p[6] == "filter" {
-			return strings.Join(p[:5], " ") + " " + strings.TrimSuffix(p[7], "-list")
-		}
-		return ""
-	}
-	var units []string
-	for _, a := range r.Attach {
-		if u := unitOf(strings.Fields(a)[1:]); u != "" && !slices.Contains(units, u) {
-			units = append(units, u)
-		}
-	}
-	for _, x := range got {
-		if u := unitOf(x.path); u != "" && slices.Contains(units, u) && !slices.Contains(r.Attach, x.stem) {
-			r.Attach = append(r.Attach, x.stem)
-		}
-	}
+	r.Attach, r.MayAttach = attachOf(got, names)
 	if len(r.Filters) > 4*maxRefs || len(r.Other) > 4*maxRefs || len(r.Attach) > maxRefs || len(r.MayAttach) > maxRefs {
 		r.Truncated = true
 		r.Filters, r.Other, r.Attach, r.MayAttach = nil, nil, nil, nil

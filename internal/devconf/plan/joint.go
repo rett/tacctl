@@ -1,26 +1,23 @@
 package plan
 
-// The joint lock-out judgement (D339, 0.2.31). Three sections can change what
-// a firewall filter does with the traffic that must keep passing: the
-// policy-options section (an entry added to or removed from a list a term
-// reads), the firewall section (a term, an action, an order) and, through the
-// list, both at once. Each section's own guard judges its part with the rest of
-// the device as it is, so two changes that are harmless alone and cut the login
-// off together (an entry removed from the list one accepting term reads and the
-// action of another accepting term changed; two lists, each read by a discard
-// term, that both take the address) pass every guard.
+// The lock-out guard (D342, 0.2.31): a change of a firewall filter, or of a
+// prefix list a filter reads, is typed only when it is proved not to stop the
+// traffic that must keep passing. Two sections can change what a filter does,
+// the policy-options section (an entry of a list) and the firewall section (a
+// term, an action), and two changes that are harmless alone can cut a login off
+// together, so the judgement is one, over the whole plan: the filters and lists
+// as the pull recorded them against the same with every typed line of the two
+// sections. The rule itself is filtereval.Change.
 //
-// This judgement runs once, after every section is planned and before the
-// back-out is made: the filters and lists the pull recorded against the same
-// device with every typed policy-options and firewall line applied. For every
-// filter that is applied somewhere and that a typed line touches, directly or
-// through a list it reads, each flow that must keep passing (the person's
-// login, the authentication servers' answers) is asked of the filter before and
-// after. When a flow is lost, every typed line that touches that filter is held
-// back with the reason, and the judgement is made again over the lines left
-// until nothing is lost: each round holds at least one line, so it ends. A term
-// that stays and reads a list nothing creates any longer is held back with its
-// filter, since the commit would fail on the list's name.
+// It is asked for every filter that a typed line touches, directly or through a
+// list, in every place the filter is applied or may be, and for every packet
+// of the flows that must keep passing (flows.go). Where it is not proved the
+// lines that touch the filter are held back with the reason: the one change
+// without which the rest is proved, or the ones that are not proved alone, or
+// all of them. The judgement is made again over the lines left, until every
+// filter is proved. Two more things go with what is held: an entry whose
+// removal would leave a list in use empty, and a term that reads a list
+// nothing creates any longer.
 //
 // The mgmt-acl section is tacctl's own filter, which reads no prefix list: it
 // keeps its own guards, and its lines are not part of this judgement.
@@ -29,7 +26,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/rett/tacctl/internal/devconf"
@@ -37,37 +33,19 @@ import (
 )
 
 // jointSection says whether the lines of a section are judged and may be held
-// back by the joint judgement.
+// back by the guard.
 func jointSection(name string) bool {
 	return name == devconf.SectionPolicyOptions || name == devconf.SectionFirewall
-}
-
-// fwLost says whether a change of what a filter does with one packet is for
-// the worse: the packet was accepted, or may have been, and the filter is not
-// certain to accept it afterwards, and either it certainly does not now, or
-// the answer or the terms that accept it changed. A change that leaves a packet
-// that may be accepted as it was is no loss.
-func fwLost(before, after filtereval.Verdict) (filtereval.Hit, bool) {
-	if before.Aborted || after.Aborted || before.Answer == filtereval.NotAccepted || after.Answer == filtereval.Accepted {
-		return filtereval.Hit{}, false
-	}
-	hit := filtereval.Hit{}
-	if len(before.Hits) > 0 {
-		hit = before.Hits[0]
-	}
-	if after.Answer == filtereval.NotAccepted || before.Answer != after.Answer {
-		return hit, true
-	}
-	return filtereval.Lost(before, after)
 }
 
 // fwLinePath is the filter a typed line of the firewall hierarchy belongs to.
 func fwLinePath(l Line) (fam, name string, ok bool) {
 	t := splitTokens(l.Text)
-	if len(t) < 6 || t[1] != "firewall" || t[2] != "family" || t[4] != "filter" {
+	if len(t) < 2 {
 		return "", "", false
 	}
-	return t[3], t[5], true
+	fam, name, _, ok = filtereval.FilterOf(t[1:])
+	return fam, name, ok
 }
 
 // listLinePath is the prefix list a typed line of policy-options belongs to.
@@ -79,25 +57,11 @@ func listLinePath(l Line) (string, bool) {
 	return t[3], true
 }
 
-// listsRead are the prefix lists the statements of a filter name.
-func listsRead(stmts []string) []string {
-	var out []string
-	for _, s := range stmts {
-		t := splitTokens(s)
-		for i, w := range t {
-			if slices.Contains(fwListWords, w) && i+1 < len(t) && !slices.Contains(out, t[i+1]) {
-				out = append(out, t[i+1])
-			}
-		}
-	}
-	return out
-}
-
 // fwReadLists reads the prefix lists of a set of statements: the entries of
 // each list (a deactivated entry, list, or the deactivated hierarchy has none),
 // whether the list is known whole (every statement of it is a plain entry) and
 // the names of every list there is. It is the one reading of the lists that
-// the firewall section and the joint judgement make.
+// the firewall section and the guard make.
 func fwReadLists(stmts []string) (filtereval.Lists, map[string]bool) {
 	lists, defined := filtereval.Lists{}, map[string]bool{}
 	var off [][]string
@@ -106,9 +70,6 @@ func fwReadLists(stmts []string) (filtereval.Lists, map[string]bool) {
 		if len(t) >= 2 && t[0] == "deactivate" && t[1] == "policy-options" {
 			off = append(off, t[1:])
 		}
-	}
-	inactive := func(path []string) bool {
-		return slices.ContainsFunc(off, func(o []string) bool { return len(o) <= len(path) && slices.Equal(o, path[:len(o)]) })
 	}
 	for _, s := range stmts {
 		t := splitTokens(s)
@@ -120,41 +81,20 @@ func fwReadLists(stmts []string) (filtereval.Lists, map[string]bool) {
 			l = filtereval.List{Known: true}
 		}
 		defined[t[3]] = true
-		pf, err := netip.ParsePrefix(func() string {
-			if len(t) == 5 {
-				return t[4]
-			}
-			return ""
-		}())
 		switch {
-		case len(t) != 5 || err != nil:
-			l.Known = false
-		case !inactive(t[1:]):
-			l.Entries = append(l.Entries, pf)
+		case len(t) == 4: // the list itself, with no entry
+		case slices.ContainsFunc(off, func(o []string) bool { return pathHasPrefix(t[1:], o) }):
+		default:
+			pf, err := netip.ParsePrefix(t[4])
+			if len(t) != 5 || err != nil {
+				l.Known = false
+			} else {
+				l.Entries = append(l.Entries, pf)
+			}
 		}
 		lists[t[3]] = l
 	}
 	return lists, defined
-}
-
-// flows are the traffic that must keep passing, the same for every guard: the
-// person's login from the address tacctl reaches the device from (when there
-// is one), and what the authentication servers answer. bad is set when
-// --from is given and is not an address.
-func (p *planner) flows() (fl []flow, fromGiven, bad bool) {
-	if p.opt.From != "" {
-		if a, err := netip.ParseAddr(p.opt.From); err == nil {
-			a = a.Unmap()
-			fromGiven = true
-			for _, port := range p.loginPorts() {
-				fl = append(fl, flow{what: fmt.Sprintf("the address you are logged in from (%s) reaching tcp port %d", a, port),
-					peer: a, proto: filtereval.ProtoTCP, port: port, peerOpens: true})
-			}
-		} else {
-			bad = true
-		}
-	}
-	return append(fl, p.authFlows()...), fromGiven, bad
 }
 
 // usableRefs is the record of the uses of the lists, nil when there is none or
@@ -162,8 +102,8 @@ func (p *planner) flows() (fl []flow, fromGiven, bad bool) {
 // what applies a filter is not a basis to judge from). A cut record of the
 // lists is no reason to leave the firewall block unjudged, nor the other way
 // round: each is used when it is whole, and what a cut one hides is refused by
-// the guard of its own section (the additions and the removals are not typed;
-// the firewall section is not planned).
+// its own section (the additions and the removals are not typed; the firewall
+// section is not planned).
 func (p *planner) usableRefs() *devconf.PolicyRefs {
 	if r := p.cur.Refs; r != nil && !r.Truncated {
 		return r
@@ -179,242 +119,438 @@ func (p *planner) usableFWRefs() *devconf.FirewallRefs {
 	return nil
 }
 
-// jointBase are the statements of the device the joint judgement starts from:
-// every statement the pull recorded of the filters (the firewall section's and
-// those that read the lists), of the lists, and where they are applied.
-func (p *planner) jointBase() (stmts []string, attach []string, loose []devconf.Loose) {
-	seen := map[string]bool{}
-	add := func(ss ...string) {
-		for _, s := range ss {
-			s = joinTokens(splitTokens(s))
-			if s != "" && !seen[s] {
-				seen[s] = true
-				stmts = append(stmts, s)
-			}
-		}
+// reading is what the pull recorded of its login and of the device's ports.
+func (p *planner) reading() devconf.Reading {
+	switch {
+	case p.cur.Refs != nil:
+		return p.cur.Refs.Reading
+	case p.cur.FWRefs != nil:
+		return p.cur.FWRefs.Reading
 	}
-	add(p.cur.Sections[devconf.SectionFirewall].Lines...)
-	add(p.cur.Sections[devconf.SectionPolicyOptions].Lines...)
-	if r := p.usableRefs(); r != nil {
-		add(r.Filters...)
-		add(r.Other...)
-		attach = append(attach, r.Attach...)
-		loose = append(loose, r.MayAttach...)
-	}
-	if r := p.usableFWRefs(); r != nil {
-		add(r.Lists...)
-		for _, a := range r.Attach {
-			if !slices.Contains(attach, a) {
-				attach = append(attach, a)
-			}
-		}
-		for _, l := range r.MayAttach {
-			if !slices.Contains(loose, l) {
-				loose = append(loose, l)
-			}
-		}
-	}
-	return stmts, attach, loose
+	return devconf.Reading{}
 }
 
-// firewallOnly are the statements of the firewall hierarchy.
-func firewallOnly(stmts []string) []string {
+// unseen says why what the read lacks of a hierarchy may be on the device all
+// the same ("" when nothing says so): the class the plan is for, or the login
+// the pull was made with, is not shown it.
+func (p *planner) unseen(hierarchy string) string {
+	if c := p.opt.Class; !c.shows(hierarchy) {
+		return "class " + c.Name + " is not shown the " + hierarchy + " hierarchy"
+	}
+	if slices.Contains(p.reading().Unseen, hierarchy) {
+		return "the login this device was read with is not shown its " + hierarchy + " hierarchy"
+	}
+	return ""
+}
+
+// guard is the judgement of one plan.
+type guard struct {
+	p     *planner
+	lines []Line
+	// base is the device as the pull recorded it, filters and lists.
+	base    *JunosConfig
+	attach  []string
+	may     []devconf.Loose
+	filters map[filtereval.Key]*filtereval.Filter
+	lists   filtereval.Lists
+	// blind is set when the lists were read empty and the login may not have
+	// been shown them: what a list the read lacks holds is not known.
+	blind     bool
+	flows     []flow
+	fromGiven bool
+}
+
+// jointGuard judges the whole plan (see the top of the file), takes the lines
+// it holds back out of the delta, with their reasons, and says what there is
+// to say of the filters the others touch.
+func (p *planner) jointGuard(d *Delta) {
+	if p.fam != devconf.FamilyJunos || p.usableRefs() == nil && p.usableFWRefs() == nil {
+		return // nothing recorded that can be judged: the sections say what they could not check
+	}
+	var live []int
+	for i, l := range d.Lines {
+		if jointSection(l.Section) && (l.Op == OpSet || l.Op == OpDelete || l.Op == OpInsert) {
+			live = append(live, i)
+		}
+	}
+	if len(live) == 0 {
+		return
+	}
+	g := p.newGuard(d.Lines)
+	held := map[int]string{}
+	for {
+		now := g.round(live)
+		if len(now) == 0 {
+			break
+		}
+		for i, why := range now {
+			held[i] = why
+		}
+		live = slices.DeleteFunc(live, func(i int) bool { return held[i] != "" })
+	}
+	d.Warnings = appendNew(d.Warnings, g.notes(live)...)
+	if len(held) > 0 {
+		p.dropHeld(d, held)
+	}
+}
+
+func (p *planner) newGuard(lines []Line) *guard {
+	g := &guard{p: p, lines: lines, base: &JunosConfig{}}
+	add := func(ss []string) {
+		for _, s := range ss {
+			if t := splitTokens(s); len(t) > 1 {
+				g.base.add(jstmt{head: t[0], path: t[1:]})
+			}
+		}
+	}
+	add(p.cur.Sections[devconf.SectionFirewall].Lines)
+	add(p.cur.Sections[devconf.SectionPolicyOptions].Lines)
+	if r := p.usableRefs(); r != nil {
+		add(r.Filters)
+		add(r.Other)
+		g.attach, g.may = slices.Clone(r.Attach), slices.Clone(r.MayAttach)
+	}
+	if r := p.usableFWRefs(); r != nil {
+		add(r.Lists)
+		g.attach = appendNew(g.attach, r.Attach...)
+		for _, l := range r.MayAttach {
+			if !slices.Contains(g.may, l) {
+				g.may = append(g.may, l)
+			}
+		}
+	}
+	g.filters, g.lists, _ = g.with(nil)
+	v := p.cur.PolicyVisible
+	g.blind = len(g.lists) == 0 && (v == nil || !*v) || p.unseen(devconf.HierarchyPolicy) != ""
+	g.flows, g.fromGiven, _ = p.flows()
+	return g
+}
+
+// with are the filters and the lists of the device with the lines typed.
+func (g *guard) with(ids []int) (map[filtereval.Key]*filtereval.Filter, filtereval.Lists, error) {
+	c := &JunosConfig{stmts: slices.Clone(g.base.stmts)}
+	var ls []Line
+	for _, i := range ids {
+		ls = append(ls, g.lines[i])
+	}
+	if err := c.Apply(ls); err != nil {
+		return nil, nil, err
+	}
+	stmts := c.Statements()
+	lists, _ := fwReadLists(stmts)
+	for name, l := range lists {
+		if g.blind && !g.lists[name].Known {
+			l.Known = false
+			lists[name] = l
+		}
+	}
+	return filtereval.Parse(stmts), lists, nil
+}
+
+// places are where the filter is applied, or may be.
+func (p *planner) places(attach []string, may []devconf.Loose, k filtereval.Key) []filtereval.Attachment {
+	out := devconf.AppliedAt(attach, may, k.Family, k.Name)
+	if why := p.unseen(devconf.HierarchyInterfaces); why != "" {
+		out = append(out, filtereval.Attachment{Kind: filtereval.Hidden, Both: true, Stmt: "a place that was not read: " + why})
+	}
+	return out
+}
+
+// wheres are the places in words.
+func wheres(ats []filtereval.Attachment) string {
 	var out []string
-	for _, s := range stmts {
-		if t := splitTokens(s); len(t) > 2 && t[1] == "firewall" {
-			out = append(out, s)
+	for _, at := range ats {
+		out = appendNew(out, at.Where())
+	}
+	return strings.Join(out, "; ")
+}
+
+// round judges every filter the lines touch, and returns the lines to hold back
+// with their reason.
+func (g *guard) round(live []int) map[int]string {
+	held := map[int]string{}
+	hold := func(ids []int, why string) {
+		for _, i := range ids {
+			if held[i] == "" {
+				held[i] = why
+			}
+		}
+	}
+	filters, lists, err := g.with(live)
+	if err != nil {
+		hold(live, "tacctl cannot work out the device after the plan ("+err.Error()+"), so what it does with your login cannot be checked")
+		return held
+	}
+	for _, k := range g.keys() {
+		if why := g.judge(k, g.change(k, filters, lists)); why != "" {
+			hold(g.blame(k, g.touching(k, live)), why)
+		}
+	}
+	for _, i := range live {
+		l := g.lines[i]
+		// an entry is never taken from a list in use when none would be left
+		if list, ok := listLinePath(l); ok && l.Removal && len(lists[list].Entries) == 0 {
+			if why := g.inUse(list); why != "" {
+				hold([]int{i}, why)
+			}
+		}
+		// a term that stays reads a list nothing creates any longer
+		fam, name, ok := fwLinePath(l)
+		if !ok || l.Op != OpSet {
+			continue
+		}
+		for _, list := range filtereval.ListsOf(splitTokens(l.Text)) {
+			if _, ok := lists[list]; !ok {
+				hold(g.linesOf(filtereval.Key{Family: fam, Name: name}, live), "the filter "+name+" ("+fam+") reads the prefix list "+list+
+					", which the device does not have and no entry of this plan creates once the entries held back are left out (the commit would fail)")
+			}
+		}
+	}
+	return held
+}
+
+// keys are the filters of the device, in a stable order.
+func (g *guard) keys() []filtereval.Key {
+	var out []filtereval.Key
+	for k := range g.filters {
+		out = append(out, k)
+	}
+	slices.SortFunc(out, func(a, b filtereval.Key) int { return strings.Compare(a.Family+" "+a.Name, b.Family+" "+b.Name) })
+	return out
+}
+
+func (g *guard) change(k filtereval.Key, filters map[filtereval.Key]*filtereval.Filter, lists filtereval.Lists) *filtereval.Change {
+	return filtereval.NewChange(g.filters[k], filters[k], g.lists, lists)
+}
+
+// linesOf are the lines of the filter itself.
+func (g *guard) linesOf(k filtereval.Key, ids []int) []int {
+	return slices.DeleteFunc(slices.Clone(ids), func(i int) bool {
+		fam, name, ok := fwLinePath(g.lines[i])
+		return !ok || fam != k.Family || name != k.Name
+	})
+}
+
+// touching are the lines of the filter and of the lists it reads.
+func (g *guard) touching(k filtereval.Key, ids []int) []int {
+	reads, own := g.filters[k].Lists(), g.linesOf(k, ids)
+	for _, i := range own {
+		reads = append(reads, filtereval.ListsOf(splitTokens(g.lines[i].Text))...)
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(i int) bool {
+		if list, ok := listLinePath(g.lines[i]); ok {
+			return !slices.Contains(reads, list)
+		}
+		return !slices.Contains(own, i)
+	})
+}
+
+// blame chooses, of the lines that touch a filter whose change is not proved,
+// the ones to hold back. The lines of the filter are one change, and so are
+// the entries added to one list; each removal is one.
+func (g *guard) blame(k filtereval.Key, ids []int) []int {
+	var units [][]int
+	unit := map[string]int{}
+	for _, i := range ids {
+		key := "filter"
+		if list, ok := listLinePath(g.lines[i]); ok {
+			key = "list " + list
+			if g.lines[i].Removal {
+				key = g.lines[i].Text
+			}
+		}
+		if _, ok := unit[key]; !ok {
+			unit[key] = len(units)
+			units = append(units, nil)
+		}
+		units[unit[key]] = append(units[unit[key]], i)
+	}
+	// bounded: a plan of very many removals from one filter's lists is held whole
+	if len(units) < 2 || len(units) > 64 {
+		return ids
+	}
+	proved := func(ids []int) bool {
+		filters, lists, err := g.with(ids)
+		return err == nil && g.judge(k, g.change(k, filters, lists)) == ""
+	}
+	var one, alone []int
+	n := 0
+	for _, u := range units {
+		if proved(slices.DeleteFunc(slices.Clone(ids), func(i int) bool { return slices.Contains(u, i) })) {
+			one, n = u, n+1
+		}
+		if !proved(u) {
+			alone = append(alone, u...)
+		}
+	}
+	switch {
+	case n == 1:
+		return one
+	case len(alone) > 0:
+		return alone
+	}
+	return ids
+}
+
+// judge is why the change of the filter is not proved ("" when it is).
+func (g *guard) judge(k filtereval.Key, c *filtereval.Change) string {
+	if !c.Touched() {
+		return ""
+	}
+	ats := g.p.places(g.attach, g.may, k)
+	if len(ats) == 0 || c.Widens() {
+		return ""
+	}
+	if !filtereval.Modelled(k.Family) {
+		return fmt.Sprintf("the firewall filter %s (applied on %s) is of family %s, which tacctl does not evaluate, and the change is not one that can only widen "+
+			"what it accepts: a lock-out cannot be ruled out", k.Name, wheres(ats), k.Family)
+	}
+	for _, at := range ats {
+		for _, fl := range g.flows {
+			if !filtereval.Sees(k.Family, fl.peer) {
+				continue
+			}
+			for _, output := range at.Outputs() {
+				for _, pk := range fl.packets(output) {
+					if f := c.Judge(pk, at.Alone()); !f.Safe {
+						return unproved(k, at, pk, f) + ": " + fl.what + " could be cut off" + fwKindWords(at) +
+							" (judged with every change of this plan to the filter and the prefix lists it reads)"
+					}
+				}
+			}
+		}
+	}
+	if !g.fromGiven && g.p.opt.Apply {
+		return "the address tacctl reaches the device from is not known, so " + notAsked(k, ats)
+	}
+	return ""
+}
+
+// notAsked is what is not checked of a filter without the address of the login.
+func notAsked(k filtereval.Key, ats []filtereval.Attachment) string {
+	return "whether the firewall filter " + k.Name + " (applied on " + wheres(ats) + ") still accepts the address you are logged in from was not checked"
+}
+
+// unproved says what stands against the change for one packet.
+func unproved(k filtereval.Key, at filtereval.Attachment, pk filtereval.Packet, f filtereval.Finding) string {
+	filter := "the firewall filter " + k.Name + " (applied on " + at.Where() + ")"
+	meets := ""
+	if f.Meets != "" && f.Meets != f.Before.Term {
+		meets = ", and its term " + f.Meets + ", which this plan types or whose list it changes, may meet it"
+	}
+	// what else has a say there, for a filter that is not alone
+	others := ""
+	switch {
+	case at.Nested != "":
+		others = "the filter it is nested in goes on with the packet, and may accept it"
+	case at.Shared:
+		others = "the unit applies other filters in the same direction, which may accept it, and tacctl does not combine them"
+	case !at.Alone():
+		others = "what else is applied there cannot be told"
+	}
+	switch {
+	case f.Before.Term == "" && f.Before.Answer == filtereval.CannotTell:
+		return "tacctl cannot tell what " + filter + " does with " + describe(pk) + " (" + f.Before.Why + ")"
+	case f.Before.Answer == filtereval.NotAccepted:
+		return filter + " does not accept " + describe(pk) + " itself (" + others + ")" + meets
+	}
+	verb := "accepts"
+	if f.Before.Answer != filtereval.Accepted {
+		verb = "may accept"
+	}
+	after := "would not after this plan"
+	if f.After.Answer == filtereval.CannotTell {
+		after = "would not be certain to after this plan (" + f.After.Why + ")"
+	}
+	s := filter + " " + verb + " " + describe(pk) + " by its term " + f.Before.Term + " and " + after + meets
+	if others != "" {
+		s += " (" + others + ")"
+	}
+	return s
+}
+
+// inUse is why a list in use is not left empty ("" when nothing uses it).
+func (g *guard) inUse(list string) string {
+	refs := g.p.usableRefs()
+	if refs == nil {
+		return ""
+	}
+	uses, may := usesOf(refs, list), mayUsesOf(refs, list)
+	switch {
+	case len(uses) > 0:
+		return fmt.Sprintf("it would leave the prefix list %s with no entry while %s of the configuration use it (%s): "+
+			"keep an entry, or take the use away first", list, plural(len(uses), "statement", "statements"), strings.TrimPrefix(uses[0], "set "))
+	case len(may) > 0:
+		return fmt.Sprintf("it would leave the prefix list %s with no entry while %s of the configuration may use it (%s has the name, and tacctl cannot tell "+
+			"whether it is a use): keep an entry, or check it by hand", list, plural(len(may), "statement", "statements"), strings.TrimPrefix(may[0], "set "))
+	}
+	return ""
+}
+
+// notes is what there is to say of the lines that are typed: what was not
+// asked, and what a removal leaves.
+func (g *guard) notes(live []int) []string {
+	var out []string
+	filters, lists, err := g.with(live)
+	if err != nil {
+		return nil
+	}
+	asked := false
+	for _, k := range g.keys() {
+		c := g.change(k, filters, lists)
+		ids := g.touching(k, live)
+		if !c.Touched() || len(ids) == 0 {
+			continue
+		}
+		ats := g.p.places(g.attach, g.may, k)
+		switch {
+		case len(ats) == 0:
+			for _, i := range ids {
+				if list, ok := listLinePath(g.lines[i]); ok {
+					out = appendNew(out, "the firewall filter "+k.Name+" uses the prefix list "+list+" and is applied nowhere on this device: it was not considered")
+				}
+			}
+		case c.Widens():
+		default:
+			asked = true
+			if !g.fromGiven {
+				out = appendNew(out, "no usable --from address was given: "+notAsked(k, ats)+" (--from <address>); apply checks it with the address it connects from")
+			}
+		}
+	}
+	if _, _, bad := g.p.flows(); bad && asked {
+		out = appendNew(out, "--from "+g.p.opt.From+" is not an address: the firewall filters were not checked for it")
+	}
+	if asked && g.p.serversUntold() {
+		out = appendNew(out, "the pull does not show which authentication servers the device itself uses: the firewall filters were checked for the servers of "+
+			"tacctl's configuration only")
+	}
+	for _, i := range live {
+		list, ok := listLinePath(g.lines[i])
+		if !ok || !g.lines[i].Removal {
+			continue
+		}
+		t := splitTokens(g.lines[i].Text)
+		if pf, err := netip.ParsePrefix(t[len(t)-1]); err == nil {
+			if w, ok := lists[list].Wider(pf); ok {
+				out = appendNew(out, fmt.Sprintf("after '%s' the list %s still holds %s, which covers it: the address stays permitted", joinTokens(t[1:]), list, w))
+			}
+		}
+		if refs := g.p.usableRefs(); refs != nil {
+			for _, u := range usesOf(refs, list) {
+				if f := splitTokens(u); len(f) > 1 && f[1] != "firewall" {
+					out = appendNew(out, "the prefix list "+list+" is also used by '"+strings.TrimPrefix(u, "set ")+"': what the removal changes there is not judged")
+				}
+			}
 		}
 	}
 	return out
 }
 
-// jointGuard judges the whole plan (see the top of the file) and takes the
-// lines it holds back out of the delta, with their reasons.
-func (p *planner) jointGuard(d *Delta) {
-	if p.fam != devconf.FamilyJunos || p.usableRefs() == nil && p.usableFWRefs() == nil {
-		return // nothing recorded that can be judged: the section guards say what they could not check
-	}
-	var idx []int
-	for i, l := range d.Lines {
-		if jointSection(l.Section) && (l.Op == OpSet || l.Op == OpDelete || l.Op == OpInsert) {
-			idx = append(idx, i)
-		}
-	}
-	if len(idx) == 0 {
-		return
-	}
-	base, attach, loose := p.jointBase()
-	ctx := &lockCtx{attach: attach, loose: loose}
-	flows, _, _ := p.flows()
-	before := ParseJunos(strings.Join(base, "\n"))
-	held := map[int]string{}
-
-	live := func() (lines []Line, ids []int) {
-		for _, i := range idx {
-			if _, h := held[i]; !h {
-				lines = append(lines, d.Lines[i])
-				ids = append(ids, i)
-			}
-		}
-		return lines, ids
-	}
-	// hold takes every live line for which touches is true
-	hold := func(ids []int, touches func(Line) bool, why string) bool {
-		held1 := false
-		for _, i := range ids {
-			if touches(d.Lines[i]) {
-				held[i] = why
-				held1 = true
-			}
-		}
-		return held1
-	}
-	for {
-		lines, ids := live()
-		if len(lines) == 0 {
-			break
-		}
-		after := &JunosConfig{stmts: slices.Clone(before.stmts)}
-		if err := after.Apply(lines); err != nil {
-			hold(ids, func(Line) bool { return true }, "tacctl cannot work out the device after the plan ("+err.Error()+"), so what it does with your login cannot be checked")
-			break
-		}
-		if !p.jointRound(ctx, flows, before.Statements(), after.Statements(), d, ids, hold) {
-			break
-		}
-	}
-	if len(held) == 0 {
-		return
-	}
-	p.dropHeld(d, idx, held)
-}
-
-// jointRound judges the filters once; it reports whether it held a line back.
-func (p *planner) jointRound(ctx *lockCtx, flows []flow, bStmts, aStmts []string, d *Delta, ids []int, hold func([]int, func(Line) bool, string) bool) bool {
-	bf, af := filtereval.Parse(firewallOnly(bStmts)), filtereval.Parse(firewallOnly(aStmts))
-	bl, _ := fwReadLists(bStmts)
-	al, adef := fwReadLists(aStmts)
-	var keys []filtereval.Key
-	for k := range bf {
-		if af[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		return keys[i].Family+" "+keys[i].Name < keys[j].Family+" "+keys[j].Name
-	})
-	stmtsOf := func(all []string, k filtereval.Key) []string {
-		var out []string
-		for _, s := range firewallOnly(all) {
-			if t := splitTokens(s); len(t) >= 6 && t[2] == "family" && t[3] == k.Family && t[5] == k.Name {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	changed := false
-	for _, k := range keys {
-		if k.Family != "inet" && k.Family != "inet6" && k.Family != "any" {
-			continue
-		}
-		reads := listsRead(append(stmtsOf(bStmts, k), stmtsOf(aStmts, k)...))
-		touches := func(l Line) bool {
-			if fam, name, ok := fwLinePath(l); ok {
-				return name == k.Name && fam == k.Family
-			}
-			if list, ok := listLinePath(l); ok {
-				return slices.Contains(reads, list)
-			}
-			return false
-		}
-		if !slices.ContainsFunc(ids, func(i int) bool { return touches(d.Lines[i]) }) {
-			continue
-		}
-		ats := ctx.attachments(k)
-		if len(ats) == 0 {
-			continue
-		}
-		if why := lossOf(k, ats, flows, bf[k], af[k], bl, al); why != "" {
-			if hold(ids, touches, why+" (judged with every change of this plan to the filter and the prefix lists it reads)") {
-				changed = true
-			}
-		}
-	}
-	if changed {
-		return true
-	}
-	// a term that stays reads a list nothing creates any longer
-	for _, i := range ids {
-		l := d.Lines[i]
-		fam, name, ok := fwLinePath(l)
-		if !ok || l.Op != OpSet {
-			continue
-		}
-		for _, list := range listsRead([]string{l.Text}) {
-			if !adef[list] {
-				why := "the filter " + name + " (" + fam + ") reads the prefix list " + list +
-					", which the device does not have and no entry of this plan creates once the entries held back are left out (the commit would fail)"
-				if hold(ids, func(x Line) bool {
-					f2, n2, ok := fwLinePath(x)
-					return ok && f2 == fam && n2 == name
-				}, why) {
-					changed = true
-				}
-			}
-		}
-	}
-	return changed
-}
-
-// lossOf asks the filter, before and after, about every packet of every flow
-// on every place it is applied, and says what the first loss is ("" when
-// there is none).
-func lossOf(k filtereval.Key, ats []filtereval.Attachment, flows []flow, fb, fa *filtereval.Filter, lb, la filtereval.Lists) string {
-	for _, at := range ats {
-		w := fwWhere(at)
-		for _, fl := range flows {
-			if k.Family == "inet" && !fl.peer.Is4() || k.Family == "inet6" && !fl.peer.Is6() {
-				continue
-			}
-			for _, pk := range fl.packets(at.Output) {
-				vb, va := fb.Judge(pk, lb), fa.Judge(pk, la)
-				switch {
-				case vb.Aborted:
-					return fmt.Sprintf("tacctl cannot tell what the firewall filter %s (applied on %s) does with %s: %s", k.Name, w, describe(pk), vb.Why)
-				case va.Aborted:
-					return fmt.Sprintf("tacctl cannot tell what the firewall filter %s (applied on %s) would do with %s after the plan: %s", k.Name, w, describe(pk), va.Why)
-				}
-				hit, lost := fwLost(vb, va)
-				if !lost {
-					continue
-				}
-				verb := "accepts"
-				if vb.Answer != filtereval.Accepted {
-					verb = "may accept"
-				}
-				by := ""
-				if hit.Term != "" {
-					by = " by its term " + hit.Term
-				}
-				after := "would not after this plan"
-				if va.Answer == filtereval.CannotTell {
-					after = "would not be certain to after this plan (" + va.Why + ")"
-				}
-				msg := fmt.Sprintf("the filter %s (applied on %s) %s %s%s and %s: %s could be cut off", k.Name, w, verb, describe(pk), by, after, fl.what)
-				if at.Shared {
-					msg += " (the unit applies other filters in the same direction, which may accept it, and tacctl does not combine them)"
-				}
-				return msg + fwKindWords(at)
-			}
-		}
-	}
-	return ""
-}
-
 // dropHeld takes the held lines out of the delta and says why, in the words
 // each kind of line has: a removal, an entry added to a list, a statement of
 // a filter.
-func (p *planner) dropHeld(d *Delta, idx []int, held map[int]string) {
+func (p *planner) dropHeld(d *Delta, held map[int]string) {
 	var keep []Line
 	for i, l := range d.Lines {
 		why, ok := held[i]
@@ -443,9 +579,14 @@ func (p *planner) dropHeld(d *Delta, idx []int, held map[int]string) {
 			d.Withheld = appendNew(d.Withheld, "the changes of the firewall filter "+name+" ("+fam+") are held back: "+why+": "+l.Text)
 			d.Warnings = appendNew(d.Warnings, "not typed: the changes of the firewall filter "+name+" ("+fam+") are held back, and "+why)
 			d.Held = addHeld(d.Held, fwSubject(fam, name), why, l.Shown())
-			if l.Op == OpDelete {
-				// the device's statement stays: it is its own, and listed
-				d.Kept = append(d.Kept, Kept{Section: devconf.SectionFirewall, Text: "set " + strings.TrimPrefix(l.Text, "delete ")})
+			if l.Op != OpDelete {
+				continue
+			}
+			// the device's statement stays: it is its own, and listed
+			for _, s := range p.cur.Sections[devconf.SectionFirewall].Lines {
+				if t := splitTokens(s); len(t) > 1 && t[0] == "set" && pathHasPrefix(t[1:], splitTokens(l.Text)[1:]) {
+					d.Kept = append(d.Kept, Kept{Section: devconf.SectionFirewall, Text: joinTokens(t)})
+				}
 			}
 		}
 	}

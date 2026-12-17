@@ -936,7 +936,7 @@ func (r *pullRun) pullDevice(ctx context.Context, e devreg.Entry, o *pullOutcome
 		o.OS = rd.Version
 	}
 	ext, err := devconf.ExtractWith(e.Vendor, rd.Raw, devconf.Options{Expected: expected,
-		PolicyVisible: inv.policyVisible(e.Vendor, expected, r.local != nil)})
+		PolicyVisible: inv.policyVisible(e.Vendor, expected, r.local != nil), Unseen: inv.readerUnseen(e.Vendor, expected, r.local != nil)})
 	if err != nil {
 		return r.failed(ctx, e, o, err)
 	}

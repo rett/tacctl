@@ -14,7 +14,7 @@ import (
 	"github.com/rett/tacctl/internal/devices"
 )
 
-const absBase = "set version 25.4R1\nset system host-name example-router\n"
+const absBase = "set version 25.4R1\nset system host-name example-router\n" + anInterface
 
 func poRemoval(list, prefix string) devices.Removal {
 	return devices.Removal{Words: []string{"policy-options", "prefix-list", list, prefix}, Origin: "scope block lab juniper policy-options"}

@@ -380,7 +380,8 @@ type readPlan struct {
 // a record: the sections in the form the store gives them back, the plain
 // view for the groups, from = the address tacctl connects from (D133).
 func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, plainRaw string, from net.IP) (*readPlan, error) {
-	ext, err := devconf.ExtractWith(e.Vendor, raw, devconf.Options{Expected: expected, PolicyVisible: r.inv.policyVisible(e.Vendor, expected, r.local)})
+	ext, err := devconf.ExtractWith(e.Vendor, raw, devconf.Options{Expected: expected, PolicyVisible: r.inv.policyVisible(e.Vendor, expected, r.local),
+		Unseen: r.inv.readerUnseen(e.Vendor, expected, r.local)})
 	if err != nil {
 		return nil, err
 	}

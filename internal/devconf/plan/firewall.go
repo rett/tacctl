@@ -8,14 +8,13 @@ package plan
 // block has no 'interfaces' statement and nothing here says how to attach).
 //
 // What it types can lock people out: a term inserted before the one that
-// accepts the login, a discard where the login was accepted, a prefix list
-// entry that an earlier discard term reads. So the filter as it would be after
-// the whole plan (the lists, the terms, their order, their actions) is judged
-// against the traffic that must keep passing, for every place the filter is
-// applied (lock-out guard, firewallGuard), and a change that would lose it is
-// held back with its reason.
+// accepts the login, a discard where the login was accepted. So the filter as
+// it would be after the whole plan is judged by the lock-out guard (joint.go),
+// and a change that is not proved to leave the login and the authentication
+// servers' answers alone is held back with its reason.
 
 import (
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -43,8 +42,9 @@ type fwmFilter struct {
 	deact      []string
 	deactWhole bool
 	deactTerms map[string]bool
-	// other counts the statements that belong to no term (a filter option).
-	other int
+	// older is set when the device writes the filter without its family
+	// ('firewall filter <name>', family inet).
+	older bool
 }
 
 func (f *fwmFilter) term(name string) *fwTerm {
@@ -99,36 +99,33 @@ func fwParse(lines []string) *fwModel {
 	m := &fwModel{}
 	for _, raw := range lines {
 		t := splitTokens(strings.TrimSpace(raw))
-		if len(t) < 6 || t[0] != "set" && t[0] != "deactivate" {
+		if len(t) < 2 || t[0] != "set" && t[0] != "deactivate" {
 			continue
 		}
-		path := t[1:]
-		if len(path) < 5 || path[0] != "firewall" || path[1] != "family" || path[3] != "filter" {
+		fam, name, rest, ok := filtereval.FilterOf(t[1:])
+		if !ok {
 			continue
 		}
-		f := m.filter(path[2], path[4])
+		f := m.filter(fam, name)
+		f.older = f.older || t[2] == "filter"
 		text := joinTokens(t)
-		if t[0] == "deactivate" {
+		inTerm := len(rest) >= 2 && rest[0] == "term"
+		switch {
+		case t[0] == "deactivate":
 			f.deact = append(f.deact, text)
-			switch {
-			case len(path) == 5:
-				f.deactWhole = true
-			case len(path) >= 7 && path[5] == "term":
-				f.deactTerms[path[6]] = true
+			if inTerm {
+				f.deactTerms[rest[1]] = true
 			}
-			continue
-		}
-		if len(path) >= 7 && path[5] == "term" {
-			tm := f.term(path[6])
+			f.deactWhole = f.deactWhole || len(rest) == 0
+		case inTerm:
+			tm := f.term(rest[1])
 			if tm == nil {
-				tm = &fwTerm{name: path[6]}
+				tm = &fwTerm{name: rest[1]}
 				f.terms = append(f.terms, tm)
 			}
 			tm.lines = append(tm.lines, text)
 			tm.raw = append(tm.raw, strings.TrimSpace(raw))
-			continue
 		}
-		f.other++
 	}
 	return m
 }
@@ -142,9 +139,13 @@ func fwKind(text string) (kind, words string) {
 	return t[8], strings.Join(t[9:], " ")
 }
 
-func fwTermining(text string) bool {
-	k, w := fwKind(text)
-	return k == "then" && blocks.IsTerminating(w)
+// fwEnds is the terminating action a statement of a term states ("" when it
+// states none), in any form the device has ('reject tcp-reset').
+func fwEnds(text string) string {
+	if k, w := fwKind(text); k == "then" && blocks.EndsTerm(w) {
+		return w
+	}
+	return ""
 }
 
 // fwHold withholds statements with the reason: one entry each, the reason, a
@@ -214,6 +215,11 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 		o.refusedKind = KindClassSkip
 		return o
 	}
+	if why := p.unseen(devconf.HierarchyFirewall); why != "" {
+		o.refused = why + ", so what a filter of the block is on this device cannot be told"
+		o.refusedKind = KindClassSkip
+		return o
+	}
 	refs := p.cur.FWRefs
 	if refs == nil {
 		o.refused = "the pull of this device did not record where its filters are applied: run `tacctl device config pull " + p.deviceName() + "` again"
@@ -227,10 +233,6 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 	want := p.fwWanted(exp)
 	dev := fwParse(p.cur.Sections[name].Lines)
 	lists := p.fwLists(refs)
-	_, fromGiven, badFrom := p.flows()
-	if badFrom {
-		o.warnings = appendNew(o.warnings, "--from "+p.opt.From+" is not an address: the firewall filters were not checked for it")
-	}
 
 	var all []Line
 	var kept []Kept
@@ -243,19 +245,21 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 			continue
 		}
 		df := dev.find(wf.fam, wf.name)
-		lines := p.fwFilterPlan(&o, want, wf, df, lists)
-		if len(lines) == 0 {
-			continue
-		}
-		if df != nil {
-			if why := p.firewallGuard(&o, fromGiven, lists, wf, df, lines, refs); why != "" {
-				var texts []string
-				for _, l := range lines {
-					texts = append(texts, l.Text)
-				}
-				fwHoldAs(&o, wf, "the changes of the firewall filter "+wf.name+" ("+wf.fam+") are held back: "+why, why, texts...)
+		where := wf.name + " (" + wf.fam + ")"
+		if df == nil {
+			if at := fwAppliedUnread(refs, wf); at != "" {
+				fwHold(&o, wf, "the firewall filter "+where+" is applied on this device ("+at+") and the read has no statement of it, so it is not a filter the device "+
+					"lacks: it is not created, look at it by hand", fwAllLines(wf)...)
 				continue
 			}
+		} else if df.older {
+			fwHold(&o, wf, "the device writes the firewall filter "+where+" in the older form, 'firewall filter "+wf.name+"' without the family, which tacctl reads and does "+
+				"not change: change it by hand, or rewrite it on the device as 'firewall family inet filter "+wf.name+"'", fwAllLines(wf)...)
+			continue
+		}
+		lines := p.fwFilterPlan(&o, want, wf, df, lists, refs)
+		if df != nil && len(lines) > 0 {
+			p.firewallWhere(&o, lists, wf, df, lines, refs)
 		}
 		all = append(all, lines...)
 	}
@@ -263,11 +267,10 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 	// what the device holds that the block does not state is its own: kept,
 	// listed (a statement the plan deletes is not; a deactivated one is a
 	// finding)
-	deleted := map[string]bool{}
-	for _, l := range all {
-		if l.Op == OpDelete {
-			deleted[joinTokens(splitTokens(strings.Replace(l.Text, "delete ", "set ", 1)))] = true
-		}
+	deleted := func(text string) bool {
+		return slices.ContainsFunc(all, func(l Line) bool {
+			return l.Op == OpDelete && pathHasPrefix(splitTokens(text)[1:], splitTokens(l.Text)[1:])
+		})
 	}
 	stated := map[string]bool{}
 	for _, wf := range want.m.filters {
@@ -282,7 +285,7 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 		switch {
 		case strings.HasPrefix(text, "deactivate "):
 			kept = append(kept, Kept{Section: name, Text: strings.TrimSpace(raw), Note: "deactivated: left as it is; the plan never activates a statement"})
-		case stated[text] || deleted[text]:
+		case stated[text] || deleted(text):
 		default:
 			kept = append(kept, Kept{Section: name, Text: strings.TrimSpace(raw)})
 		}
@@ -296,11 +299,20 @@ func (p *planner) firewallSection(r devconf.SectionResult) secOut {
 	return o
 }
 
+// fwAppliedUnread is where a filter the read has no statement of is applied all
+// the same ("" when nowhere): a mere mention of its name is no application.
+func fwAppliedUnread(refs *devconf.FirewallRefs, wf *fwmFilter) string {
+	may := slices.DeleteFunc(slices.Clone(refs.MayAttach), func(l devconf.Loose) bool {
+		return l.Dir == "" && !strings.HasPrefix(l.Where, "set groups ")
+	})
+	return wheres(devconf.AppliedAt(refs.Attach, may, wf.fam, wf.name))
+}
+
 // fwFilterPlan is what one wanted filter needs: the lines to type, in order
 // (the new terms with their places, the statements an existing term lacks, the
 // delete and set of a changed terminating action), and the findings that go
 // to the warnings and the withheld list.
-func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, lists fwListSet) []Line {
+func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, lists fwListSet, refs *devconf.FirewallRefs) []Line {
 	var out []Line
 
 	// a filter the device lacks is created whole from the block
@@ -309,23 +321,17 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			for _, l := range wt.lines {
 				out = append(out, Line{Op: OpSet, Text: l, For: []string{l}})
 			}
-			if !p.fwListsDefined(o, wf, wt, lists, wt.lines) {
+			if !p.fwDefined(o, wf, wt, lists, refs, wt.lines) {
 				return nil
 			}
 		}
-		// the places among the block's own terms (a reference the new filter
-		// does not have is no place)
+		// the statements come in the order the block gives its terms; a place
+		// beside a term the new filter does not have is no place
 		for _, wt := range wf.terms {
-			in, ok := want.position(wf.fam, wf.name, wt.name)
-			if !ok {
-				continue
-			}
-			if wf.term(in.Ref) == nil {
+			if in, ok := want.position(wf.fam, wf.name, wt.name); ok && wf.term(in.Ref) == nil {
 				o.warnings = appendNew(o.warnings, "the term "+wt.name+" of the firewall filter "+wf.name+" is to stand "+beforeAfter(in)+" "+in.Ref+
 					", which the filter is not created with: the term goes where the statements put it")
-				continue
 			}
-			out = append(out, Line{Op: OpInsert, Text: in.Text(), For: []string{in.Text()}})
 		}
 		o.warnings = appendNew(o.warnings, "the firewall filter "+wf.name+" ("+wf.fam+") is not on this device and is created whole from the block: "+
 			"it filters nothing until it is attached, by hand (tacctl never attaches a filter)")
@@ -352,20 +358,15 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			pending = append(pending, wt)
 		}
 	}
-	placed := map[string]bool{}
 	for progress := true; progress && len(pending) > 0; {
 		progress = false
 		for i := 0; i < len(pending); i++ {
 			wt := pending[i]
 			in, ok := want.position(wf.fam, wf.name, wt.name)
-			if !ok || !slices.Contains(have, in.Ref) {
+			if !ok || !slices.Contains(have, in.Ref) || df.deactTerms[in.Ref] {
 				continue
 			}
-			if df.deactTerms[in.Ref] {
-				continue
-			}
-			if !p.fwListsDefined(o, wf, wt, lists, wt.lines) {
-				placed[wt.name] = true // reported
+			if !p.fwDefined(o, wf, wt, lists, refs, wt.lines) {
 				pending = slices.Delete(pending, i, i+1)
 				i--
 				progress = true
@@ -376,7 +377,6 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			}
 			adds = append(adds, Line{Op: OpInsert, Text: in.Text(), For: []string{in.Text()}})
 			have = append(have, wt.name)
-			placed[wt.name] = true
 			pending = slices.Delete(pending, i, i+1)
 			i--
 			progress = true
@@ -384,14 +384,18 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 	}
 	for _, wt := range pending {
 		in, ok := want.position(wf.fam, wf.name, wt.name)
+		why := "it is to stand " + beforeAfter(in) + " the term " + in.Ref
 		switch {
 		case !ok:
-			fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: the block states none ('insert ... before|after term <name>'), "+
-				"and a new term of a filter the device has would go last, after what may be a catch-all", wt.lines...)
+			why = "the block states none ('insert ... before|after term <name>'), and a new term of a filter the device has would go last, after what may be a catch-all"
+		case df.deactTerms[in.Ref]:
+			why += ", which is deactivated on the device, whole or in part"
+		case wf.term(in.Ref) != nil:
+			why += ", which the device's filter lacks and which is held back itself"
 		default:
-			fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: it is to stand "+beforeAfter(in)+" the term "+in.Ref+
-				", which the device's filter lacks", wt.lines...)
+			why += ", which the device's filter lacks"
 		}
+		fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has no place: "+why, wt.lines...)
 	}
 
 	// the terms the device has: the statements it lacks, a changed action
@@ -406,23 +410,26 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			continue
 		}
 		var tl []Line
-		wantTerminating := ""
+		wanted, wantedLine := "", ""
 		for _, l := range wt.lines {
-			if fwTermining(l) {
-				wantTerminating = l
+			if e := fwEnds(l); e != "" {
+				wanted, wantedLine = e, l
 			}
 		}
-		// a changed terminating action: the device's is deleted, the block's set
-		if wantTerminating != "" {
-			var old []string
-			for _, dl := range dt.lines {
-				if fwTermining(dl) && dl != wantTerminating {
-					old = append(old, dl)
-				}
+		// a changed terminating action: the device's is deleted, the block's set.
+		// One that has an argument goes whole ('then reject' takes a 'reject
+		// tcp-reset' with it); where only the argument differs it is named, and
+		// what it is an argument of stays or is set again.
+		for _, dl := range dt.lines {
+			e := fwEnds(dl)
+			if wanted == "" || e == "" || e == wanted {
+				continue
 			}
-			for _, od := range old {
-				tl = append(tl, Line{Op: OpDelete, Text: "delete " + strings.TrimPrefix(od, "set "), For: []string{wantTerminating}})
+			head, _, _ := strings.Cut(e, " ")
+			if blocks.IsTerminating(e) || strings.HasPrefix(wanted, head) {
+				head = e
 			}
+			tl = append(tl, Line{Op: OpDelete, Text: "delete firewall family " + joinTokens([]string{wf.fam, "filter", wf.name, "term", wt.name}) + " then " + head, For: []string{wantedLine}})
 		}
 		for _, l := range wt.lines {
 			if slices.Contains(dt.lines, l) {
@@ -436,7 +443,7 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 				texts = append(texts, l.Text)
 			}
 		}
-		if !p.fwListsDefined(o, wf, wt, lists, texts) {
+		if !p.fwDefined(o, wf, wt, lists, refs, texts) {
 			continue
 		}
 		changes = append(changes, tl...)
@@ -501,7 +508,7 @@ func (p *planner) fwLists(refs *devconf.FirewallRefs) fwListSet {
 	var ls fwListSet
 	stmts := slices.Concat(refs.Lists, p.cur.Sections[devconf.SectionPolicyOptions].Lines)
 	ls.before, ls.defined = fwReadLists(stmts)
-	ls.after = ls.before.Clone()
+	ls.after = maps.Clone(ls.before)
 	for name, entries := range p.listAdds {
 		l, ok := ls.after[name]
 		if !ok {
@@ -522,19 +529,30 @@ func (p *planner) fwLists(refs *devconf.FirewallRefs) fwListSet {
 	return ls
 }
 
-var fwListWords = []string{"source-prefix-list", "destination-prefix-list", "prefix-list"}
-
-// fwListsDefined reports whether every prefix list a statement of the term
-// reads is on the device or typed by the plan; when not, the term is held back
-// (the commit would fail on the list's name).
-func (p *planner) fwListsDefined(o *secOut, wf *fwmFilter, wt *fwTerm, lists fwListSet, texts []string) bool {
+// fwDefined reports whether every prefix list and every policer a statement of
+// the term names is on the device, or typed by the plan; when not, the term is
+// held back (the commit would fail on the name).
+func (p *planner) fwDefined(o *secOut, wf *fwmFilter, wt *fwTerm, lists fwListSet, refs *devconf.FirewallRefs, texts []string) bool {
+	what := "the term " + wt.name + " of the firewall filter " + wf.name + " (" + wf.fam + ") "
 	ok := true
 	for _, text := range texts {
 		t := splitTokens(text)
-		for i, w := range t {
-			if slices.Contains(fwListWords, w) && i+1 < len(t) && !lists.defined[t[i+1]] {
-				fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") reads the prefix list "+t[i+1]+
-					", which the device does not have and no entry of this plan creates (the commit would fail)", texts...)
+		for _, l := range filtereval.ListsOf(t) {
+			if lists.defined[l] {
+				continue
+			}
+			why := ", which the device does not have and no entry of this plan creates (the commit would fail)"
+			if unseen := p.unseen(devconf.HierarchyPolicy); unseen != "" {
+				why = ", and whether the device has it cannot be told: " + unseen
+			} else if !slices.Contains(refs.ListNames, l) {
+				why = ", which the pull of this device did not look for: run `tacctl device config pull " + p.deviceName() + "` to plan it"
+			}
+			fwHold(o, wf, what+"reads the prefix list "+l+why, texts...)
+			ok = false
+		}
+		if k, w := fwKind(text); k == "then" {
+			if name, is := strings.CutPrefix(w, "policer "); is && !slices.Contains(refs.Policers, name) {
+				fwHold(o, wf, what+"uses the policer "+name+", which the device does not have (tacctl never creates one, and the commit would fail)", texts...)
 				ok = false
 			}
 		}
