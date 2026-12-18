@@ -539,8 +539,9 @@ func (p *planner) fwFilterPlan(o *secOut, want fwWanted, wf, df *fwmFilter, list
 			}
 			// a term has one policer action: the block's 'policer <name>' beside
 			// the device's 'three-color-policer ...' is held back, never typed
-			// beside it or over it (a term takes one of the two; this is not
-			// confirmed against Juniper's documentation)
+			// beside it or over it (a term takes one of the two: on a vMX with
+			// Junos 14.1R1.10 in a lab a three-color-policer replaced a policer;
+			// the plan stays conservative and types neither)
 			if k, w := fwKind(l); k == "then" && strings.HasPrefix(w, "policer ") {
 				if tc := fwThreeColor(dt); tc != "" {
 					fwHold(o, wf, "the term "+wt.name+" of the firewall filter "+wf.name+" ("+wf.fam+") has '"+tc+"' on the device, and the block's '"+w+
