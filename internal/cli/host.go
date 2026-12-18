@@ -596,7 +596,7 @@ func (inv *invocation) hostEnrollRun(o enrollOpts) error {
 		}
 		target, hostIP = hosts.Local, "127.0.0.1"
 		if name == "" {
-			name = lowerDerived(reg, shortHostname())
+			name = lowerDerived(reg, inv.hooks.shortName())
 		}
 		// a refused option is said before an address is detected and printed
 		if port != "" && !rePort.MatchString(port) {

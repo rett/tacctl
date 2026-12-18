@@ -28,6 +28,8 @@ func newTestHooks() *hooks {
 			}
 		},
 		terminalLine: func() string { return "" },
+		// a fixed name, so no test depends on the machine it runs on
+		hostname: func() string { return "tacacs" },
 		// no PDF tool unless a test installs one: the machine's own is never run
 		pdfToolDirs: []string{},
 		// and a tool a test installs is root's, in directories root's
