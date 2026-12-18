@@ -24,7 +24,51 @@ first.
 
 ---
 
-## 1. tacctl 0.2.30
+## 1. tacctl 0.2.31
+
+Released 2026-12-17 ·
+[Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.31.md)
+
+| Change | What it means on shift | Page |
+|---|---|---|
+| **A Junos `policy-options` block** | A scope or device block of `set policy-options prefix-list <name> <prefix>` lines adds one address to a list on every device of the scope. It is add-only: the plan types the entries the device lacks and deletes nothing (`--converge` too), and the device's other entries are its own and never a difference. An entry the device holds deactivated is named and not typed. `--section policy-options` takes the section alone. A name is 1 to 64 letters, digits, `-`, `_` and `.`, and no name has a meaning to tacctl | [Engineer Guide](engineer-guide-device-changes.md) §4.3, [Vendor Notes](vendor-notes.md) §3.5 |
+| **`add snmp community ... clients`** | An `snmp` block can add one client to a community it does not own: `add snmp community example-ro clients 203.0.113.0/24`. The plan types the client where the device lacks it and deletes nothing of the community. A block without an `add` line behaves as before. Held back, with the reason: a community with no client and no `client-list-name`, one that uses a `client-list-name`, one that a configuration group supplies or that is deactivated, and a pull read with a login that sees secrets masked. The other devices of the plan go on | [Engineer Guide](engineer-guide-device-changes.md) §4.3, [Vendor Notes](vendor-notes.md) §3.5 |
+| **`absent` lines remove one entry** | `absent policy-options prefix-list <name> <prefix>` and `absent snmp community <string> clients <prefix>` say that an entry must not be on the device, and the plan deletes exactly that entry, under a heading of its own with a count. Nothing else is removed, and a whole list or community is never named. A removal that would lock people out is refused for that device with the reason: a list left empty while a filter uses it, a filter not proved to let the login and the authentication servers through, the last permit client of a community. To replace an address: add the new one, roll out, verify, `absent` the old one, roll out, then drop the line. `device config diff` shows `+ ... (required absent)` for an entry still on the device | [Engineer Guide](engineer-guide-device-changes.md) §4.3, [Vendor Notes](vendor-notes.md) §3.5 |
+| **A `firewall` block adds and changes terms** | A scope or device block of terms of your own filters (`set firewall family inet\|inet6 filter <filter> term <term> from ...` and `then ...`, with `insert ... before\|after term <other>` for the place of a new term). It **never attaches a filter**: any other statement, and every `interfaces` statement, is an error, and attaching a filter stays a step of yours, device by device. A new term is typed only when the block states its place and that place exists on the device, otherwise it is withheld with the reason. A changed action is the delete of the old one and the set of the new one in one commit. `--converge` deletes nothing. `--section firewall` takes the section alone. The name of tacctl's own management filter (`MGMT-ACL`) is reserved | [Engineer Guide](engineer-guide-device-changes.md) §4.3, [Vendor Notes](vendor-notes.md) §3.5 |
+| **The lock-out guard** | A change that touches a filter that is applied is typed only when it is proved harmless, and held back, with the reason, when it is not; what tacctl cannot tell counts against the change. The whole plan is judged at once, so two changes that are harmless alone and cut the login off together are held together. `device config plan` takes `--from <address>` (the address you log in from) and says when it was not given. When a device sees your login from another address (a NAT, a VPN), the plan warns and says to plan with `--from <the address the device sees>`. A device whose block was held back in whole used to print `no change`; it now says `no change; held back, not typed: ...`, the summary counts those devices and the JSON has `held_back`. A held-back change is no failure: the exit status is what it was | [Engineer Guide](engineer-guide-device-changes.md) §4.3 |
+| **`--blocks` rolls out the blocks and nothing else** | `device config diff`, `plan` and `apply` take `--blocks`: they compare, plan, guard and prove only the statements of the blocks (`snmp`, `system`, `policy-options` and `firewall` for Junos; `snmp` and `system` for Cisco, where `apply` stays refused). A device that differs elsewhere stays different and says `blocks only: N other differences left`. `--section` narrows it and must name a section with a block (exit 2 otherwise). Refused with `--converge` and `--backout`, and for a WTI unit | [Engineer Guide](engineer-guide-device-changes.md) §4.3 and §5.4 |
+| **A block the pull has not read makes a device differ** | `--differs`, `--stale`, `device config list` and the config report said `ok` for a device whose last pull predates a block (or a list or filter the block gained since). The device now `differs`, and the detail says why: `policy-options (not read)`, or `(not visible)` when the login of the pull could not see the hierarchy. A pull settles `not read`; `not visible` needs a pull by a login that sees it. A Junos device with its whole `snmp` hierarchy deactivated no longer reads as consistent either: the plan names `activate snmp` | [Engineer Guide](engineer-guide-device-changes.md) §4.3 |
+| **A second plan from the same pull** | It no longer prints the first plan's back-out as its own: the kept back-out stands for a later plan only when it holds every line of that plan's own back-out | [Engineer Guide](engineer-guide-device-changes.md) §4 |
+| `tacctl rollback 0.2.30` | The release before this one is a target (seventeen in all). It converts only the Junos blocks of this release, which 0.2.30 refuses, and nothing else: no other key or field is removed. It takes a snapshot and needs `--yes` only when such a block exists | [Backups and Undo](backups-and-undo.md) §5 |
+
+> **Before upgrading from 0.2.30:**
+>
+> - `tacctl upgrade` converts nothing in this release. After it, pull the
+>   Junos devices again (`tacctl device config pull --scope <name>`): a pull
+>   recorded before this release does not hold the references that name a
+>   list or the filters of the lists, so a plan with an `absent` line or an
+>   entry for a list that a filter reads says to pull again, and a block set
+>   after a pull leaves the device `differs` until it is pulled.
+> - After `tacctl rollback 0.2.30` and the install of 0.2.30, state no `add
+>   snmp community` line and no `policy-options` or `firewall` block: 0.2.30
+>   refuses them. The rollback takes `policy-options` and `firewall` out of
+>   the lists of `tacctl.yaml` and moves their files out of the block store,
+>   writes each `add snmp community` and `absent snmp` line as a `#` comment
+>   (never as a `set` line, which would own the community), and keeps the
+>   original of every converted block whole in `/etc/tacctl/blocks-rolled-back`
+>   (0600). The dry run names what stops being managed, `--apply` needs
+>   `--yes`, and the rollback prints the command that puts each block back
+>   after the next upgrade. Nothing is deleted from a device.
+> - 0.2.30 neither types the entries and clients of those blocks again nor
+>   removes them. The exception is a community that a block states with
+>   `set`, which it owns whole: the older plan deletes a client that its
+>   `set` lines do not state, and the rollback warns of an `add` line over
+>   such a community and of an `absent` line over a client its scope's block
+>   states with `set`.
+
+---
+
+## 2. tacctl 0.2.30
 
 Released 2026-11-10 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.30.md)
@@ -51,7 +95,7 @@ Released 2026-11-10 ·
 
 ---
 
-## 2. tacctl 0.2.29
+## 3. tacctl 0.2.29
 
 Released 2026-11-09 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.29.md)
@@ -75,7 +119,7 @@ Released 2026-11-09 ·
 
 ---
 
-## 3. tacctl 0.2.28
+## 4. tacctl 0.2.28
 
 Released 2026-11-09 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.28.md)
@@ -115,7 +159,7 @@ Released 2026-11-09 ·
 
 ---
 
-## 4. tacctl 0.2.27
+## 5. tacctl 0.2.27
 
 Released 2026-11-09 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.27.md)
@@ -153,7 +197,7 @@ Released 2026-11-09 ·
 
 ---
 
-## 5. tacctl 0.2.26
+## 6. tacctl 0.2.26
 
 Released 2026-11-06 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.26.md)
@@ -202,7 +246,7 @@ Released 2026-11-06 ·
 
 ---
 
-## 6. tacctl 0.2.25
+## 7. tacctl 0.2.25
 
 Released 2026-11-05 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.25.md)
@@ -229,7 +273,7 @@ Released 2026-11-05 ·
 
 ---
 
-## 7. tacctl 0.2.24
+## 8. tacctl 0.2.24
 
 Released 2026-11-05 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.24.md)
@@ -272,7 +316,7 @@ Released 2026-11-05 ·
 >   device whose `single-connection` was removed, 0.2.23's `diff` and `plan`
 >   show the line as missing, and applying that plan types it again.
 
-## 8. tacctl 0.2.23
+## 9. tacctl 0.2.23
 
 Released 2026-10-31 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.23.md)
@@ -309,7 +353,7 @@ Released 2026-10-31 ·
 >   again. The rollback is refused while an emergency lockdown has enrolled
 >   hosts: lift it and sync the hosts first.
 
-## 9. tacctl 0.2.22
+## 10. tacctl 0.2.22
 
 Released 2026-10-29 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.22.md)
@@ -370,7 +414,7 @@ sub-commands, and the one-letter form of `--yes` is refused:
 >   date until its first render writes its own comment, which restarts
 >   tacquito once; the rollback itself restarts nothing.
 
-## 10. tacctl 0.2.21
+## 11. tacctl 0.2.21
 
 Released 2026-10-28 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.21.md)
@@ -391,7 +435,7 @@ Released 2026-10-28 ·
 > `config validate` stop with one line. **After it,** check the line about
 > the machine's own login, and run `tacctl host sync <server>` as before.
 
-## 11. tacctl 0.2.20
+## 12. tacctl 0.2.20
 
 Released 2026-10-28 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.20.md)
@@ -424,7 +468,7 @@ sub-commands:
 > and not before. No existing user must change their password until a
 > superuser says so.
 
-## 12. tacctl 0.2.19
+## 13. tacctl 0.2.19
 
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.19.md)
 
@@ -437,7 +481,7 @@ sub-commands:
 | Host names may contain dots | `tacctl host rename web1 web1.example.net` works | [Linux Host Operations](linux-host-operations.md) |
 | Unknown commands answered first | A mistyped command is answered before `sudo` asks for a password | — |
 
-## 13. tacctl 0.2.18
+## 14. tacctl 0.2.18
 
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.18.md)
 
@@ -456,7 +500,7 @@ you may have meant (`tacctl enroll` suggests `device enroll` and
 `host enroll`). Every tier can run `device notice list` and
 `device client-config`.
 
-## 14. tacctl 0.2.17
+## 15. tacctl 0.2.17
 
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.17.md)
 
@@ -472,7 +516,7 @@ you may have meant (`tacctl enroll` suggests `device enroll` and
 
 ---
 
-## 15. Older releases
+## 16. Older releases
 
 Releases 0.2.0 to 0.2.16 are listed on the
 [releases page](https://github.com/rett/tacctl/releases), and every change is
