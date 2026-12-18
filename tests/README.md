@@ -20,6 +20,7 @@ make test-go         # go test -race ./..., with and without -tags testknobs
 make test-bats       # make build, then the bats suite (integration, then e2e)
 make test-integration
 make test-e2e
+make bats-all        # make build, then tests/tools/bats-all.sh: tests/integration as one run with a BATS-ALL verdict line
 make build           # dist/tacctl: bin/tacctl.sh --build with the test knobs compiled in
 make coverage        # go test -coverprofile; coverage/go.out, coverage/index.html and the total
 make lint            # shellcheck (bin/tacctl.sh, config/linux, tests/helpers, tests/tools, tests/diff and its stubs,
@@ -99,7 +100,7 @@ and golangci-lint in both tag sets, the Go half of the lint job of CI), so a
 finding fails the run before any test runs (`lint-failed` in the verdict line,
 the findings in the log; `--no-lint` leaves it out). Start it with a tool that notices the process
 ending (an agent: Bash `run_in_background`), never with a trailing `&` and
-never wait for it with `pgrep -f`; `GATE_TMPFS=1 make gate-go` keeps the tests' sandboxes on `/dev/shm` (the fsync calls cost nothing there: the run takes about a third of the time; the log and `GOCACHE` stay on disk); the bats suite, the diff corpus and the container
+never wait for it with `pgrep -f`; `GATE_TMPFS=1 make gate-go` keeps the tests' sandboxes on `/dev/shm` (the fsync calls cost nothing there: the run takes about a third of the time; the log and `GOCACHE` stay on disk); the bats suite has a run of its own, `make bats-all` (below), and the diff corpus and the container
 matrix stay on the maintainer's machine.
 `make gate-go` runs neither the race detector nor the test knobs, which CI
 does (a data race, or a test that exists only with `-tags testknobs`, passes
@@ -168,6 +169,26 @@ needs a calling user sets `SUDO_USER` itself (`as_user` in
 `sudo`. The callers the tests name (`tester` in the stubbed `id` of
 `tests/integration/shell.bats`) are made up, not accounts of the machine.
 
+`make bats-all` (`tests/tools/bats-all.sh`) runs every
+`tests/integration/*.bats` as one tracked run and ends with one verdict line,
+`BATS-ALL PASS ok=<n> skip=<n> log=<path>` or `BATS-ALL FAIL ok=<n> notok=<n>
+skip=<n> log=<path>`, preceded on a failure by up to ten `NOT OK: <number>
+<name>` lines; the whole TAP, with the output of each failing test, is in the
+log (`LOG=<file>` or `-o <file>` names it; the default is a new file under
+`$TMPDIR`). The script builds nothing (it says so when `dist/tacctl` is
+missing; the make target runs `make build` first), refuses to run as root, and
+unsets `SUDO_USER`, `SUDO_UID`, `SUDO_GID` and `SUDO_COMMAND` for bats. It runs
+the files in parallel (`--jobs`) when GNU `parallel` is installed (`BATS_JOBS`
+and `BATS_FLAGS` as above), and
+`BATS_FILES="tests/integration/a.bats tests/integration/b.bats"` runs those
+files instead of all of them. A test that needs a tool the machine lacks (zsh,
+fish) fails with `... is not installed`: that failure is shown, not hidden. Only
+its final `BATS-ALL PASS` line counts as a pass. The time depends on
+the number of jobs (the slowest file bounds a parallel run, the sum of all of
+them a serial one); two small files take about 20 seconds. Start it with a tool that notices the process ending
+(an agent: Bash `run_in_background`), never with a trailing `&`, and never wait
+for it with `pgrep -f`.
+
 Run a single file or test (after `make build`):
 
 ```sh
@@ -204,7 +225,7 @@ tests/
 ├── integration/         # the command line against real files in the test's tmpdir
 ├── e2e/                 # whole command flows with stubbed system commands
 ├── diff/                # the differential runner, its corpora, stubs and state roots
-├── tools/               # no-private.sh, no-os-tempdir.sh, no-shared-proc.sh and no-short-yes.sh (lint), gate-go.sh and gate-ci.sh (the Go tests as one run with a verdict line, the second as CI runs them), pyyaml-corpus.py, usage-goldens.sh, permcheck.py and permcheck-baseline.txt (the lab permission check, below), pre-push, release-preflight.sh, release-stamps.sh and release-reproduce.sh (the release checks, docs/releasing.md)
+├── tools/               # no-private.sh, no-os-tempdir.sh, no-shared-proc.sh and no-short-yes.sh (lint), gate-go.sh and gate-ci.sh (the Go tests as one run with a verdict line, the second as CI runs them), bats-all.sh (the bats suite of tests/integration as one run with a verdict line), pyyaml-corpus.py, usage-goldens.sh, permcheck.py and permcheck-baseline.txt (the lab permission check, below), pre-push, release-preflight.sh, release-stamps.sh and release-reproduce.sh (the release checks, docs/releasing.md)
 ├── containers/radius/   # real FreeRADIUS in podman
 ├── containers/hosts/    # 'host enroll|sync|unenroll' for real, server and client containers
 ├── containers/crossover/ # the upgrade from the bash release to the Go binary, and back
@@ -824,6 +845,10 @@ state made with its own tacctl (a scope, the role preset, users of the four tier
 `tacctl rollback 0.2.3` (a dry run that leaves the store byte for byte, then `--apply --yes`) and the
 0.2.3 binary, built in the container from the tag's commit, reading the converted state (`config validate`,
 `user list`, `device list`, `config render`). It needs the same network access as the fresh install.
+Its container runs with `--cap-add SYS_ADMIN --cap-add NET_ADMIN`: `SYS_ADMIN` for systemd's unit sandboxing
+in a rootless container, as in the fresh install, and `NET_ADMIN` because the rollback to 0.2.3 removes the
+break-glass firewall with `nft`, which fails with `netlink: Error: cache initialization failed: Operation
+not permitted` without it.
 
 ## The whole container matrix
 

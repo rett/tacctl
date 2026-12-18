@@ -3,6 +3,57 @@
 All notable changes to tacctl. The README and the manual page describe only the
 current behaviour; this file is where history lives.
 
+## 0.2.32 (unreleased)
+
+1. **`tacctl rollback 0.2.31`, the release before this one, is a target.**
+   So far this release changes no stored file 0.2.31 reads strictly, so 0.2.31
+   reads everything it writes: the rollback converts no file, removes no key
+   and no field, takes no snapshot and needs no `--yes`. The Junos blocks that
+   0.2.31 added the forms of (an `add snmp community` line and an `absent
+   snmp community` line of an `snmp` block, the `policy-options` block with
+   its `absent` lines, and the `firewall` block) stay, 0.2.31 has them:
+   `rollback 0.2.30` and every older target but 0.2.3 still convert them.
+   The file transfer settings of `console.yaml` (`settings.file_transfer`)
+   stay, 0.2.31 has them, and so do the limits of the stored reports, the
+   chassis `members` of the pull records and every report in the users'
+   homes, the PDF ones included, with the marker
+   `/var/lib/tacctl/pdf-tools-offered` and the packages `weasyprint` and
+   `fonts-dejavu-core`. The per-tier sudoers drop-in is left too: 0.2.31 and
+   this release write the same text. The break-glass firewall, the users'
+   email addresses, the SNMPv3 users, the covered staging entries, the server
+   name, the timing scale and an emergency lockdown with enrolled hosts, which
+   the older targets drop or refuse, stay as well, and so does every user,
+   whatever the name. It is refused only while a device's apply is not
+   settled. The command ends with `tacctl upgrade --branch 0.2.31` and, having
+   nothing to avoid, has no closing note. `rollback 0.2.30` and older behave
+   as before, and the lists of "every target but" in the rollback pages and
+   the manual page now include 0.2.31. The top-level help,
+   `docs/cli/conventions.md`, `docs/install/upgrading.md` (Rolling back, To
+   0.2.31), `docs/releasing.md`, the manual page and the completion list the
+   new target, and `tacctl rollback` now takes eighteen targets. The note that
+   follows a rollback that took a snapshot names this release, 0.2.32, as the
+   state the snapshot holds ("Restore it with 0.2.32 only"); the pages that
+   said 0.2.31 there now say 0.2.32. The sections of
+   `docs/install/upgrading.md` and the entries of the manual page for
+   `rollback 0.2.29` and older, which said that the target converts nothing
+   (or nothing but one setting), now say that every target older than 0.2.31
+   but 0.2.3 also converts the Junos blocks of 0.2.31 when the store has any,
+   and point at the paragraph that describes the conversion.
+
+2. **`tacctl device config apply` reads the answer of two routing engines that
+   commit with `commit synchronize`.** On a Junos device with two routing
+   engines (`re0` and `re1`) the apply read the answer to `commit confirmed`
+   as unreadable and rolled the commit back. Junos prints the "commit
+   confirmed will be automatically rolled back" note once before the members
+   and once in each member's block, and splits `re0`'s lines over two blocks.
+   That layout is now read as a success on both routing engines. A member that
+   does not complete, a doubled or wrong note, an unknown line or an unlisted
+   member still stops the apply and rolls it back. The manual page and
+   `docs/devices/planning.md` ("What an apply proves") say what two routing
+   engines print and that it is read, and that the one line before the first
+   label, which the other layouts refuse, is read for two routing engines when
+   it is the note of the commit.
+
 ## 0.2.31 (2026-12-17)
 
 1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**

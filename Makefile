@@ -1,5 +1,5 @@
 .PHONY: test test-go test-bats test-integration test-e2e test-diff test-pyyaml build \
-	coverage gate-go gate-ci lint lint-sh lint-go lint-man lint-private lint-logger lint-short-yes lint-shared-proc man hooks clean bootstrap doctor release-assets release-verify release-reproduce
+	coverage gate-go gate-ci bats-all lint lint-sh lint-go lint-man lint-private lint-logger lint-short-yes lint-shared-proc man hooks clean bootstrap doctor release-assets release-verify release-reproduce
 
 BATS := tests/bats/bats-core/bin/bats
 BATS_FLAGS ?= --print-output-on-failure
@@ -78,6 +78,18 @@ gate-go:
 # test knobs, so run this before a pull request.
 gate-ci:
 	GO=$(GO) tests/tools/gate-ci.sh $(if $(LOG),-o $(LOG))
+
+# The whole bats suite (tests/integration/*.bats) against a fresh dist/tacctl,
+# as one tracked run that ends with a single BATS-ALL PASS|FAIL line
+# (tests/tools/bats-all.sh); LOG names the log, BATS_FILES (a space-separated
+# list) the files to run instead of all of them, BATS_JOBS the parallel jobs.
+# Run it as an ordinary user, neither root nor one inside a sudo session.
+# The recipe refuses root before it builds: the script's own check runs after
+# the build, and a root build leaves a root-owned dist/ and build cache behind.
+bats-all:
+	@[ "$$(id -u)" -ne 0 ] || { echo "make: bats-all: refusing to run as root: run it as an ordinary user (tests/README.md)" >&2; exit 2; }
+	$(MAKE) build
+	tests/tools/bats-all.sh $(if $(LOG),-o $(LOG))
 
 # internal/yamlpy's PyYAML corpus (docs/plans/go-rewrite.md 3.3): regenerate
 # the expected files with PyYAML and compare with the committed ones. Without
