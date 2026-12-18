@@ -84,7 +84,11 @@ gate-ci:
 # (tests/tools/bats-all.sh); LOG names the log, BATS_FILES (a space-separated
 # list) the files to run instead of all of them, BATS_JOBS the parallel jobs.
 # Run it as an ordinary user, neither root nor one inside a sudo session.
-bats-all: build
+# The recipe refuses root before it builds: the script's own check runs after
+# the build, and a root build leaves a root-owned dist/ and build cache behind.
+bats-all:
+	@[ "$$(id -u)" -ne 0 ] || { echo "make: bats-all: refusing to run as root: run it as an ordinary user (tests/README.md)" >&2; exit 2; }
+	$(MAKE) build
 	tests/tools/bats-all.sh $(if $(LOG),-o $(LOG))
 
 # internal/yamlpy's PyYAML corpus (docs/plans/go-rewrite.md 3.3): regenerate
