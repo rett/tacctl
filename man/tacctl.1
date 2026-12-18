@@ -728,13 +728,17 @@ server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
 Junos blocks of 0.2.31 (an
 .B add
+or
+.B absent
 line of an
 .B snmp
 block, the
 .B policy\-options
-and
+block with its
+.B absent
+lines and the
 .B firewall
-blocks, which only the older targets convert), the
+block, which only the older targets convert), the
 per\-tier sudoers drop\-in (0.2.31 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included, and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered

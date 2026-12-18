@@ -9,12 +9,14 @@ current behaviour; this file is where history lives.
    So far this release changes no stored file 0.2.31 reads strictly, so 0.2.31
    reads everything it writes: the rollback converts no file, removes no key
    and no field, takes no snapshot and needs no `--yes`. The Junos blocks that
-   0.2.31 added the forms of (an `add snmp community` line of an `snmp`
-   block, the `policy-options` block) stay, 0.2.31 has them: `rollback 0.2.30`
-   and older still convert them. The file transfer settings of `console.yaml`
-   (`settings.file_transfer`) stay, 0.2.31 has them, and so do the limits of
-   the stored reports, the chassis `members` of the pull records and every
-   report in the users' homes, the PDF ones included, with the marker
+   0.2.31 added the forms of (an `add snmp community` line and an `absent
+   snmp community` line of an `snmp` block, the `policy-options` block with
+   its `absent` lines, and the `firewall` block) stay, 0.2.31 has them:
+   `rollback 0.2.30` and every older target but 0.2.3 still convert them.
+   The file transfer settings of `console.yaml` (`settings.file_transfer`)
+   stay, 0.2.31 has them, and so do the limits of the stored reports, the
+   chassis `members` of the pull records and every report in the users'
+   homes, the PDF ones included, with the marker
    `/var/lib/tacctl/pdf-tools-offered` and the packages `weasyprint` and
    `fonts-dejavu-core`. The per-tier sudoers drop-in is left too: 0.2.31 and
    this release write the same text. The break-glass firewall, the users'
