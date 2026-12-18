@@ -1,0 +1,186 @@
+{
+  "name": "dev-juniper-synthetic-snmp-add-new",
+  "address": "192.0.2.21",
+  "scope": "lab",
+  "vendor": "juniper",
+  "based_on": {
+    "pulled": "2026-10-10T14:02:00Z",
+    "by": "alice",
+    "transport": "netconf",
+    "age_s": 1080,
+    "secrets_visible": true
+  },
+  "status": "needs-change",
+  "irregularities": [
+    {
+      "n": 1,
+      "kind": "extra",
+      "severity": "ACCESS",
+      "section": "aaa",
+      "what": "a TACACS+ server 192.0.2.99",
+      "statement": "set system tacplus-server 192.0.2.99 secret \u003csecret\u003e",
+      "action": "Left alone. To remove it later: delete system tacplus-server 192.0.2.99",
+      "fixed": false
+    },
+    {
+      "n": 2,
+      "kind": "missing",
+      "severity": "COSMETIC",
+      "section": "snmp",
+      "what": "the SNMP description is Core switch",
+      "statement": "set snmp description \"Core switch\"",
+      "action": "Fixed by region line 3.",
+      "fixed": true,
+      "region_lines": [
+        3
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "missing",
+      "severity": "MONITORING",
+      "section": "snmp",
+      "what": "a community of the SNMP block of scope 'lab': clients 203.0.113.9/32",
+      "statement": "set snmp community \u003csecret:2\u003e clients 203.0.113.9/32",
+      "action": "Not typed: the community has no client on the device, so it answers every address, and this first client would shut out every other poller. State the community with set in the block (tacctl then owns it whole), or add the client by hand.",
+      "fixed": false
+    },
+    {
+      "n": 4,
+      "kind": "missing",
+      "severity": "MONITORING",
+      "section": "snmp",
+      "what": "a community of the SNMP block of scope 'lab': 5 statements",
+      "statement": "e.g. set snmp community \u003csecret:3\u003e clients 192.0.2.50/32",
+      "action": "Fixed by region lines 4-8.",
+      "fixed": true,
+      "region_lines": [
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ],
+  "region": [
+    "configure exclusive",
+    "# snmp: the clients the add lines of the SNMP block of scope 'lab' state (set where the device lacks them",
+    "set snmp description \"Core switch\"",
+    "set snmp community \u003csecret:3\u003e clients 192.0.2.50/32",
+    "set snmp community \u003csecret:3\u003e clients 2001:db8::50/128",
+    "set snmp community \u003csecret:4\u003e clients 192.0.2.60/32",
+    "set snmp community \u003csecret:5\u003e clients 192.0.2.61/32",
+    "set snmp community \u003csecret:6\u003e clients 198.51.100.7/32",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl plan dev-juniper-synthetic-snmp-add-new 2026-10-10T14:20Z by alice\""
+  ],
+  "after": [
+    "#",
+    "# If the first line printed \"error: configuration database modified\" or \"error: configuration",
+    "# database locked by\": nothing happened (see the note above the region); paste again once it is",
+    "# cleared. If any line printed \"error:\": do not type commit; the switch undoes this by itself in 5",
+    "# minutes.",
+    "#",
+    "# Check now. In 5 minutes the switch undoes this by itself unless you type one word.",
+    "#   From the tacctl server:   tacctl device config pull dev-juniper-synthetic-snmp-add-new --diff     (snmp: ok)",
+    "#   In a second terminal:     ssh dev-juniper-synthetic-snmp-add-new, then: show cli authorization | no-more",
+    "#                             show configuration snmp | no-more",
+    "# When both checks are fine, type this one word yourself:  commit     (before the 5 minutes end)",
+    "# Then type exit: the session holds the configuration lock until you do.",
+    "#",
+    "# If your session drops before that, the switch still rolls back when the time runs out (a dropped",
+    "# CLI session does not roll back at once): log in again and paste again.",
+    "# To undo it after the commit: tacctl device config plan dev-juniper-synthetic-snmp-add-new",
+    "# --backout (its own region to paste; tacctl keeps this plan's back-out: after the check pull has",
+    "# replaced the picture, the command still prints this plan's, and says which pull it undoes, until",
+    "# the next plan with changes). Without tacctl: show system commit, then rollback \u003cn\u003e of the entry",
+    "# just before the one commented \"tacctl plan dev-juniper-synthetic-snmp-add-new\" (the newest entry",
+    "# is that commit itself), then commit.",
+    "# Do not: type commit before the check; paste anything outside the banners; paste this into",
+    "# another device; keep this output in a file after the paste when it holds a secret.",
+    "# Locked out (the paste cut your session and no login works)? A superuser runs: tacctl breakglass hold dev-juniper-synthetic-snmp-add-new --reason \"...\"",
+    "# then log in as the device's local user (ssh or console),",
+    "# fix or back out, and the superuser runs: tacctl breakglass release dev-juniper-synthetic-snmp-add-new"
+  ],
+  "backout": [
+    "configure exclusive",
+    "# back-out: the statements as the pull showed them",
+    "delete snmp community \u003csecret:6\u003e",
+    "delete snmp community \u003csecret:5\u003e",
+    "delete snmp community \u003csecret:4\u003e",
+    "delete snmp community \u003csecret:3\u003e",
+    "delete snmp description",
+    "show | compare | no-more",
+    "commit check",
+    "commit confirmed 5 comment \"tacctl backout dev-juniper-synthetic-snmp-add-new 2026-10-10T14:20Z by alice\""
+  ],
+  "left": {
+    "access": 1,
+    "monitoring": 1,
+    "cosmetic": 0
+  },
+  "extras": [
+    {
+      "section": "aaa",
+      "text": "set system tacplus-server 192.0.2.99 secret",
+      "remove": [
+        "delete system tacplus-server 192.0.2.99"
+      ]
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp community \u003csecret:2\u003e authorization read-only",
+      "guard": "the community is only added to by the SNMP block: its other statements are the device's own",
+      "own": true
+    },
+    {
+      "section": "snmp",
+      "text": "set snmp trap-group \u003cother:1\u003e targets 192.0.2.50",
+      "guard": "its name is the secret and is not known to tacctl",
+      "own": true
+    }
+  ],
+  "kept": [
+    {
+      "section": "snmp",
+      "count": 2,
+      "kinds": [
+        "communities",
+        "trap groups"
+      ]
+    }
+  ],
+  "secrets": {
+    "present": 3,
+    "kinds": [
+      "the TACACS+ server key",
+      "the SNMP community"
+    ]
+  },
+  "skipped": [],
+  "withheld": [
+    "community with no client, not typed (its first client would shut out every other address): set snmp community \u003csecret:2\u003e clients 203.0.113.9/32"
+  ],
+  "held_back": [
+    {
+      "subject": "the SNMP clients",
+      "why": "community with no client (its first client would shut out every other address)",
+      "statements": [
+        "set snmp community \u003csecret:2\u003e clients 203.0.113.9/32"
+      ]
+    }
+  ],
+  "warnings": [
+    "community \u003csecret:2\u003e has no client on this device, so it answers every address, and its first client would shut out every other poller: not typed. State the community with set in the block (tacctl then owns it whole), or add the client by hand",
+    "community \u003csecret:3\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more",
+    "community \u003csecret:4\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more",
+    "community \u003csecret:5\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more",
+    "community \u003csecret:6\u003e is not on this device: the line that adds its client creates it, with that client only and read-only (the Junos default); state the community with set in the block to give it more"
+  ],
+  "confirm_timeout": 5,
+  "holds_secret": true,
+  "converge": true,
+  "cleanup_deferred": "cleanup comes after this region is pasted and verified: pull the device, then plan --converge again"
+}

@@ -29,11 +29,19 @@ func (d *Delta) setOwn(name string, r devconf.SectionResult) {
 		return
 	}
 	o := Own{Section: name, Count: r.Unmanaged}
+	gone := func(string) bool { return false }
+	if name == devconf.SectionFirewall {
+		gone = fwGone(d.Lines)
+	}
 	for _, l := range r.Lines {
 		if l.Op != devconf.OpExtra || !l.Unmanaged {
 			continue
 		}
 		stem := stemOf(l)
+		if gone(stem) {
+			o.Count-- // a typed line deletes or replaces it: it is not kept
+			continue
+		}
 		if k := ownKind(d.Vendor, name, stem); k != "" && !slices.Contains(o.Kinds, k) {
 			o.Kinds = append(o.Kinds, k)
 		}
@@ -43,7 +51,9 @@ func (d *Delta) setOwn(name string, r devconf.SectionResult) {
 			}
 		}
 	}
-	d.Own = append(d.Own, o)
+	if o.Count > 0 {
+		d.Own = append(d.Own, o)
+	}
 }
 
 // ownKind names the kind of a statement of the device's own, in the words
@@ -79,6 +89,12 @@ func ownKind(vendor, section, stem string) string {
 				return k
 			}
 			return t[1]
+		case "policy-options":
+			return "prefix list entries"
+		case "firewall":
+			if section == devconf.SectionFirewall {
+				return "terms, matches and actions of those filters"
+			}
 		}
 		return t[0]
 	case devconf.FamilyWTI:

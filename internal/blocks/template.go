@@ -18,6 +18,10 @@ func Template(block string, layer Layer) string {
 		level = "device"
 	}
 	switch block {
+	case BlockPolicyOptions:
+		return policyOptionsTemplate(level)
+	case BlockFirewall:
+		return firewallTemplate(level)
 	case BlockSNMP:
 		add(
 			"# The snmp block of this "+level+" (Junos). One 'set' statement per line; blank lines and",
@@ -31,6 +35,7 @@ func Template(block string, layer Layer) string {
 			"#   set snmp community <string> authorization read-only|read-write",
 			"#   set snmp community <string> clients <address/length> [restrict]",
 			"#   set snmp community <string> client-list-name <list>",
+			"#   add snmp community <string> clients <address/length> [restrict]   (one client; the community stays the device's own)",
 			"#   set snmp trap-group <name> version v1|v2",
 			"#   set snmp trap-group <name> categories <category>",
 			"#   set snmp trap-group <name> targets <address>",
@@ -41,10 +46,25 @@ func Template(block string, layer Layer) string {
 			"# A community needs clients or a client-list-name. tacctl's own community and",
 			"# names (TACCTL-SNMP, TACCTL-VIEW, TACCTL-GROUP) are the structured settings'.",
 			"#",
+			"# 'add' states one client and owns nothing: the plan types the client where the",
+			"# device lacks it and removes nothing of the community. A community is stated with",
+			"# set or with add in one block, never both. It is not typed on a device whose",
+			"# community has no client yet (the first one would shut out every other poller) or",
+			"# uses a client-list-name: state the community with set, or add the client by hand.",
+			"#",
+			"# Good practice (docs/devices/junos-management-access.md): read-only, a client list",
+			"# always (a community with no client answers every address; SNMPv3 has no client",
+			"# list, so the filter is its only restriction), and one prefix list that both the",
+			"# community's client-list-name and the filter's SNMP term read, so that they agree.",
+			"#",
+			"# Replace every change-me-... name of the example with a string of your own: a community",
+			"# string is a secret, and one copied from an example is known to everybody.",
+			"#",
 			"# Example (remove the '# ' to use it):",
 			"#",
 			"# set snmp community change-me-community authorization read-only",
-			"# set snmp community change-me-community clients 192.0.2.0/24",
+			"# set snmp community change-me-community client-list-name snmp-pollers",
+			"# add snmp community change-me-other-community clients 192.0.2.10/32",
 			"# set snmp trap-group change-me-traps version v2",
 			"# set snmp trap-group change-me-traps categories link",
 			"# set snmp trap-group change-me-traps targets 192.0.2.50",

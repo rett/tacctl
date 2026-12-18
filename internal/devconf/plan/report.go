@@ -43,7 +43,7 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 		// finding ("different"), listed once
 		plus := map[string]bool{}
 		for _, l := range r.Lines {
-			if l.Op == devconf.OpExtra && !l.Unmanaged {
+			if l.Op == devconf.OpExtra && (!l.Unmanaged || name == devconf.SectionFirewall) {
 				plus[stemOf(l)] = true
 			}
 		}
@@ -89,6 +89,9 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 			it.Lines = slices.Clone(answers[name+"|"+stem])
 			it.Fixed = len(it.Lines) > 0
 			it.Words = p.words(d.Vendor, stem)
+			if l.Required {
+				it.Words += " (the block requires it absent)"
+			}
 			if kind == KindMissing {
 				// a line that fixes it by replacing another one: different
 				var device []string
@@ -129,6 +132,12 @@ func (p *planner) buildItems(d *Delta, byName map[string]devconf.SectionResult) 
 		}
 	}
 	d.Items = groupItems(d.Vendor, d.Items, p.blk)
+	for i := range d.Items {
+		if d.Items[i].Section == devconf.SectionFirewall {
+			// the statements are the firewall block's: its filters are the owner's own
+			d.Items[i].Words = strings.ReplaceAll(d.Items[i].Words, "management filter ", "firewall filter ")
+		}
+	}
 	if p.noLocal {
 		d.Items = append(d.Items, Item{Kind: KindNoLocal, Section: "aaa", Severity: SevAccess,
 			Words:     "the device has no local user at privilege 15",
@@ -301,9 +310,29 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 	case sp.State == StateSkipped:
 		return "Not fixed: " + firstSentence(sp.Why) + "."
 	}
+	if why, ok := p.removalWhy[requiredKey(it.Section, stem)]; ok {
+		return "Not removed: " + why + "."
+	}
 	for _, w := range d.Withheld {
 		if w == cmdAuthWithheldPrefix+stem {
 			return cmdAuthHeldText + "."
+		}
+	}
+	for _, w := range d.Withheld {
+		if w == deactivatedWithheldPrefix+stem {
+			return "Not typed: it is deactivated on the device, and a set does not make it live: activate it by hand (the warning names the line)."
+		}
+	}
+	for _, pre := range addedPrefixes {
+		if slices.Contains(d.Withheld, pre+stem) {
+			return addedActions[pre]
+		}
+	}
+	// a statement a guard of the block's sections held back says why, not
+	// that the login could not change it
+	for _, h := range d.Held {
+		if slices.Contains(h.Statements, stem) && !strings.HasPrefix(h.Why, hiddenWhyPrefix) {
+			return "Not typed: " + h.Why + "."
 		}
 	}
 	for _, w := range d.Withheld {
@@ -327,6 +356,12 @@ func (p *planner) actionFor(d *Delta, it *Item, extraOf map[string]Extra, stem s
 		left := "Left alone"
 		if it.Section == devconf.SectionSystem {
 			left = "Left alone (the system block only adds, it never removes)"
+		}
+		if it.Section == devconf.SectionPolicyOptions {
+			left = "Left alone (the policy-options block only adds, it never removes)"
+		}
+		if it.Section == devconf.SectionFirewall {
+			left = "Left alone (the firewall block only adds and changes terms, it never removes)"
 		}
 		if e, ok := extraOf[it.Section+"|"+stem]; ok && len(e.Remove) > 0 && e.Guard == "" {
 			return left + ". To remove it later" + removeText(e.Remove)
@@ -390,6 +425,13 @@ func severityOf(vendor, section, stem, kind string) string {
 		}
 		return SevAccess
 	case "mgmt-acl":
+		return SevAccess
+	case devconf.SectionPolicyOptions:
+		// a prefix list is read by a filter or a policy: an address the list
+		// lacks may be one a filter then turns away
+		return SevAccess
+	case devconf.SectionFirewall:
+		// a term that is missing may be the one that lets a login in
 		return SevAccess
 	}
 	return SevCosmetic
@@ -480,6 +522,10 @@ func plainJunos(stem string) string {
 		if m := reMessageSize.FindStringSubmatch(t[3]); m != nil {
 			w += " of " + m[1] + " lines, " + m[2] + " characters"
 		}
+	case len(t) == 4 && t[0] == "policy-options" && t[1] == "prefix-list":
+		w = "the prefix list " + t[2] + " has " + t[3]
+	case len(t) == 3 && t[0] == "policy-options" && t[1] == "prefix-list":
+		w = "the prefix list " + t[2]
 	case len(t) >= 3 && t[0] == "system" && t[1] == "domain-name":
 		w = "the domain name is " + rest(2)
 	case len(t) >= 3 && t[0] == "system" && t[1] == "domain-search":
@@ -630,6 +676,8 @@ func (p *planner) buildExtras(d *Delta) {
 			switch {
 			case k.Note == communityNotVisible:
 				e.Guard = communityNotVisible
+			case k.Note == addedCommunityKept:
+				e.Guard = addedCommunityKept
 			case k.Note == retiredFromGroup:
 				e.Guard = retiredFromGroup
 			case slices.ContainsFunc(t, isMark):
@@ -861,6 +909,21 @@ func iosSystemNote(scope string) string {
 		"they are in the order IOS needs (keys, trusted keys, servers, 'ntp authenticate' last)"
 }
 
+// otherLeft is how a blocks-only plan says what it did not look at: the
+// separator, then "blocks only: N other differences left", or nothing when
+// the plan is not of the blocks only or there is no other difference.
+func (d Delta) otherLeft(sep string) string {
+	if !d.BlocksOnly || d.OtherDifferences == 0 {
+		return ""
+	}
+	return sep + OtherLeftWords(d.OtherDifferences)
+}
+
+// OtherLeftWords says how many differences a blocks-only plan leaves.
+func OtherLeftWords(n int) string {
+	return "blocks only: " + plural(n, "other difference", "other differences") + " left"
+}
+
 // Report is the box, the irregularity report and the one check line, all
 // outside the region (D108, D110, D112).
 func Report(d Delta, h Header, w Wrapper) string {
@@ -884,6 +947,12 @@ func Report(d Delta, h Header, w Wrapper) string {
 		based += " " + iosLabNote
 	}
 	add(based)
+	if d.BlocksOnly {
+		add("BLOCKS ONLY (--blocks): this plan compares, plans and proves the statements of the scope's and the device's configuration blocks, and nothing else of what tacctl renders.")
+		if l := d.otherLeft(""); l != "" {
+			add(l + " (not planned, and not proved by an apply).")
+		}
+	}
 	if s := sensitivityLine(d, h); s != "" {
 		add(s)
 	}
@@ -907,7 +976,7 @@ func Report(d Delta, h Header, w Wrapper) string {
 	case len(d.Items) == 0 && !d.Cleanup.Empty():
 		add("CONSISTENT: nothing to paste but the cleanup region below (--converge).")
 	case len(d.Items) == 0:
-		add("CONSISTENT: nothing to paste.")
+		add("CONSISTENT: nothing to paste" + d.otherLeft("; ") + ".")
 	default:
 		fixer := "the paste"
 		if d.Vendor == devconf.FamilyWTI {
@@ -915,8 +984,14 @@ func Report(d Delta, h Header, w Wrapper) string {
 		}
 		add(fmt.Sprintf("What is irregular on %s (%s; %s fixes %d, leaves %d):", h.Device,
 			plural(len(d.Items), "item", "items"), fixer, fixed, len(d.Items)-fixed))
+		// the section's column holds the longest name (policy-options is
+		// longer than the 8 of the others)
+		secW := 8
 		for _, it := range d.Items {
-			head := fmt.Sprintf("%2d. %-8s %-10s ", it.N, it.Section, it.Severity)
+			secW = max(secW, len(it.Section))
+		}
+		for _, it := range d.Items {
+			head := fmt.Sprintf("%2d. %-*s %-10s ", it.N, secW, it.Section, it.Severity)
 			text := it.Kind + ": " + it.Words
 			if it.Statement != "" && !strings.EqualFold(it.Statement, it.Words) {
 				text += " (" + it.Statement + ")"
@@ -996,7 +1071,11 @@ func Report(d Delta, h Header, w Wrapper) string {
 		add("The standard has nothing for: " + strings.Join(notrendered, ", ") + ".")
 	}
 	if len(notselected) > 0 {
-		add("Not selected (--section): " + strings.Join(notselected, ", ") + ".")
+		which := "--section"
+		if d.BlocksOnly {
+			which = "--blocks"
+		}
+		add("Not selected (" + which + "): " + strings.Join(notselected, ", ") + ".")
 	}
 	if len(notvisible) > 0 {
 		add("Not visible to the pull's login, so not planned: " + strings.Join(notvisible, ", ") + ".")
@@ -1232,6 +1311,10 @@ type DeviceStatus struct {
 	Left      int        `json:"left"`
 	Remaining LeftCounts `json:"remaining"`
 	Extras    int        `json:"extras"`
+	// BlocksOnly is set for a plan of the blocks' statements alone, and
+	// OtherDifferences counts the differences it leaves out.
+	BlocksOnly       bool `json:"blocks_only,omitempty"`
+	OtherDifferences int  `json:"other_differences,omitempty"`
 	// Reason is why a device cannot be planned (not pulled, a stale pull,
 	// refused, a failed read).
 	Reason string `json:"reason,omitempty"`
@@ -1242,7 +1325,7 @@ type DeviceStatus struct {
 // StatusFor is the cover line of a planned device.
 func StatusFor(d Delta, h Header) DeviceStatus {
 	s := DeviceStatus{Device: h.Device, Scope: h.Scope, Vendor: h.Vendor, Address: h.Address, State: statusOf(d), Extras: len(d.Extras) - d.ownExtras(),
-		BreakglassHeld: d.BreakglassHeld != nil}
+		BreakglassHeld: d.BreakglassHeld != nil, BlocksOnly: d.BlocksOnly, OtherDifferences: d.OtherDifferences}
 	for _, it := range d.Items {
 		if it.Fixed || it.removedByCleanup() {
 			s.Fixes++
@@ -1296,6 +1379,9 @@ func Cover(ds []DeviceStatus) string {
 		default:
 			cannot++
 			what = "cannot be planned: " + s.Reason
+		}
+		if s.BlocksOnly && s.OtherDifferences > 0 {
+			what += "; " + OtherLeftWords(s.OtherDifferences)
 		}
 		if s.BreakglassHeld {
 			what += " [break-glass held]"

@@ -27,6 +27,7 @@ import (
 	"github.com/rett/tacctl/internal/audit"
 	"github.com/rett/tacctl/internal/blocks"
 	"github.com/rett/tacctl/internal/conf"
+	"github.com/rett/tacctl/internal/devconf"
 	"github.com/rett/tacctl/internal/devconf/plan"
 	"github.com/rett/tacctl/internal/devices"
 	"github.com/rett/tacctl/internal/devreg"
@@ -37,12 +38,23 @@ import (
 // blockWords are the block names, for the usage and completion.
 var blockWords = strings.Join(blocks.KnownBlocks, "|")
 
+// ciscoBlockWords are the block names of an IOS scope; blockWordsOfVendor is
+// the completion kind of the block after the vendor word of 'scope block':
+// the IOS names when the vendor typed is cisco, every name otherwise
+// (policy-options is a Junos block).
+var (
+	ciscoBlockWords    = strings.Join(blocks.KnownBlocksFor(blocks.VendorCisco), "|")
+	blockWordsOfVendor = Cond("cisco", ciscoBlockWords, blockWords)
+)
+
 // blockNameRows are the block names with what each holds ({name,
 // description}), in the order of blocks.KnownBlocks: the rows of the usage
 // that the shell's '?' lists beside each name.
 var blockNameRows = [][2]string{
 	{blocks.BlockSNMP, "SNMP communities, client lists, trap groups and hosts, and the trap source"},
 	{blocks.BlockSystem, "Names, time, NTP, syslog, login policy, messages and banners, ssh, and services that must be absent"},
+	{blocks.BlockPolicyOptions, "Junos prefix lists: entries added to the device's lists, never removed"},
+	{blocks.BlockFirewall, "Junos firewall filters: terms added to the device's own filters, never removed"},
 }
 
 // blockRowsUsage is the text of the rows of a list of {word, description}
@@ -173,8 +185,12 @@ func (f blockFile) state() string {
 // --- the engine's helpers ---------------------------------------------------------
 
 // logReveal is the audit line of a reveal, whoever makes it: the name of the
-// block, never a word of it.
+// block, never a word of it. A block that holds no secret (policy-options)
+// has nothing to reveal, so nothing is logged.
 func (c *blockCtx) logReveal(block string) {
+	if block == blocks.BlockPolicyOptions || block == blocks.BlockFirewall {
+		return
+	}
 	c.inv.secretRead("block", c.logName(block))
 }
 
@@ -322,6 +338,14 @@ func blockUnits(doc blocks.Doc) []blockUnit {
 			*rest.BannerFieldOf(kind) = nil
 		}
 		return append(out, pairUnits(ownLines(rest.String(false)), ownLines(rest.String(true)), func(s string) string { return s })...)
+	case *blocks.PolicyOptionsBlock:
+		// one unit per entry (and per delete line): a list is added to, so
+		// the units of a list are not one object; the key groups them
+		return pairUnits(ownLines(b.String(false)), ownLines(b.String(true)), policyOptionsKey)
+	case *blocks.FirewallBlock:
+		// one unit per statement: a term is added to, so the key groups the
+		// statements of one term
+		return pairUnits(ownLines(b.String(false)), ownLines(b.String(true)), firewallKey)
 	case *blocks.SystemBlock:
 		var out []blockUnit
 		rest := *b
@@ -348,6 +372,26 @@ func blockUnits(doc blocks.Doc) []blockUnit {
 		return append(out, pairUnits(ownLines(rest.String(false)), ownLines(rest.String(true)), func(s string) string { return s })...)
 	}
 	return nil
+}
+
+// policyOptionsKey is the list a statement of the policy-options block
+// belongs to: its first four words (set policy-options prefix-list <name>).
+func policyOptionsKey(line string) string {
+	f := strings.Fields(line)
+	if len(f) >= 4 && f[1] == "policy-options" && f[2] == "prefix-list" {
+		return strings.Join(f[:4], " ")
+	}
+	return line
+}
+
+// firewallKey is the term a statement of the firewall block belongs to: its
+// words up to the term's name (set firewall family F filter N term T).
+func firewallKey(line string) string {
+	f := strings.Fields(line)
+	if len(f) >= 8 && f[1] == "firewall" && f[6] == "term" {
+		return strings.Join(f[:8], " ")
+	}
+	return line
 }
 
 // snmpKey is the object a statement of the snmp block belongs to: its first
@@ -416,9 +460,19 @@ func blockCounts(doc blocks.Doc) string {
 				parts = append(parts, fmt.Sprintf("%d %s", n, plural(n, one, many)))
 			}
 		}
-		add(len(b.Communities), "community", "communities")
+		var owned, added int
+		for _, c := range b.Communities {
+			if c.Added {
+				added++
+			} else {
+				owned++
+			}
+		}
+		add(owned, "community", "communities")
+		add(added, "community added to (not owned)", "communities added to (not owned)")
 		add(len(b.TrapGroups), "trap group", "trap groups")
 		add(len(b.TrapOptions), "trap-options leaf", "trap-options leaves")
+		add(len(b.Absent), "absent line", "absent lines")
 		add(len(b.NotManaged), "delete line", "delete lines")
 		if len(parts) == 0 {
 			return "nothing"
@@ -456,6 +510,43 @@ func blockCounts(doc blocks.Doc) string {
 		}
 		if d := len(b.NotManaged); d > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", d, plural(d, "no line", "no lines")))
+		}
+		return strings.Join(parts, ", ")
+	case *blocks.PolicyOptionsBlock:
+		var parts []string
+		entries := 0
+		for _, l := range b.Lists {
+			entries += len(l.Entries)
+		}
+		if len(b.Lists) > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s, %d %s", len(b.Lists), plural(len(b.Lists), "prefix list", "prefix lists"),
+				entries, plural(entries, "entry", "entries")))
+		}
+		if a := len(b.Absent); a > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", a, plural(a, "absent line", "absent lines")))
+		}
+		if d := len(b.NotManaged); d > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", d, plural(d, "delete line", "delete lines")))
+		}
+		if len(parts) == 0 {
+			return "nothing"
+		}
+		return strings.Join(parts, ", ")
+	case *blocks.FirewallBlock:
+		var parts []string
+		terms := 0
+		for _, f := range b.Filters {
+			terms += len(f.Terms)
+		}
+		if len(b.Filters) > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s, %d %s", len(b.Filters), plural(len(b.Filters), "filter", "filters"),
+				terms, plural(terms, "term", "terms")))
+		}
+		if d := len(b.NotManaged); d > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", d, plural(d, "delete line", "delete lines")))
+		}
+		if len(parts) == 0 {
+			return "nothing"
 		}
 		return strings.Join(parts, ", ")
 	case *blocks.SystemBlock:
@@ -527,7 +618,7 @@ func (c *blockCtx) list() error {
 	}
 	listed := c.names()
 	var rows []string
-	for _, b := range blocks.KnownBlocks {
+	for _, b := range blocks.KnownBlocksFor(c.vendor) {
 		if slices.Contains(listed, b) || slices.Contains(files, b) {
 			rows = append(rows, b)
 		}
@@ -541,6 +632,12 @@ func (c *blockCtx) list() error {
 	inv.echo(ui.Rule(title))
 	if len(rows) == 0 && len(findings) == 0 {
 		inv.echo("  none: " + c.what() + " has no " + c.vendor + " block.")
+	}
+	// the name column holds the longest name (policy-options is longer than
+	// the 8 of the others)
+	nameW := 8
+	for _, b := range rows {
+		nameW = max(nameW, len(b))
 	}
 	for _, b := range rows {
 		f := c.file(b)
@@ -561,9 +658,13 @@ func (c *blockCtx) list() error {
 				content = fmt.Sprintf("%d %s (%s check %s)", n, plural(n, "error", "errors"), c.verb(), b)
 			default:
 				content = blockCounts(doc)
+				if b == blocks.BlockFirewall && len(c.mgmtFilterClash(doc)) > 0 {
+					// a block of an older release, or of a name set since
+					content += "; names the management filter, left out of every plan (" + c.verb() + " check " + b + ")"
+				}
 			}
 		}
-		inv.echo(fmt.Sprintf("  %-8s %-30s %-9s %s", b, f.state(), size, content))
+		inv.echo(fmt.Sprintf("  %-*s %-30s %-9s %s", nameW, b, f.state(), size, content))
 	}
 	if c.isDevice() {
 		if under := policy.BlockNames(inv.app.Conf(), c.scope, c.vendor); len(under) > 0 {
@@ -735,6 +836,24 @@ func (c *blockCtx) showEffective(block string, reveal bool) error {
 			d = devDoc.(*blocks.SNMPBlock)
 		}
 		res = blocks.Resolve(nil, s, d)
+	case block == blocks.BlockPolicyOptions:
+		var s, d *blocks.PolicyOptionsBlock
+		if scopeDoc != nil {
+			s = scopeDoc.(*blocks.PolicyOptionsBlock)
+		}
+		if devDoc != nil {
+			d = devDoc.(*blocks.PolicyOptionsBlock)
+		}
+		res = blocks.ResolvePolicyOptions(nil, s, d)
+	case block == blocks.BlockFirewall:
+		var s, d *blocks.FirewallBlock
+		if scopeDoc != nil {
+			s = scopeDoc.(*blocks.FirewallBlock)
+		}
+		if devDoc != nil {
+			d = devDoc.(*blocks.FirewallBlock)
+		}
+		res = blocks.ResolveFirewall(nil, s, d)
 	case c.vendor == blocks.VendorCisco:
 		var s, d *blocks.IOSSystemBlock
 		if scopeDoc != nil {
@@ -755,7 +874,7 @@ func (c *blockCtx) showEffective(block string, reveal bool) error {
 		res = blocks.ResolveSystem(nil, s, d)
 	}
 	if reveal {
-		if scopeText != nil {
+		if scopeText != nil && block != blocks.BlockPolicyOptions && block != blocks.BlockFirewall {
 			inv.secretRead("block", c.scope+"/"+c.vendor+"/"+block)
 		}
 		if devText != nil {
@@ -855,6 +974,9 @@ func (c *blockCtx) examine(block string, text []byte, source string) (*blockChec
 // scope's own SNMP settings render (the device could not hold both): the text
 // is the one the renderers refuse with, and holds no string.
 func (c *blockCtx) collisions(block string, doc blocks.Doc) []string {
+	if block == blocks.BlockFirewall {
+		return c.mgmtFilterClash(doc)
+	}
 	if block != blocks.BlockSNMP {
 		return nil
 	}
@@ -892,6 +1014,26 @@ func (c *blockCtx) collisions(block string, doc blocks.Doc) []string {
 	return msgs(err)
 }
 
+// mgmtFilterClash is the refusal of a firewall block that names the management
+// filter of the scope (MGMT-ACL, or the name 'tacctl scope mgmt-acl <scope>
+// juniper-name' or 'tacctl config mgmt-acl juniper-name' gave): that filter is
+// the business of the mgmt-acl section, and a block that states terms of it
+// would make tacctl's own statements and the block's one object. The name is
+// the scope's own, never a fixed one, and the refusal does not wait for a
+// permit list: the name is reserved from the first block.
+func (c *blockCtx) mgmtFilterClash(doc blocks.Doc) []string {
+	fb, ok := doc.(*blocks.FirewallBlock)
+	if !ok || c.vendor != blocks.VendorJuniper {
+		return nil
+	}
+	name := c.inv.readMgmtACLName("juniper", c.scope)
+	if !slices.Contains(fb.FilterNames(), name) {
+		return nil
+	}
+	return []string{"the firewall block names the filter " + name + ", which is the management filter tacctl renders for scope '" + c.scope +
+		"' (the mgmt-acl section): name your own filter differently, or leave this one to tacctl; its name is set with 'tacctl scope mgmt-acl " + c.scope + " juniper-name'"}
+}
+
 // print is the report of check and the preview of set.
 func (c *blockCtx) printCheck(block string, bc *blockCheck, withVerdict bool) {
 	inv := c.inv
@@ -917,7 +1059,12 @@ func (c *blockCtx) printCheck(block string, bc *blockCheck, withVerdict bool) {
 		return
 	}
 	inv.echo("")
-	inv.echo("  Owned by tacctl once in force: " + blockCounts(bc.doc))
+	lead := "Owned by tacctl once in force: "
+	if j, ok := bc.doc.(*blocks.SNMPBlock); ok && slices.ContainsFunc(j.Communities, func(c *blocks.Community) bool { return c.Added }) {
+		// an add line states a client and owns nothing
+		lead = "Stated once in force (a community added to is not owned): "
+	}
+	inv.echo("  " + lead + blockCounts(bc.doc))
 	if n := secretStatements(bc.doc); n > 0 {
 		inv.echo("  Statements that carry a secret: " + strconv.Itoa(n) + " (shown elided; 'show --reveal' prints them)")
 	} else {
@@ -1018,10 +1165,7 @@ func (c *blockCtx) against(block string, text []byte, device string) error {
 	case !e.Configured:
 		return inv.usageErr("Device '" + e.Name + "' is in no scope: nothing is rendered for it.")
 	}
-	section := "snmp"
-	if block == blocks.BlockSystem {
-		section = "system"
-	}
+	section := sectionOfBlock(block)
 	r := inv.newManagedRender(managedOptions{}, inv.callerScopes().restricted)
 	r.override = &blockOverride{level: c.level, block: block, text: text}
 	r.prepare([]devreg.Entry{e})
@@ -1099,8 +1243,32 @@ func (c *blockCtx) against(block string, text []byte, device string) error {
 			inv.echo("  not planned: " + s.Why)
 		}
 	}
+	if section == devconf.SectionPolicyOptions && len(d.UnreadLists) > 0 {
+		inv.echo("  not planned: " + plan.UnreadListsWhy(e.Name, d.UnreadLists))
+	}
+	if section == devconf.SectionFirewall && len(d.UnreadFilters) > 0 {
+		inv.echo("  not planned: " + plan.UnreadFiltersWhy(e.Name, d.UnreadFilters))
+	}
+	if section == devconf.SectionPolicyOptions && d.HierarchyDoubt {
+		inv.echo("  warning: " + plan.HierarchyDoubtWhy(e.Name))
+	}
 	inv.echo("")
 	return nil
+}
+
+// sectionOfBlock is the managed section a block's statements are planned in
+// (the section's name is the block's, but for system, whose section is
+// 'system' too: the names agree for all three).
+func sectionOfBlock(block string) string {
+	switch block {
+	case blocks.BlockSystem:
+		return "system"
+	case blocks.BlockPolicyOptions:
+		return devconf.SectionPolicyOptions
+	case blocks.BlockFirewall:
+		return devconf.SectionFirewall
+	}
+	return "snmp"
 }
 
 // messageOf is the login message of a system block text.
@@ -1249,12 +1417,20 @@ func (c *blockCtx) install(block string, text []byte, bc *blockCheck, cur blockF
 	return nil
 }
 
-// pullHint is how the devices this block reaches are brought up to date.
+// pullHint is how the devices this block reaches are brought up to date: the
+// pull, then the check that compares the statements of the blocks alone (D342,
+// --blocks): the apply's check for Junos, which apply writes to, the plan for
+// Cisco.
 func (c *blockCtx) pullHint() string {
+	target, check := "--scope "+c.level.Scope, ""
 	if c.isDevice() {
-		return "tacctl device config pull " + shellWord(c.dev.Name) + ", then tacctl device config plan " + shellWord(c.dev.Name) + "."
+		target = shellWord(c.dev.Name)
 	}
-	return "tacctl device config pull --scope " + c.level.Scope + ", then tacctl device config plan --scope " + c.level.Scope + "."
+	verb := "plan"
+	if c.vendor == "juniper" {
+		verb, check = "apply", " --check"
+	}
+	return "tacctl device config pull " + target + ", then tacctl device config " + verb + " " + target + check + " --blocks."
 }
 
 // --- remove -----------------------------------------------------------------------
@@ -1302,9 +1478,9 @@ func (c *blockCtx) remove(block string, p Parsed) error {
 
 // blockName is the block a verb names, refused when the store does not know
 // it.
-func (inv *invocation) blockName(block string) error {
-	if err := blocks.ValidateBlock(block); err != nil {
-		return inv.usageErr(msgs(err)...)
+func (inv *invocation) blockName(vendor, block string) error {
+	if err := blocks.ValidateBlockFor(vendor, block); err != nil {
+		return inv.usageErr(append(msgs(err), "Nothing was changed.")...)
 	}
 	return nil
 }

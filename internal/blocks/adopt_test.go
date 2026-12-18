@@ -258,3 +258,28 @@ func TestAdoptSystemLoginMessageProblems(t *testing.T) {
 		t.Errorf("the message is echoed: %q", res.Left[0])
 	}
 }
+
+// A community the block only adds clients to is not the block's to be drafted
+// whole: the note says so and the draft is left without it (the community of
+// the scope, added to, is the device's whole to state).
+func TestAdoptSNMPOfACommunityTheBlockOnlyAddsTo(t *testing.T) {
+	same, _ := Parse("add snmp community poller-string clients 198.51.100.7/32\n")
+	res := AdoptSNMP(adoptSNMPRaw, AdoptOwn{Community: "scope-own-string"}, same, nil, LayerDevice)
+	if strings.Contains(res.Text, "poller-string") {
+		t.Errorf("a community the block adds to is drafted:\n%s", res.Text)
+	}
+	notes := strings.Join(res.Notes, "\n")
+	if !strings.Contains(notes, "which only adds clients to it (add lines) and does not own it: 1 object, not adopted (state it with set, to own it)") {
+		t.Errorf("notes:\n%s", notes)
+	}
+	if strings.Contains(notes, "already with other statements") {
+		t.Errorf("an add is counted as a conflict:\n%s", notes)
+	}
+	// a device that holds one of the clients: still the block's, nothing to draft
+	same, _ = Parse("add snmp community poller-string clients 198.51.100.7/32\nadd snmp community poller-string clients 198.51.100.8/32\n" +
+		"add snmp community poller-string clients 198.51.100.9/32\n")
+	res = AdoptSNMP("set snmp community poller-string clients 198.51.100.7/32\n", AdoptOwn{}, same, nil, LayerDevice)
+	if res.Text != "" || res.Objects != 0 {
+		t.Errorf("draft: %q", res.Text)
+	}
+}

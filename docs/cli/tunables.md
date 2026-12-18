@@ -75,7 +75,7 @@ Keys without a shipped default (`backends.*`, `listeners.*`, `snmp.*`, `device.c
 | `linux.uid_min`, `linux.uid_max` | 1000 to 4294967293 (80000, 89999) | `config linux uid-range` |
 | `mgmt_acl.names.cisco`, `mgmt_acl.names.juniper` | name of 1 to 63 characters (`VTY-ACL`, `MGMT-ACL`) | `config mgmt-acl cisco-name`, `juniper-name` |
 | `mgmt_acl.permits` | list of CIDRs, each with optional services after a colon (`tcp/22`, `udp/161-162`, `tcp/*`, `icmp`, comma separated; `[]`) | `config mgmt-acl add`, `remove` |
-| `blocks.<scope>.<vendor>` | non-empty list of block names (`snmp`, `system`) | `scope block` |
+| `blocks.<scope>.<vendor>` | non-empty list of block names (`snmp`, `system`; `policy-options` and `firewall` for `juniper` only) | `scope block` |
 | `blocks_device.<device>.<vendor>` | the same, the device's dots written `~` | `device block` |
 | `password.max_age_days`, `password.min_length` | 1 or more (90); 8 to 64 (12) | `config password-age`, `password-min-length` |
 | `secret.min_length` | 16 to 128 (16) | `config secret-min-length` |

@@ -5,14 +5,15 @@ package lifecycle
 // console's file transfer sets the mode of a file a client uploads (the
 // owner's execute bit of a script copied with scp now survives, a change in
 // the code that serves the transfer and not in a file), a test, and the
-// documentation; this release only checks the name of a new user more
-// strictly, which writes no new form of a file. The stored
+// documentation; 0.2.30 only checks the name of a new user more
+// strictly, which writes no new form of a file, and the rest of it is code and
+// documentation too. The stored
 // state files, the per-tier sudoers text, the keys of tacctl.yaml (the
 // settings.file_transfer of console.yaml is 0.2.28's own), the fields of the
 // store, the format of the pull records and of the reports in the users' homes
-// are all as 0.2.28 reads them. So 0.2.28 reads every file 0.2.29 and this
+// are all as 0.2.28 reads them. So 0.2.28 reads every file 0.2.29, 0.2.30 and this
 // release write and the plan of the target converts nothing: it leaves every
-// file alone, the per-tier sudoers drop-in included (0.2.28 to 0.2.29 and this
+// file alone, the per-tier sudoers drop-in included (0.2.28 to 0.2.30 and this
 // release write the same text), removes no key and no field (the limits of the
 // stored reports and the file transfer settings stay: 0.2.28 has them) and
 // takes no snapshot. The reports in the users' homes stay too, the PDF ones
@@ -21,7 +22,7 @@ package lifecycle
 // releases changed, for the targets older than the release that made the
 // change.
 //
-// What 0.2.29 and this release changed outside the stored files is 0.2.28's to
+// What 0.2.29, 0.2.30 and this release changed outside the stored files is 0.2.28's to
 // undo or keep, and needs no step here: with 0.2.28 installed again a file a
 // client uploads through the console is created with the mode 0644 (0600
 // after the umask) whatever mode the client asks for, as it was, and a new

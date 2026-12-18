@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rett/tacctl/internal/blocks"
 	"github.com/rett/tacctl/internal/devconf"
 	"github.com/rett/tacctl/internal/devices"
 )
@@ -204,6 +205,19 @@ func (a Allow) Check(line string) error {
 		return refuse(line, true, "the invoking login's own class is never changed beyond what the rendering sets: a change may lock the login out")
 	}
 
+	// the one entry a block's absent line names (D337): a delete of exactly
+	// that entry and of nothing shorter
+	if a.removalAllowed(verb, path) {
+		return nil
+	}
+
+	// the lines of the firewall block beyond the sets of its row: the one
+	// insert a term states, the delete of the terminating action a changed
+	// term replaces
+	if a.firewallAllowed(verb, path, toks[1:]) {
+		return nil
+	}
+
 	// a list ('events [ login change-log ]') and the one-line forms of an NTP
 	// server or key are as many statements as the device prints
 	for _, p := range expandBrackets(path) {
@@ -237,6 +251,95 @@ func (a Allow) absentAllowed(verb string, path []string) bool {
 		if s.Name == devconf.SectionSystem {
 			return slices.Contains(s.Forbid, target)
 		}
+	}
+	return false
+}
+
+// removalAllowed reports whether a statement is the delete of the one entry a
+// block requires to be absent: 'delete policy-options prefix-list <list>
+// <prefix>' or 'delete snmp community <string> clients <prefix>', the words
+// exactly those of a removal of the rendering. It never holds without the
+// rendering, whatever the tables say (fail closed), and never for a list, a
+// community, a shorter path, or another entry.
+func (a Allow) removalAllowed(verb string, path []string) bool {
+	if verb != string(OpDelete) || a.Expected == nil {
+		return false
+	}
+	var name string
+	switch {
+	case len(path) == 4 && path[0] == "policy-options" && path[1] == "prefix-list":
+		name = devconf.SectionPolicyOptions
+	case len(path) == 5 && path[0] == "snmp" && path[1] == "community" && path[3] == "clients":
+		name = devconf.SectionSNMP
+	default:
+		return false
+	}
+	if a.Sections != nil && !slices.Contains(a.Sections, name) {
+		return false
+	}
+	for _, s := range a.Expected {
+		if s.Name != name {
+			continue
+		}
+		for _, r := range s.Removals {
+			if slices.Equal(r.Words, path) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// firewallAllowed reports whether a statement is one of the two lines of the
+// firewall block that are not sets: the insert that puts a term where the block
+// states (exactly its words), and the delete of one terminating action of a
+// term ('then accept', 'then discard', 'then reject', 'then next term', or one
+// the block does not take), where the rendering states another for the same
+// term. Nothing shorter is deleted.
+// With the rendering the words are held against it; without, the tables decide
+// the shape alone.
+func (a Allow) firewallAllowed(verb string, path, whole []string) bool {
+	if len(path) < 7 || path[0] != "firewall" || path[1] != "family" || path[3] != "filter" || path[5] != "term" {
+		return false
+	}
+	if a.Sections != nil && !slices.Contains(a.Sections, devconf.SectionFirewall) {
+		return false
+	}
+	var exp *devices.Section
+	for i := range a.Expected {
+		if a.Expected[i].Name == devconf.SectionFirewall {
+			exp = &a.Expected[i]
+		}
+	}
+	switch verb {
+	case string(OpInsert):
+		if len(whole) != 10 || whole[7] != "before" && whole[7] != "after" || whole[8] != "term" {
+			return false
+		}
+		if a.Expected == nil {
+			return true
+		}
+		if exp == nil {
+			return false
+		}
+		want := joinTokens(append([]string{string(OpInsert)}, whole...))
+		return slices.ContainsFunc(exp.Inserts, func(in devices.Insert) bool { return joinTokens(splitTokens(in.Text())) == want })
+	case string(OpDelete):
+		if len(path) < 8 || path[7] != "then" || !blocks.EndsTerm(strings.Join(path[8:], " ")) {
+			return false
+		}
+		if a.Expected == nil {
+			return true
+		}
+		if exp == nil {
+			return false
+		}
+		old := strings.Join(path[8:], " ")
+		pre := "set " + strings.Join(path[:8], " ") + " "
+		return slices.ContainsFunc(exp.Lines, func(l string) bool {
+			t := strings.Join(splitTokens(strings.TrimSpace(l)), " ")
+			return strings.HasPrefix(t, pre) && blocks.IsTerminating(strings.TrimPrefix(t, pre)) && strings.TrimPrefix(t, pre) != old
+		})
 	}
 	return false
 }
@@ -330,7 +433,7 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 			sections = append(sections, name)
 		}
 	}
-	var whole, additive, unnamed bool
+	var whole, additive, unnamed, unstated bool
 	for _, name := range sections {
 		var exp devices.Section
 		for _, s := range a.Expected {
@@ -348,6 +451,15 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 			}
 			if at >= 0 && a.Expected != nil && !r.names[obj] {
 				unnamed = true
+				continue
+			}
+			if r.Section == devconf.SectionFirewall && verb == string(OpInsert) {
+				continue // decided by firewallAllowed
+			}
+			if r.Exact && verb == string(OpSet) && a.Expected != nil && !a.rendered(line) {
+				// an entry the rendering does not state (of a list it does
+				// name) is the device's own, whoever asks
+				unstated = true
 				continue
 			}
 			if r.Depth > 0 && len(path) > r.Depth {
@@ -392,6 +504,8 @@ func (a Allow) hierarchy(line, verb string, path []string) error {
 		return refuse(line, false, "deletes a whole object the rendering owns")
 	case additive:
 		return refuse(line, false, "deletes under a list the plan only adds to")
+	case unstated:
+		return refuse(line, false, "an entry the rendering does not state (the device's other entries are its own)")
 	case unnamed:
 		return refuse(line, false, "names an object the rendering does not (a class or user that is not tacctl's)")
 	case verb == string(OpDelete) && a.isAncestor(sections, path):

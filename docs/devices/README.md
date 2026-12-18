@@ -9,6 +9,7 @@
 - [Connecting to devices by name](connecting.md): `tacctl ssh` and the registry.
 - [Cisco IOS / IOS-XE](cisco.md): the Cisco configuration.
 - [Juniper Junos](junos.md): the Juniper configuration.
+- [Junos management access: best practices](junos-management-access.md): prefix lists, the order of a routing-engine filter, SNMP and how to roll a change out without a lock-out.
 - [WTI console servers (DSM/CPM/REM/TSM/RSM, firmware 8.x)](wti.md): serial-menu configuration of WTI units.
 - [RADIUS device configuration](radius.md): device configuration for RADIUS scopes (`--protocol radius`).
 - [Break-glass](break-glass.md): local accounts for when the server is unreachable, and holding a device or enrolled host back.

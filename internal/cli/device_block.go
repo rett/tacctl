@@ -34,7 +34,7 @@ var deviceBlockSpecs = map[string]Spec{
 // deviceBlockCompletion is the Spec of the whole verb for completion (the
 // words after 'tacctl device block').
 var deviceBlockCompletion = Spec{MinArgs: 1, MaxArgs: -1,
-	Args: []string{KindDevices, blockSubs, blockWords, ""},
+	Args: []string{KindDevices, blockSubs, KindDeviceBlocks, ""},
 	Flags: []Flag{{Names: []string{"--reveal"}, Only: "show"}, {Names: []string{"--effective"}, Only: "show"},
 		{Names: []string{"--file"}, Value: true, Only: "check|set", Kind: KindFile},
 		{Names: []string{"--against"}, Only: "check"}, {Names: []string{"--yes"}, Only: "set|remove|edit|adopt"}}}

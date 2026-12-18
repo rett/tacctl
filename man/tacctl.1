@@ -1,6 +1,6 @@
 .\" Manual page for tacctl, the management CLI for pluggable network-device AAA.
 .\" Render locally with: groff -man -Tascii man/tacctl.1 | less
-.TH TACCTL 1 "2026-11-10" "tacctl 0.2.30" "tacctl Manual"
+.TH TACCTL 1 "2026-12-17" "tacctl 0.2.31" "tacctl Manual"
 .\" The body margin is 7n on every groff: 1.24 narrowed its default (BP) to 5n, which moves the
 .\" columns that `tacctl man` searches for.
 .nr BP 7n
@@ -419,8 +419,9 @@ The tacctl repo branch to install or upgrade from (default: the current one).
 Prepare tacctl's state for the release before this one; run on the newer
 release, before the older one is installed. A dry run by default: it lists
 every step and every warning and changes nothing. The versions it takes are
-.B 0.2.29
+.B 0.2.30
 (the release before this one),
+.BR 0.2.29 ,
 .BR 0.2.28 ,
 .BR 0.2.27 ,
 .BR 0.2.26 ,
@@ -444,12 +445,12 @@ and older are refused, with the way there (one release at a time: this
 rollback,
 .BR "tacctl upgrade \-\-branch 0.2.9" ,
 then the rollback of that release), and so is any other word (0.2.10 to
-0.2.15 included: the refusal names the targets). Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22, 0.2.21, 0.2.20
+0.2.15 included: the refusal names the targets). Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22, 0.2.21, 0.2.20
 and 0.2.19 is refused while an emergency lockdown locks a group (the refusal lists each
 one and
 .B "emergency lockdown <scope> disable"
 lifts it; a release before 0.2.19 would render the locked users back into the
-scope; 0.2.19 has the record and keeps it), every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 is refused while an emergency lockdown stands on a scope that has enrolled hosts, or a lifted one still waits for a host to drop sshd's lockdown drop\-in (older releases cannot lift it on a host; lift it and sync the hosts first), and every target is refused while a device's record says a confirmed commit of
+scope; 0.2.19 has the record and keeps it), every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 is refused while an emergency lockdown stands on a scope that has enrolled hosts, or a lifted one still waits for a host to drop sshd's lockdown drop\-in (older releases cannot lift it on a host; lift it and sync the hosts first), and every target is refused while a device's record says a confirmed commit of
 .B "device config apply"
 is
 .B pending
@@ -464,7 +465,7 @@ settles it). The
 and
 .B users
 mappings of console.yaml that this release ignores stay in the file, and a
-release before 0.2.20 (the targets 0.2.19 and older; 0.2.29 to 0.2.20 ignore
+release before 0.2.20 (the targets 0.2.19 and older; 0.2.30 to 0.2.20 ignore
 them too, and their rollback says nothing of it) reads them as it always did: a user or a tier
 switched off there gets a plain shell again, and the password cache is on again
 for every user of a tier that is allowed it, so the plan lists each user who
@@ -472,7 +473,7 @@ would gain a system shell or the cache, with the reason, as a warning that
 .B \-\-apply
 refuses without
 .BR \-\-yes .
-Every target before 0.2.20 (0.2.19 and older; 0.2.29 to 0.2.20 read them and leave them) also takes out of
+Every target before 0.2.20 (0.2.19 and older; 0.2.30 to 0.2.20 read them and leave them) also takes out of
 .I console.yaml
 the settings of 0.2.20 that no release before it reads:
 .BR settings.color ,
@@ -488,7 +489,7 @@ stay, for the releases that have them) are removed and a
 of \-1 (never ask) is written as 1000, with every other setting kept and a
 snapshot first.
 .IP
-Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21, which have it themselves, keeps every user's
+Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21, which have it themselves, keeps every user's
 login to this server: an older release answers
 it only for the users that have the server's scope
 .RB ( tacctl )
@@ -497,16 +498,16 @@ to the server and lacks it (it counts and names them; a warning, so
 .B \-\-apply
 needs
 .BR \-\-yes ),
-after a snapshot. Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 removes
+after a snapshot. Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 removes
 .B server.name
 (the name of
 .BR "server name" ),
-and every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21
+and every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21
 .B server.addresses
 as well, from
 .IR tacctl.yaml ,
 which no older release knows; the host registry keeps the address in this
-server's entry. Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 also removes the timing scale:
+server's entry. Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 also removes the timing scale:
 .B device.timeout_scale
 and
 .B timeout_scale_scope.\fIscope\fR
@@ -521,7 +522,7 @@ key it does not know). It is a note in the plan, not a warning: the older
 release connects to every device with its fixed timings again, which a slow or
 distant device may not meet, and the values stay in the snapshot.
 .IP
-Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 removes the users' email addresses
+Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 removes the users' email addresses
 .RB ( "user email" ,
 .BR "user add \-\-email" )
 from
@@ -549,7 +550,7 @@ snapshot and the users. A store that cannot be read
 refuses every target. Until the older release is installed, the two verbs that
 set an address write the key again, and the command says so.
 .IP
-Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 writes the SNMP credential files
+Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 writes the SNMP credential files
 .RI ( snmp.yaml ,
 .IR snmp/ scope .yaml ,
 .IR snmp/devices/ name .yaml )
@@ -578,7 +579,7 @@ the audit line adds
 and the apply names
 .BR "tacctl backup recover <snapshot> \-\-only snmp\-users" .
 .IP
-Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 drops from
+Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 drops from
 .I state/staging
 the entries marked
 .B covered
@@ -592,7 +593,7 @@ A clone that still waits for its
 .B "device rename \-\-replace"
 loses its entry, and after a re-upgrade the verb refuses it as not staged: remove the clone and clone again from the original, or restore the snapshot. Every other entry stays.
 .IP
-Every target but 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25 and 0.2.24 removes the break\-glass firewall: the key
+Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25 and 0.2.24 removes the break\-glass firewall: the key
 .B breakglass.firewall
 (when set; every older release refuses it, so it is removed after the snapshot
 like the other keys they do not know), the nftables table
@@ -638,7 +639,7 @@ and
 then
 .BR "systemctl daemon\-reload" .
 .IP
-Every target before 0.2.26 (0.2.25 and older; 0.2.26 to 0.2.29 read the limits and keep them) removes the limits of the stored reports of
+Every target before 0.2.26 (0.2.25 and older; 0.2.26 to 0.2.30 read the limits and keep them) removes the limits of the stored reports of
 .BR "device reports" :
 the settings
 .B reports.max_size
@@ -688,14 +689,14 @@ again (with
 .B \-\-yes
 while a user has a limit of their own).
 .IP
-Every target but 0.2.29 and 0.2.28 removes the file transfer settings of the console,
+Every target but 0.2.30, 0.2.29 and 0.2.28 removes the file transfer settings of the console,
 .B settings.file_transfer
 in
 .I console.yaml
 .RB ( "console file\-transfer" ),
 the target
 .B 0.2.27
-included (0.2.28 and 0.2.29 read the key, and so does this release): no release before 0.2.28 reads the key (its reader answers
+included (0.2.28 to 0.2.30 read the key, and so does this release): no release before 0.2.28 reads the key (its reader answers
 .BR "settings: unknown key" ,
 the console falls back to its defaults and the commands that write the file
 fail). It goes after the snapshot, with the other settings of the file the
@@ -709,11 +710,127 @@ installed, run no
 that sets something, which writes the key again (run the rollback again if one
 was run), and the snapshot may be restored with this release only.
 .IP
-.B "rollback 0.2.29"
-converts nothing: this release changed no stored file 0.2.29 reads strictly
-(the check of the name of a new user, which writes no new form of a file, and the
-documentation are all that moved), so 0.2.29 reads every file this release
+.B "rollback 0.2.30"
+converts the two forms of a Junos block this release added (see below) and
+nothing else: this release changed no other stored file 0.2.30 reads strictly
+(the list of the targets, the note of
+.B "device config plan"
+that says a back\-out is not kept, the command a scope's nudge suggests and the
+documentation are all that moved), so 0.2.30 reads every file this release
 writes. It removes no key and no field (the file transfer settings of
+.IR console.yaml ,
+.B settings.file_transfer
+(0.2.30 has them), the limits of the stored reports, the settings
+.B reports.max_size
+and
+.B reports.max_count
+and a user's own limits, stay, and so do the break\-glass firewall and its setting, the
+email addresses, the SNMP credential files, the covered staging entries, the
+server name, the timing scale, the server address, the users' login to this
+server and an emergency lockdown, with or without enrolled hosts), leaves the
+per\-tier sudoers drop\-in (0.2.30 and this release write the same text), the
+pull records, every report in the users' homes, the PDF ones included, and the marker
+.I /var/lib/tacctl/pdf\-tools\-offered
+(the packages
+.B weasyprint
+and
+.B fonts\-dejavu\-core
+stay installed), takes no snapshot and needs no
+.B \-\-yes
+unless a block has one of those forms.
+It is refused only while a device's apply is not settled.
+.B \-\-hosts
+is accepted and does nothing. The command ends with the next step,
+.BR "tacctl upgrade \-\-branch 0.2.30" ,
+with no note to follow: the settings, the limits and the reports are 0.2.30's own.
+After the upgrade the note of
+.B "device config plan"
+and the nudge of a scope are those of 0.2.30; every user keeps the name it has,
+whatever it is.
+.IP
+The Junos blocks of this release, which every older release refuses: the
+.B policy\-options
+and
+.B firewall
+blocks (their names in
+.B blocks.<scope>.juniper
+and
+.B blocks_device.<device>.juniper
+are not blocks there) and an
+.B "add snmp community <string> clients <prefix> [restrict]"
+line of an
+.B snmp
+block. Every target but 0.2.3 converts them after the snapshot, with a warning
+(\c
+.B \-\-apply
+needs
+.BR \-\-yes ):
+the names
+.B policy\-options
+and
+.B firewall
+leave every list of
+.I tacctl.yaml
+(a list left empty is removed) and their files move out of the block store, each
+.B add
+line of an
+.B snmp
+block is written as a
+.B #
+comment (never as a
+.B set
+line, which would own the community and delete its other clients), and a block
+that states nothing else moves whole, with
+.B snmp
+out of its list. The original of each, whole, is kept in
+.I /etc/tacctl/blocks\-rolled\-back
+(0600; the next rollback uses
+.IR blocks\-rolled\-back\-2 ),
+which no release reads. Nothing is deleted from a device. The dry run names what
+stops being managed with each community string as
+.BR <secret:N> ,
+and names an
+.B add
+line over a community that another block states with
+.B set
+(the older plan lists that client as an extra of the community). After the
+upgrade to this release again,
+.B "tacctl scope block <scope> juniper set <block> \-\-file <original>"
+(or
+.BR "tacctl device block <device> set <block> \-\-file <original>" )
+puts a block back; the command is printed for each. The audit line names the
+counts
+.B block\-files=
+and
+.BR block\-lists= .
+An
+.B "absent snmp community <string> clients <prefix>"
+line is kept back like an
+.B add
+line (a
+.B #
+comment, never a
+.B set
+line), and the
+.B absent
+lines of a
+.B policy\-options
+block go with its file; no older release reads an
+.B absent
+line. The rollback changes no device, but the older release renders again, and
+its next plan types, a client that a scope's
+.B set
+states and an
+.B absent
+line of a device's block kept off that device: a warning of its own names each
+such line. Take the client out of the scope's block, or state the community
+whole in the device's, before the next plan there.
+.IP
+.B "rollback 0.2.29"
+converts nothing: 0.2.30 and this release changed no stored file 0.2.29 reads strictly
+(the check of the name of a new user, which writes no new form of a file, and the
+documentation are all that moved), so 0.2.29 reads every file they
+write. It removes no key and no field (the file transfer settings of
 .IR console.yaml ,
 .B settings.file_transfer
 (0.2.29 has them), the limits of the stored reports, the settings
@@ -724,7 +841,7 @@ and a user's own limits, stay, and so do the break\-glass firewall and its setti
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.29 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.29 to 0.2.30 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included, and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
 (the packages
@@ -749,7 +866,7 @@ or
 as they did; every user keeps the name it has, whatever it is.
 .IP
 .B "rollback 0.2.28"
-converts nothing: 0.2.29 and this release changed no stored file 0.2.28 reads strictly
+converts nothing: 0.2.29, 0.2.30 and this release changed no stored file 0.2.28 reads strictly
 (the mode a file uploaded through the console gets, the check of the name of a new user, a test and the
 documentation are all that moved), so 0.2.28 reads every file they
 write. It removes no key and no field (the file transfer settings of
@@ -763,7 +880,7 @@ and a user's own limits, stay, and so do the break\-glass firewall and its setti
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.28 to 0.2.29 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.28 to 0.2.30 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included, and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
 (the packages
@@ -791,7 +908,7 @@ as they did.
 .B "rollback 0.2.27"
 converts only the file transfer settings of
 .IR console.yaml :
-0.2.28 to 0.2.29 and this release changed no other stored file 0.2.27 reads strictly (how
+0.2.28 to 0.2.30 and this release changed no other stored file 0.2.27 reads strictly (how
 the answer of a Cisco IOS device to a long command is read, the mode of a file uploaded
 through the console, the check of the name of a new user, and the documentation, are all that moved), so 0.2.27 reads every other file
 they write. It removes no other key and no field (the limits of the stored reports, the
@@ -803,7 +920,7 @@ and a user's own limits, stay: 0.2.27 has them, and so do the break\-glass firew
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.27 to 0.2.29 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.27 to 0.2.30 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included (0.2.27
 has the format and reads them), and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
@@ -825,13 +942,13 @@ limits and the reports are 0.2.27's own.
 .B "rollback 0.2.26"
 converts only the file transfer settings of
 .IR console.yaml :
-0.2.27 to 0.2.29 and this release changed no other stored file 0.2.26 reads strictly (what
+0.2.27 to 0.2.30 and this release changed no other stored file 0.2.26 reads strictly (what
 the
 .B "show switch"
 reader accepts, what the reports of a user below the operator tier hold, the audit
 line of a prune of other users' reports, the PDF format of the reports and the offer
 of its tools, how the answer of a Cisco IOS device to a long command is read, the wording of two notes and the
-documentation are all that moved), so 0.2.26 reads every file 0.2.27 to 0.2.29 and this release
+documentation are all that moved), so 0.2.26 reads every file 0.2.27 to 0.2.30 and this release
 write. It removes no other key and no field (the limits of the stored reports, the
 settings
 .B reports.max_size
@@ -841,7 +958,7 @@ and a user's own limits, stay: 0.2.26 has them, and so do the break\-glass firew
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.26 to 0.2.29 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.26 to 0.2.30 and this release write the same text), the
 pull records and every report in the users' homes (0.2.26 reads them; a PDF one as text, see Rolling back in the upgrading page), takes the snapshot
 only when the file transfer settings are set and needs no
 .BR \-\-yes .
@@ -852,8 +969,8 @@ is accepted and does nothing. The command ends with the next step,
 with no note to follow but the one above when the settings were removed: the limits and the reports are 0.2.26's own.
 .IP
 .B "rollback 0.2.25"
-removes the limits of the stored reports of 0.2.26 to 0.2.29 and this release and converts nothing
-else but the file transfer settings of the console: 0.2.25 reads every other file 0.2.26 to 0.2.29 and this release write (the break\-glass
+removes the limits of the stored reports of 0.2.26 to 0.2.30 and this release and converts nothing
+else but the file transfer settings of the console: 0.2.25 reads every other file 0.2.26 to 0.2.30 and this release write (the break\-glass
 firewall and its setting, the email addresses, the SNMP credential files, the
 covered staging entries, the server name, the timing scale, the server address,
 the users' login to this server and an emergency lockdown, with or without
@@ -880,7 +997,7 @@ refuses without
 naming each user and the values (see below). The per\-tier sudoers drop\-in is
 rewritten, after
 .BR "visudo \-cf" ,
-with the text 0.2.25 wrote, the text of 0.2.26 to 0.2.29 and this release without the rows of
+with the text 0.2.25 wrote, the text of 0.2.26 to 0.2.30 and this release without the rows of
 .BR "device reports" ,
 when the file is exactly that text (no snapshot holds it; a file tacctl
 did not write is left). The
@@ -889,7 +1006,7 @@ of the pull records are left (0.2.25's decoder ignores the key), and so is every
 report in the users' homes: they are the users' own files, and 0.2.25 has no
 .B "device reports"
 verb to list or remove them. When the snapshot was taken, the next steps say
-that it holds the 0.2.29 state and is to be restored with 0.2.29 only, and what
+that it holds the 0.2.31 state and is to be restored with 0.2.31 only, and what
 0.2.25's restore refuses: a tacctl.yaml with a key it does not know when a
 setting was removed, a store.yaml with a field it does not know when only a
 user's own limit was, both when both were. The command ends
@@ -927,19 +1044,19 @@ is accepted and does nothing. The command ends with the next step,
 .B "rollback 0.2.23"
 converts no file but the key
 .B breakglass.firewall
-(0.2.24's) and the limits of the stored reports (0.2.26's; when either is set the snapshot is taken): 0.2.24 to 0.2.29 and this release changed no other stored file, so 0.2.23 reads every file they
+(0.2.24's) and the limits of the stored reports (0.2.26's; when either is set the snapshot is taken): 0.2.24 to 0.2.30 and this release changed no other stored file, so 0.2.23 reads every file they
 write (the email addresses, the SNMP credential files, the covered staging
 entries, the server name, the timing scale, the server address, the users' login
 to this server and an emergency lockdown, with or without enrolled hosts, all
 stay), the per\-tier sudoers drop\-in is put back as 0.2.23 wrote it
 (without the operator's
 .BR "log failures *" ;
-when it is exactly the text of 0.2.24 and 0.2.25, or the one 0.2.26 to 0.2.29 and this release write, it is rewritten, after
+when it is exactly the text of 0.2.24 and 0.2.25, or the one 0.2.26 to 0.2.30 and this release write, it is rewritten, after
 .BR "visudo \-cf" ,
 and any other file is left), no snapshot is taken for them and
 .B \-\-yes
 is never needed unless a user has an own limit of the stored reports. When the key was set the snapshot was taken, and the next steps
-say that it holds the 0.2.29 state and is to be restored with 0.2.29 only
+say that it holds the 0.2.31 state and is to be restored with 0.2.31 only
 (0.2.23's restore refuses its tacctl.yaml, which has the key). It is refused only while a device's apply is not settled.
 Every older target that rewrites that drop\-in recognises this release's text,
 0.2.25's and 0.2.23's as tacctl's own and puts back its own.
@@ -972,7 +1089,7 @@ converts nothing but the email addresses, the SNMP credential files, the covered
 with 0.2.22's: the engineer's rule of
 .B "device clone"
 is taken out; an edited drop\-in is left): 0.2.22
-reads every other file 0.2.23 to 0.2.29 and this release write, so the server name, the timing
+reads every other file 0.2.23 to 0.2.30 and this release write, so the server name, the timing
 scale, the server address, the users' login to this server and an emergency
 lockdown (of scopes with no enrolled host) stay. With no
 address in the store, no SNMP
@@ -1097,7 +1214,7 @@ An older release lints such a block as an error and plans nothing for the
 devices it reaches. The block files are not rewritten; take the statements
 out before the upgrade.
 .IP
-Every target before 0.2.20 (0.2.19 and older; 0.2.29 to 0.2.20 read it and leave it) removes the management filter mode of the scopes
+Every target before 0.2.20 (0.2.19 and older; 0.2.30 to 0.2.20 read it and leave it) removes the management filter mode of the scopes
 .RB ( scope_mgmt_acl.mode.\fIscope\fR ,
 only
 .B strict
@@ -1119,7 +1236,7 @@ or
 would put that filter back on a device that holds the strict one, without
 saying so. The rollback is not refused, and no device is contacted.
 .IP
-Every target but 0.2.29 to 0.2.20 (which read it) removes the required password change
+Every target but 0.2.30 to 0.2.20 (which read it) removes the required password change
 .RB ( password_change_required
 of a user in
 .IR store.yaml ,
@@ -6164,6 +6281,10 @@ Default
 .BR MGMT-ACL .
 Same character rules as
 .BR cisco-name .
+A name that a
+.B firewall
+block of a scope with no name of its own, or of a device of such a scope, already states terms of is refused:
+nothing is changed.
 Both overrides live under
 .B mgmt_acl.names.{cisco,juniper}
 in
@@ -7959,7 +8080,10 @@ when at least one device of the scope has a stored pull that
 would now change:
 .B "The configuration of devices in scope <name> would change: tacctl device config apply \-\-scope <name> \-\-check"
 (a caller who is not a superuser is pointed to
-.BR "device config plan \-\-scope" ).
+.BR "device config plan \-\-scope" ,
+and so is any caller when no Junos device of the scope would change, since
+.B "device config apply"
+writes to Junos devices only).
 It reads the stored pulls only: no login, no network, and nothing for a scope
 with no pulled device.
 .SS Top-level \fB(tacctl scope)\fR
@@ -8429,7 +8553,10 @@ falls back to the global; \fBclear\fR is the explicit way to revert.
 .RB ( "config mgmt-acl cisco-name / juniper-name" )
 -> shipped default (\fBVTY-ACL\fR for Cisco, \fBMGMT-ACL\fR for
 Junos). A name starts with a letter, then
-[A-Za-z0-9_-]; 1..63 chars.
+[A-Za-z0-9_-]; 1..63 chars. A Junos name that a
+.B firewall
+block of the scope, or of one of its devices, already states terms of is refused
+(nothing is changed).
 .IP \(bu 2
 .BR "mode " [ ssh-only | strict ]
 — the mode of the scope's Junos filter; it affects Junos devices only, and the
@@ -8804,9 +8931,11 @@ its structured settings, kept as a text file of its own and held to a grammar.
 The vendors with blocks are
 .B juniper
 (the blocks
-.B snmp
+.BR snmp ,
+.BR system ,
+.B policy\-options
 and
-.BR system )
+.BR firewall )
 and
 .B cisco
 (IOS and IOS\-XE: the blocks
@@ -9109,7 +9238,507 @@ scope's others stay; in the system block a single value is the device's and a
 list entry is added or, when it has the same value, replaced. The
 management filter's
 .B permit\-snmp
-term permits the resolved block's unrestricted IPv4 clients.
+term permits the resolved block's unrestricted IPv4 clients, those an
+.B add
+line states too.
+.PP
+A Junos
+.B snmp
+block, at the scope and at the device, may also hold
+.B "add snmp community <string> clients <prefix> [restrict]"
+lines (an IOS block does not take them). An
+.B add
+line states one client and does not own the community: the plan types
+.B "set snmp community <string> clients <prefix>"
+where the device lacks that client and deletes nothing of the community, and
+.B \-\-converge
+removes nothing of it.
+.B set
+keeps its meaning (the community is owned whole), and
+.B add
+and
+.B set
+of the same community in one file are an error that names both lines.
+.B add
+takes
+.B clients
+only, refuses
+.B /0
+and treats host bits as
+.B set
+does. An
+.B add
+over a scope's
+.B set
+adds the client to the owned set, an
+.B add
+over an
+.B add
+is the union, and a device's
+.B set
+replaces the scope's object whole, its
+.B add
+lines included. The plan holds a line back, with the reason and the way out,
+where the community has no client and no client list on the device (it is open
+to every address, and the first client would shut the other pollers out: state
+it with
+.BR set ,
+or add the client by hand), where it uses a
+.B client\-list\-name
+(add the address to that list; a
+.B policy\-options
+block does it when the list is a prefix list), where the device holds the same
+prefix with the other
+.B restrict
+setting, where the community has only
+.B restrict
+clients, where the community has no statement under it or only deactivated
+permit clients (open to every address), where a configuration group supplies
+the community or a statement of it, where the community, the client or the
+whole snmp hierarchy is deactivated, and where the pull
+was read with a login that sees secrets masked; other devices go on. A device
+that lacks the community gets it from the line, read\-only by the Junos
+default, with a warning in the plan. The back\-out deletes exactly the client
+entries the plan added from a community the device had, and the whole community
+when the plan created it. Community strings are marks everywhere, as for
+.BR set ;
+.B list
+and
+.B check
+count the communities the block owns and the ones it only adds to apart.
+.PP
+A Junos
+.B snmp
+block may also hold
+.B "absent snmp community <string> clients <prefix>"
+lines, the only way a block removes a client: the line says that one client
+must not be on the community, and
+.B "device config plan"
+and
+.B apply
+delete exactly that entry (the delete is typed after the additions), nothing
+else of the community. The line is not
+.BR delete ,
+which keeps its meaning (the community is not managed on that device), and
+.B \-\-converge
+deletes nothing. The same client in an
+.B absent
+line and in an
+.B add
+or
+.B set
+line of one block is an error, a device's
+.B absent
+wins over the scope's
+.B add
+and the reverse, and a whole community is never named by an
+.B absent
+line (delete it by hand). The plan refuses a removal, with the reason, on the
+device where it would leave the community with no permit client (a community
+with none answers every address; the clients the plan adds count, a
+.B client\-list\-name
+only when its list holds an address in force once the plan is typed, so not a
+list with no address, a deactivated entry, one the plan holds back or one that
+.B "\-\-section snmp"
+leaves out: the removal then waits for a plan made once the device has the
+entry), and holds it back, naming it and
+never typing it, where the pull cannot show the facts: a community or client
+that is deactivated (a client whose
+.B restrict
+flag alone is deactivated included) or that a configuration group supplies, a section the login
+cannot see, a pull read masked or made before the line was in the block, a
+doubtful empty read; other devices go on. The back\-out puts the client back
+with the
+.B restrict
+setting the pull showed, community strings are marks everywhere, and
+.B apply
+admits a delete only for exactly the entry the rendering requires absent.
+.PP
+The Junos
+.B policy\-options
+block holds the entries of the device's own prefix lists, so that one address
+can be added to a list on every Junos device of a scope: one statement,
+.BR "set policy\-options prefix\-list <name> <prefix>" ,
+per line, with
+.B #
+comment lines.
+A name is 1 to 64 letters, digits,
+.BR \- ,
+.B _
+and
+.BR . ;
+a prefix is an IPv4 or IPv6 address with its length and no host bit set.
+The check refuses, each with its line, a prefix with host bits, one with no
+length, the default routes
+.B 0.0.0.0/0
+and
+.BR ::/0 ,
+and any other
+.B policy\-options
+statement (a policy statement, a community, an as\-path), saying what the block
+takes. A
+.B "delete policy\-options prefix\-list <name> [<prefix>]"
+line of a device's block says the list or the entry is not managed on that
+device; the device's entries are added to the scope's, an exact duplicate being
+a note. A block that states an entry and deletes the same entry is an error, as
+is a scope's block that states a list and deletes the whole list; a device's
+whole\-list delete beside its own entries of that list leaves the scope's
+entries of it out and uses these. The list names are the owner's own and a block holds any number of lists:
+tacctl gives no name a meaning. Nothing in the block is secret. The block is additive and removes an entry only where an
+.B absent
+line asks for it (below):
+.B "device config plan"
+types the entries a device lacks and keeps, and lists, what the device holds
+beside; its back-out deletes the entries the plan added, one by one and never a
+whole list (a list the plan created may remain, empty, which a comment line
+says);
+.B \-\-converge
+deletes nothing of it; an entry deactivated on the device does not count as
+present, is not typed and is named in the plan. A pull records which lists it read: a list
+added to the block after it is named by
+.BR "device config plan" ,
+.B diff
+and
+.B "block check \-\-against"
+and left out of the compare, the plan and the back-out until the next pull, the
+lists that were read being planned as usual. It also records whether its login
+could see the hierarchy (its class has routing\-control; a local account of
+.B \-\-login
+is not known): a section read empty by a login that could not see it is
+withheld with that reason, nothing of it being compared, planned or backed out
+until a pull by a login that can, and one read empty by a pull that does not
+know is planned with a warning that names the doubt. A back\-out undoes the
+lines its plan typed and nothing else: a list not read or withheld is not in
+it, and a later plan from the same pull may have replaced it. Only
+.B "device config plan"
+keeps a back\-out: a device that
+.B "device config apply"
+changed and that was never planned has none; undo it with the device's own
+.B "show system commit"
+and
+.BR rollback ,
+or by typing the
+.B delete
+lines (a confirmed commit still pending is undone by the device when its window
+ends).
+.B "\-\-section policy\-options"
+takes the section alone in
+.BR "device config plan" ,
+.B diff
+and
+.BR apply ,
+and
+.B apply
+types only the
+.B set
+lines the rendering states and the
+.B delete
+of an entry an
+.B absent
+line requires absent.
+.PP
+A line
+.B "absent policy\-options prefix\-list <name> <prefix>"
+of the block says that one entry must not be on the list: the plan deletes
+exactly that entry, after the additions, and never a whole list (an
+.B absent
+line that names a list alone is an error that says to delete it by hand).
+.B delete
+keeps its meaning, the same entry in an
+.B absent
+line and in a
+.B set
+line of one block is an error, a device's block wins over the scope's both
+ways, and
+.B \-\-converge
+deletes nothing. The plan refuses the removal on the device where it would
+leave a list that statements of the configuration use, or may (they have its
+name as a word), with no entry, or where it is not proved that the firewall
+filters applied on the device let pass what must keep passing (the rule is below,
+at the
+.B firewall
+block): the login from the address
+tacctl reaches the device from (\c
+.BR \-\-from :
+tcp to ssh, to the registry's port when that is another, to the ports the
+device's own ssh and NETCONF services are set to and to NETCONF's port
+where it is used, the opening packet and those within the connection) and the
+answers of each authentication server, of the rendering and of the device's own
+configuration (tacplus from tcp port 49 or the port
+stated, radius from its udp ports), the mirror image for an
+output filter. A filter applied nowhere is named and not
+considered. A plan without
+.B \-\-from
+checks the servers only and says so; the plan of an apply, which has the
+address of its connection, does not type the removal without it. It
+holds the removal back, naming it and never typing it, where the pull cannot
+show the facts: a list the pull did not read, a section the login cannot see,
+an entry that a configuration group supplies, a deactivated entry, list or
+hierarchy, a pull read masked, a doubtful empty read, a record from before the
+line was in the block (pull again), or one that does not hold the references to
+the list; other devices go on. The back\-out puts the entry back with the
+flags the pull showed. The review and the plan show the removals under a
+heading of their own with their count,
+.B "\-\-section policy\-options"
+includes them, and
+.B "device config diff"
+shows
+.B "+ ... (required absent)"
+for an entry still on the device. To replace an address: add the new one, roll
+out, verify, then
+.B absent
+the old one and roll out, and drop the line once no device has it
+.RB ( "block check \-\-against" ,
+.BR "device config diff \-\-scope" ).
+A prefix list that a firewall term with a discard
+action reads blocks the address added to it: read the term's action first. The
+recipe is in the planning page, "Add a management address to every Junos
+device". An IOS scope or device has no such block: every verb that names it is
+refused before a file or
+.I tacctl.yaml
+is touched, and Tab and
+.B ?
+do not offer it for Cisco.
+.PP
+The Junos
+.B firewall
+block states terms of the owner's own firewall filters, so that one term can be
+put into the same filter on every Junos device of a scope:
+.BR "set firewall family inet|inet6 filter <filter> term <term> from <condition>" ,
+.BR "set firewall family inet|inet6 filter <filter> term <term> then <action>" ,
+and
+.B "insert firewall family <family> filter <filter> term <term> before|after term <other>"
+for the place of a new term, one statement per line, with
+.B #
+comment lines. The conditions are a closed table (addresses, prefixes and prefix
+lists, source, destination or either, with
+.BR except ;
+protocols, ports, source and destination ports with their
+.B \-except
+forms,
+.B tcp\-established
+and
+.BR tcp\-initial ),
+the action is one of
+.BR accept ,
+.BR discard ,
+.B reject
+or
+.BR "next term" ,
+with one
+.BR "count <name>" ,
+one
+.BR "policer <name>" ,
+.B log
+and
+.BR syslog .
+Two counters or two policers in one term are an error. Filter, term and list names are the owner's own choice, but the name of the
+management filter tacctl renders for the scope
+.RB ( MGMT-ACL ,
+or the scope's or the global
+.BR juniper-name ):
+.BR check ,
+.B set
+and
+.B edit
+refuse a block that states terms of a filter of that name, at a scope and at a device, and a
+store that has one already is not made unpullable by it: while the management filter is
+rendered, the block's statements of that filter are left out of the walkthrough, the comparison
+and every plan (the plan warns and names the filter, and
+.B list
+says so) and the block's other filters are planned. Any other
+statement is an error, and so is every
+.B interfaces
+statement: tacctl never attaches or detaches a filter, and no statement, flag or
+plan line does. The block only adds and changes terms. A term the device lacks
+is typed at the place its
+.B insert
+line says, and withheld, with the reason, where the block states no place or the
+term it names is not on the device. Where the device has the term, a different
+terminating action is the delete of the old one and the set of the new one in one
+commit, another
+.B count
+or
+.B policer
+name replaces the device's (a term holds one of each; the plan says so in a
+warning and the back\-out puts the old name back; checked on a vMX with Junos
+14.1R1.10 in a lab), and a match the block does not state stays (the term is narrower than the
+block reads, and the plan says so). Two statements are held back with their reason
+and typed nowhere: a match the block states without
+.B except
+where the device's term has it with
+.B except
+(a set of the same match does not take the flag off, so the line would change
+nothing, as a vMX with Junos 14.1R1.10 in a lab showed; delete it on the device, or state the match with
+.BR except ),
+and a
+.B policer
+beside a
+.B three\-color\-policer
+the device's term holds (a term takes one of the two: on a vMX with Junos
+14.1R1.10 in a lab a three\-color\-policer replaced a policer; the plan still types
+neither); the rest of the device's filters is kept and
+listed, and
+.B \-\-converge
+deletes nothing of it. A filter the device lacks is created whole, with the
+warning that it filters nothing until it is attached by hand. In one commit the
+prefix list entries come first, then the terms, then the
+.B insert
+lines, which the block may state in any order. A policer a term uses has to be on
+the device, as a list it reads has to be there or in the plan.
+.PP
+A change of a filter that is applied, or may be, is typed only when it is proved
+not to stop what must keep passing (the login from
+.B \-\-from
+and the answers of the authentication servers), and is withheld with the reason
+when it is not. The filters and the lists they read are judged as the pull
+recorded them against what the whole plan leaves (every typed line of the
+policy\-options and firewall sections together), in each place: the loopback, a
+management port,
+.BR irb ,
+a data interface, an input list, a filter nested in another
+.RB ( "term <t> filter <x>" ),
+a statement or a group that names the filter. It is proved when it can only widen
+what the filter accepts (new terms that state
+.BR "then accept" ,
+an entry added to a list that only accepting terms read, one taken from a list
+that only discarding terms read); or the traffic certainly does not match what
+changes; or the filter certainly accepts it afterwards; or, for the answers of
+a server only, the filter certainly did not accept them before and alone decides
+there. Never for the login: a login that works was let in, so a filter that
+alone decides on the loopback or a management port and does not accept the
+login from the
+.B \-\-from
+address (on any of its ports) means that the device sees the login from another
+address (a NAT, a VPN, a container). The plan then warns, judges the login for
+an address that is not known (what can only widen and what holds for every
+address is typed, the rest is held back with that reason) and says to plan with
+.BR "\-\-from <the address the device sees>" ;
+an apply, which takes the address of its own connection, holds back the same.
+The longest prefix that holds
+an address decides, over the prefixes and lists of a term together, with or
+without
+.BR except .
+What tacctl cannot tell counts against the change: a condition it does not model
+(a fragment, a tcp flag, an icmp type), the device's own address, a
+.B deactivate
+line it cannot place, an interface the login is not shown. An entry,
+a list or the hierarchy deactivated on the device counts as absent. A filter
+written in the older form
+.RB ( "firewall filter <name>" ,
+without the family) is read and not changed. Changes that cut the login off only
+together are held back together; otherwise the one that stands in the way is,
+and a term that would read a list nothing creates any longer goes with it. The plan
+warns for a new term after a catch\-all, for a filter attached nowhere, for
+ssh accepted from every address and where the read does not show which
+authentication servers the device uses, and
+.B apply
+without the address of the login
+withholds the change of an attached filter unless it can only widen. An entry added to a list that is used
+by more statements than a pull records is not typed, in a plan or an apply, as a
+removal is not. On every Junos plan, with or without
+.BR \-\-blocks ,
+an SNMP client of the rendering or of a block that the device will have after
+the plan (a community's clients and the entries of a client list a community
+names, not deactivated, not restricted) is warned of, naming the filter and the
+client, when an input filter on
+.B lo0
+or a management port certainly accepted udp port 161 from it and would not
+certainly after the plan, or when the plan adds the client and the filter does
+not certainly accept it; a client prefix is accepted only when every address of
+it is, a plan that touches neither the client nor the filter or its lists says
+nothing, and nothing is held back for SNMP. What a guard holds back is said: the report of a plan gives
+each statement not typed its reason (and the JSON has it as
+.BR held_back ,
+with what the login's class cannot see of the snmp, system and policy\-options
+sections),
+and the line of an apply says it per filter or list, the reason once, so a device
+with nothing typed is not read as already right. A pull recorded before the block was
+set says to pull again, and a filter the block names that the pull did not look
+at is held back as unread, not created whole. The back\-out deletes the terms the
+plan created and puts back the action and the order it replaced; a filter the
+plan created whole goes with one delete, after a comment line that says to look
+at it first (the delete takes every term added since, and the commit fails while
+the filter is attached to an interface).
+.B "\-\-section firewall"
+takes the section alone in
+.BR "device config plan" ,
+.B diff
+and
+.BR apply ;
+.B apply
+types only the lines the rendering states and the one delete of a terminating
+action it replaces. An
+.B absent
+line, the move of a term that stands on the device and
+.B "block adopt"
+of the block are not part of this release.
+.PP
+.B \-\-blocks
+of
+.BR "device config diff" ,
+.B plan
+and
+.B apply
+compares, plans and proves only the statements a scope's or a device's blocks
+state, in every section that has a block
+.RB ( snmp ,
+.BR system ,
+.BR policy\-options ,
+.BR firewall ;
+for Cisco
+.B snmp
+and
+.BR system ).
+What else tacctl renders (the
+.BR aaa ,
+.B roles
+and
+.B mgmt\-acl
+sections, tacctl's own SNMP community, client list, v3 users, location, contact
+and description) is neither planned nor proved, and is counted: a device that
+differs elsewhere stays different, and its line says
+.BR "blocks only: N other differences left" ;
+a device whose blocks are right prints
+.BR "no change; blocks only: N other differences left" ,
+and a section is missing only when a statement a block states is (a device with
+no snmp statement and no snmp block is ok there).
+The selection is made before any guard, so the lock\-out guards, the allow\-list,
+the shape, the back\-out and an apply's read\-back see exactly the statements
+that are typed. A community a block owns whole still loses what the block does
+not state, with the same warning. The management filter's
+.B permit\-snmp
+term carries the clients of an SNMP block too and is not a block statement: on a
+device that has the management filter, when the term would change and the plan
+types something of SNMP,
+.B \-\-blocks
+leaves it and warns, naming
+.BR "\-\-section mgmt\-acl" ,
+and an SNMP client that a filter of the device on
+.B lo0
+or a management port may turn away after the plan is warned of as without
+.BR \-\-blocks .
+The shape of a blocks\-only change is the hash of its own lines; the
+back\-out kept from it says it covers the blocks only, and
+.B "plan \-\-backout"
+prints it as such.
+.B \-\-section
+narrows the selection and must name a section with a block;
+.B \-\-differs
+with it selects the devices whose blocks differ, and keeps one whose block the
+pull has not read whole (a block set, or a list or a filter added, after the
+pull: the plan says to pull). It is refused with
+.BR \-\-converge ,
+with
+.B \-\-backout
+and for a WTI unit; Cisco devices are planned and compared, and
+.B apply
+stays refused for them. After a block is set, edited, adopted or removed, the
+line that says what the devices need names this form of the check
+.RB ( "apply \-\-check \-\-blocks"
+for Junos,
+.B "plan \-\-blocks"
+for Cisco).
 .TP
 .BI "scope block " scope " cisco|juniper list"
 The blocks of the scope: for each, whether it is in force, has no file, or is a
@@ -9228,7 +9857,11 @@ files included, is removed afterwards on every path, a stop signal included.
 The seed is the file in force; for a
 block that does not exist, the grammar of the block and an example, all as
 .B #
-lines, and for a device's new block the scope's objects as
+lines (the example of an
+.B snmp
+block names its community strings and trap group
+.BR change\-me\-... :
+replace them, a community string is a secret), and for a device's new block the scope's objects as
 .B "# set ..."
 lines to remove the
 .B "# "
@@ -9271,8 +9904,10 @@ Read the registered
 of the scope (of the vendor of the block) live, with the caller's login, for its
 statements of the hierarchy the block is for
 .RB ( "show configuration snmp | display set" ,
-or
-.BR system ;
+.BR system ,
+or, taking the prefix\-list entries only and naming every other statement as
+left out,
+.BR "policy\-options" ;
 for an IOS device
 .BR "show running\-config | include ^snmp\-server" ,
 then
@@ -9853,7 +10488,9 @@ has config
 .B differs
 and
 .BR differs_in ,
-the sections that differ;
+the sections that differ (a block the last pull has not read counts:
+see
+.BR "device config list" );
 .B \-\-stale
 lists the devices whose last sighting is older than
 .BR stale\-days ,
@@ -11420,7 +12057,10 @@ and
 .B check \-\-against
 plans this device itself. A device in no scope, an enrolled host and a device
 that is neither a Junos nor an IOS device have no blocks; a device that has left
-every scope can still have its blocks removed.
+every scope can still have its blocks removed. The
+.B policy\-options
+block is a Junos block: an IOS device refuses the name before anything is
+written, and its entries are added to the scope's.
 .B "show \-\-effective"
 prints the block as it is rendered for the device, the scope's with the
 device's laid over it, with a comment for each object saying which block it is
@@ -12509,7 +13149,7 @@ Print the differences after the summary.
 .RE
 .\" END GENERATED: command device config pull
 .TP
-.BI "device config diff " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-exit\-code ] [ \-\-json ]"
+.BI "device config diff " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-blocks ] [ \-\-exit\-code ] [ \-\-json ]"
 Compare the managed sections of the last pull of each device with the
 statements tacctl renders for it now. The sections are
 .BR aaa ,
@@ -12709,6 +13349,45 @@ and the state of
 are the pull's record and follow the next pull of the device;
 .B \-\-differs
 recomputes at once.
+A device whose last pull has not read a block of its scope is not known to agree
+with what tacctl renders, so it is
+.B differs
+in
+.BR "device config list" ,
+.BR "device list \-\-differs" ,
+the config report and
+.B \-\-differs
+and
+.B \-\-stale
+of
+.BR pull ,
+.BR diff ,
+.B plan
+and
+.BR apply ,
+with and without
+.BR \-\-blocks :
+a block set after the pull, a prefix list or a firewall filter the block gained
+since, or a
+.B policy\-options
+hierarchy the login of the pull could not see (its class lacks
+.BR routing\-control ,
+so the section was read empty). The detail says which section and why
+.RB ( "policy\-options (not read)" ,
+.BR "policy\-options (not visible)" ;
+.B \-\-json
+has
+.B unread_in
+as well as
+.BR differs_in ).
+A pull settles
+.BR "not read" ;
+only a pull by a login that sees the hierarchy settles
+.BR "not visible" ,
+so
+.B "apply \-\-pull \-\-differs"
+does not count it as a difference after its own pull (it would select the device
+for ever) and lists the device as one that could not be compared after the pull.
 The statements are still listed, as
 .B +
 lines, with the note
@@ -12743,7 +13422,12 @@ or
 .B mgmt\-acl
 is a finding about who can log in and the section
 .BR differs ,
-as does a deactivated statement, a statement under a community of a record
+as does a deactivated statement (one
+.B "deactivate snmp"
+over the whole hierarchy included, where tacctl renders SNMP for the device: the
+plan types nothing for it and says to type
+.B "activate snmp"
+yourself), a statement under a community of a record
 with bare labels, and a statement of the rendered community itself (a stray
 .B clients
 entry, which the plan deletes under the community's real name).
@@ -12885,7 +13569,10 @@ The address this server reaches the devices from (with \-\-pull; not stored).
 Read the devices first (takes the pull options).
 .TP
 \fB\-\-section\fR \fI<list>\fR
-Only these sections: aaa, roles, mgmt\-acl, snmp, system, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
+Only these sections: aaa, roles, mgmt\-acl, snmp, system, policy\-options, firewall, netconf, breakglass (a WTI unit has aaa, mgmt\-acl, snmp and breakglass).
+.TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
 .TP
 \fB\-\-json\fR
 (pull, diff, plan, list) Print JSON (a pull: one line per device, then the summary).
@@ -12895,7 +13582,7 @@ Exit 2 when a device differs (and none failed).
 .RE
 .\" END GENERATED: command device config diff
 .TP
-.BI "device config plan " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-converge ] [ \-\-secrets | \-\-no\-secrets ] [ \-\-plain | \-\-json | \-\-backout ] [ \-\-out " file " | \-\-out\-dir " dir " ] [ \-\-force ] [ \-\-from " address " ] [ \-\-restore\-point[=" fs "] ] [ \-\-exit\-code ]"
+.BI "device config plan " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor " vendor " | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-pull [ \-\-login " local-user " ] ] [ \-\-section " list " ] [ \-\-blocks ] [ \-\-converge ] [ \-\-secrets | \-\-no\-secrets ] [ \-\-plain | \-\-json | \-\-backout ] [ \-\-out " file " | \-\-out\-dir " dir " ] [ \-\-force ] [ \-\-from " address " ] [ \-\-restore\-point[=" fs "] ] [ \-\-exit\-code ]"
 Print, for each device, what to paste to make it match what tacctl renders,
 from its last pull. It reads no device unless
 .B \-\-pull
@@ -13139,12 +13826,26 @@ and
 .B \-\-backout
 prints the kept one whenever one exists, with a first comment line that names
 the sections and the pull, and prints it even when the plan itself cannot be
-made (a stale record), with one line on standard error. A narrower plan from
-the same pull does not replace it; a later plan with changes does, and the
-report then says
-.BR "this plan replaces the kept back\-out of the plan from the pull of <time> (UTC); print it first with 'tacctl device config plan <name> \-\-backout'" ;
+made (a stale record), with one line on standard error. A later plan from the
+same pull whose back\-out lines the kept one all holds (a narrower plan:
+.B plan <name>
+then
+.BR "plan <name> \-\-section snmp" )
+does not replace it; the lines are compared, never the names of the sections,
+so a block edited between two plans gets its own back\-out. Any other later
+plan with changes replaces it, and the report then says
+.BR "this plan replaced the kept back\-out of the plan from the pull of <time> (UTC), of <sections>: if that plan was pasted and not undone, its back\-out is no longer kept; use the device's own rollback"
+when the kept one was of another pull or holds a line the new one lacks;
 a plan with changes and no line tacctl can type to undo them removes it and
-says so; a plan with nothing to paste leaves it. For a device whose address
+says so; a plan whose back\-out lines all hold a secret (a Junos plan whose only
+change is a client of an snmp block's community) has a back\-out and keeps
+none, since tacctl stores no secret: its text says that tacctl does not keep
+it, the report says
+.BR "the back\-out of this plan is not kept: its lines hold a secret and tacctl stores none. Print it before the next pull: tacctl device config plan <name> \-\-backout" ,
+and the one kept from an earlier plan is removed, with a warning, so that
+.B \-\-backout
+prints this plan's, computed from the pull (print it before the next pull); a
+plan with nothing to paste leaves it. For a device whose address
 changed since the plan it says
 .B "nothing to back out: the kept back\-out is for another device address"
 (exit 0); with none kept it is computed from the pull, and with no plan to
@@ -13573,6 +14274,9 @@ Read the devices first (takes the pull options); the plan is made from that pull
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system (the report still names the others).
 .TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
+.TP
 \fB\-\-converge\fR
 Add the cleanup of a device with nothing else to paste: the region that removes the old servers and the like (a device with a first region gets that and a line to plan again after the paste; a WTI unit: the read/write community and the other protocol's switch).
 .TP
@@ -13611,7 +14315,7 @@ Exit 2 when a device needs a change (and none could not be planned).
 .RE
 .\" END GENERATED: command device config plan
 .TP
-.BI "device config apply " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor juniper | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-check ] [ \-\-confirmed ] [ \-\-max " n " ] [ \-\-pause " seconds " ] [ \-\-hold ] [ \-\-no\-canary ] [ \-\-section " list " ] [ \-\-pull ] [ \-\-transport " auto | cli | netconf " ] [ \-\-concurrency " n " ] [ \-\-timeout " seconds " ] [ \-\-max\-failures " n " ] [ \-\-server " address " ] [ \-\-source " address " ] [ \-\-exit\-code ] [ \-\-json ] [ \-\-yes ]"
+.BI "device config apply " "name[,name...] | \-\-all | \-\-scope " scope " | \-\-vendor juniper | \-\-stale | \-\-differs | \-\-name " text " | \-\-ip " addr|cidr|text " [ \-\-check ] [ \-\-confirmed ] [ \-\-max " n " ] [ \-\-pause " seconds " ] [ \-\-hold ] [ \-\-no\-canary ] [ \-\-section " list " ] [ \-\-blocks ] [ \-\-pull ] [ \-\-transport " auto | cli | netconf " ] [ \-\-concurrency " n " ] [ \-\-timeout " seconds " ] [ \-\-max\-failures " n " ] [ \-\-server " address " ] [ \-\-source " address " ] [ \-\-exit\-code ] [ \-\-json ] [ \-\-yes ]"
 Write the plan to Junos devices: what
 .B "device config plan"
 would have a person paste, typed by tacctl, under a confirmed commit and
@@ -13947,7 +14651,10 @@ ends the run with nothing checked. Then
 and
 .B \-\-differs
 select from the records the pull has just written
-.RB ( "skipped <n> (<names>): pulled, and the fresh pull matches what tacctl renders" ;
+.RB ( "skipped <n> (<names>): pulled, and the fresh pull matches what tacctl renders"
+(with
+.BR \-\-blocks :
+.IR "the blocks of the fresh pull match what tacctl renders" ) ;
 JSON
 .BR left_out.match_after_pull ;
 a device that cannot be compared is
@@ -14000,6 +14707,24 @@ its registered name or hostname fails
 .RB ( "calls itself" ),
 another editor's staged or open configuration fails it
 .RB ( "other editors or staged changes" ).
+.PP
+A device whose plan held statements back says so on its line, after what the line
+says
+.RB ( "no change; held back, not typed:" " or " "checked: ...; held back, not typed:" ),
+per filter or list of the policy\-options and firewall blocks and for the clients
+the add and absent lines of the snmp block name, the reason once and
+each statement named (a community string as its mark), in the check, the review
+and the apply. The summary counts
+them beside the words
+.RB ( "1 no change, 1 with changes held back" ;
+JSON
+.BR held_back ,
+in the summary and in the device's object, with
+.BR subject ,
+.B why
+and
+.BR statements ).
+Holding back changes no exit status.
 .PP
 The first Ctrl\-C starts no more devices and lets the running one finish, the
 second cancels: before the commit the candidate is discarded, after it the
@@ -14110,6 +14835,9 @@ Start a shape's devices together, not its first one (the canary) alone.
 .TP
 \fB\-\-section\fR \fI<list>\fR
 Only these sections: aaa, roles, mgmt\-acl, snmp, system.
+.TP
+\fB\-\-blocks\fR
+Only the blocks' statements; nothing else is planned or proved.
 .TP
 \fB\-\-pull\fR
 Read the devices first, as 'device config pull' does (over device.config.transport), with the same password; a device whose pull fails is not checked, and \-\-stale and \-\-differs select from the fresh records.
@@ -18723,11 +19451,11 @@ list of name:role entries, role one of admin, operator, readonly, at most 16. De
 The break-glass local users the scope's device configurations create. Only the names and roles are kept; no credential is stored. Set with \fBtacctl scope breakglass\fR.
 .TP
 .B blocks.<scope>.<vendor>
-non\-empty list of block names (snmp, system). Default: none (unset).
+non\-empty list of block names (snmp, system, policy\-options, firewall). Default: none (unset).
 The configuration blocks in force for the scope and vendor (cisco or juniper), a list of snmp and system; a file under the blocks directory that this list does not name is ignored. Set with \fBtacctl scope block\fR.
 .TP
 .B blocks_device.<device>.<vendor>
-non\-empty list of block names (snmp, system). Default: none (unset).
+non\-empty list of block names (snmp, system, policy\-options, firewall). Default: none (unset).
 The configuration blocks in force for one device and vendor (cisco or juniper), a list of snmp and system; the device's lower case name is written with every '.' as '~' (jsw1~lab~example~net), and a file under the blocks directory that this list does not name is ignored. Set with \fBtacctl device block\fR.
 .TP
 .B snmp_scope.<scope>.version
@@ -19966,6 +20694,18 @@ Enable passwordless invocation for members of the adm group:
 .TP
 Print client-side bcrypt generation instructions to share with a user:
 .B tacctl hash commands
+.TP
+Add a poller network to the SNMP access of the Junos devices of a scope: its list entry, the filter term that reads it, the community client; the plan, the check and the apply carry the statements of the three blocks and nothing else (\fB\-\-blocks\fR), the lock\-out guard types only what it has proved safe, and the filter is attached by hand (docs/devices/junos\-management\-access.md):
+.nf
+.B "  tacctl scope block lab juniper edit policy-options"
+.B "  tacctl scope block lab juniper edit firewall"
+.B "  tacctl scope block lab juniper edit snmp"
+.B "  tacctl device config pull --scope lab"
+.B "  tacctl device config plan jsw1 --blocks --from 192.0.2.10"
+.B "  tacctl device config apply --scope lab --blocks --check"
+.B "  tacctl device config apply jsw1 --blocks"
+.B "  tacctl device config apply --scope lab --blocks --confirmed --yes --max 20"
+.fi
 .SH NOTES
 .B IPv4 only by default.
 The TACACS+ listener runs with

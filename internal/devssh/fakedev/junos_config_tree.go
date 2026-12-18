@@ -224,6 +224,9 @@ var jSingleKeys = []string{
 	"system login class * idle-timeout",
 	"snmp community * authorization", "snmp community * client-list-name",
 	"snmp trap-group * version",
+	// a term's actions: a second count or policer replaces the first (checked on a
+	// vMX with Junos 14.1R1.10 in a lab)
+	"firewall family * filter * term * then count", "firewall family * filter * term * then policer",
 	"system host-name", "system accounting destination tacplus server * secret",
 	"system login message", "system domain-name", "system time-zone", "system login idle-timeout",
 	"system ntp boot-server", "system ntp source-address",

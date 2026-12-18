@@ -52,8 +52,9 @@ func junosRows(section string, exp devices.Section) []*jrow {
 		// A statement of a configuration block is for the rows of blocks, one
 		// of the structured settings for the others.
 		fromBlock := i < len(exp.Block) && exp.Block[i]
+		added := i < len(exp.Added) && exp.Added[i]
 		for _, r := range rows {
-			if r.Block != fromBlock {
+			if r.Block != fromBlock || r.Added != added {
 				continue
 			}
 			name, at, ok := matchPrefix(r.pat, t)
@@ -98,6 +99,7 @@ func rowOf(rows []*jrow, path []string) (*jrow, string) {
 const (
 	rowCommunity      = "junos.snmp.community"
 	rowBlockCommunity = "junos.snmp.block-community"
+	rowAddedClient    = "junos.snmp.added-client"
 	rowTrapGroup      = "junos.snmp.trap-group"
 )
 
@@ -108,6 +110,9 @@ const (
 func rowFor(rows []*jrow, path []string, byLabel map[string]string) (*jrow, string) {
 	r, name := rowOf(rows, path)
 	if r != nil && r.ID == rowCommunity {
+		if a := findRowByID(rows, rowAddedClient); a != nil && a.names[byLabel[name]] {
+			return a, name
+		}
 		if b := findRowByID(rows, rowBlockCommunity); b != nil && b.names[byLabel[name]] {
 			return b, name
 		}
@@ -176,6 +181,9 @@ type jl struct {
 	secret bool
 	path   []string
 	deact  bool
+	// required marks a device statement the rendering requires to be absent
+	// (an 'absent' line of a block).
+	required bool
 }
 
 func parseJunosLines(r devconf.SectionResult) []jl {
@@ -185,7 +193,7 @@ func parseJunosLines(r devconf.SectionResult) []jl {
 			continue
 		}
 		stem := stemOf(l)
-		x := jl{op: l.Op, stem: stem, secret: l.Secret}
+		x := jl{op: l.Op, stem: stem, secret: l.Secret, required: l.Required}
 		rest := stem
 		switch {
 		case strings.HasPrefix(stem, "set "):
@@ -230,6 +238,9 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			hiddenRules[rule.Prefix] = rule
 			if x.op == devconf.OpMissing || x.op == devconf.OpExtra {
 				o.withheld = append(o.withheld, displayStem(x))
+				if heldSections[name] {
+					o.held = addHeld(o.held, sectionSubject(name), cls.hiddenWhy(rule), heldStatement(x))
+				}
 			}
 			continue
 		}
@@ -298,6 +309,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 	// sets, whether the set carries the restrict flag.
 	entryRestrict := map[string]bool{}
 	var kept []Kept
+	warnedAdd := map[string]bool{}
 	var deacts []jl
 	keepStem := func(stem, note string) {
 		kept = append(kept, Kept{Section: name, Text: stem, Note: note})
@@ -330,7 +342,29 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			if inOrder && orderTouched {
 				continue
 			}
+			if name == devconf.SectionPolicyOptions && deactivatedOver(live, x.path) {
+				// the device holds the entry, deactivated: a set does not make
+				// it live (the comparison reads it as missing because it is
+				// not in force), so nothing is typed and the person is told
+				o.withheld = append(o.withheld, deactivatedWithheldPrefix+x.stem)
+				o.held = addHeld(o.held, listSubjectOf(x.stem), heldWhy(deactivatedWithheldPrefix), x.stem)
+				continue
+			}
 			row, _ := rowFor(rows, x.path, communityOf)
+			if row != nil && row.ID == rowAddedClient {
+				// a client an add line states: typed where the device has the community
+				// and can take it, or creates it, else held back and said so
+				prefix, why := p.addedClient(live, x)
+				if why != "" && !warnedAdd[x.path[2]+prefix] {
+					warnedAdd[x.path[2]+prefix] = true
+					o.warnings = append(o.warnings, why)
+				}
+				if prefix != "" {
+					o.withheld = append(o.withheld, prefix+x.stem)
+					o.held = addHeld(o.held, snmpHeldSubject, heldWhy(prefix), x.stem)
+					continue
+				}
+			}
 			fire(row)
 			if isBareNTPServer(x.path) && missingOptionOf(live, x.path) {
 				// the server is created by the statement of its option: its
@@ -375,8 +409,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			if !x.secret {
 				continue
 			}
-			if p.opt.Secrets && (!inOrder || !orderTouched) {
-				row, _ := rowFor(rows, x.path, communityOf)
+			if row, _ := rowFor(rows, x.path, communityOf); p.opt.Secrets && (!inOrder || !orderTouched) && (row == nil || row.ID != rowAddedClient) {
 				fire(row)
 				sets = append(sets, p.junosSetLine(x, rawFor[i]))
 				setKeyOf = append(setKeyOf, "")
@@ -424,9 +457,16 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		}
 	}
 
+	// The entries the block requires to be absent (D337): their deletes, or the
+	// reason there is none, and nothing else of them is an extra.
+	rem := p.junosRemovals(name, exp, r, live, sets)
+	o.warnings = append(o.warnings, rem.warnings...)
+	o.withheld = append(o.withheld, rem.withheld...)
+	o.held = append(o.held, rem.held...)
+
 	// Extras.
 	for _, x := range live {
-		if x.op != devconf.OpExtra {
+		if x.op != devconf.OpExtra || x.required {
 			continue
 		}
 		if x.deact {
@@ -609,6 +649,10 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			}
 			keepStem(x.stem, "")
 		case ModeList, ModeAdditive:
+			if row.ID == rowAddedClient {
+				keepStem(x.stem, addedCommunityKept)
+				continue
+			}
 			keepStem(x.stem, "")
 		}
 	}
@@ -628,7 +672,7 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		if covered {
 			continue
 		}
-		if p.renderedPrefix(exp, x.path) {
+		if p.renderedPrefix(exp, x.path) || len(x.path) >= 3 && x.path[0] == "snmp" && x.path[1] == "community" && p.addedLabel(x.path[2]) {
 			act := "activate " + joinTokens(x.path)
 			o.warnings = append(o.warnings, "'"+strings.TrimPrefix(x.stem, "deactivate ")+"' is deactivated on the device, so tacctl's statement is not live: type '"+act+"' yourself, it is never part of the block")
 			keepStem(x.stem, "deactivated; to make it live type: "+act)
@@ -697,9 +741,15 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 			}
 		}
 	}
+	// an entry added to a list that a filter reads may cut a login off
+	sets = p.guardAdditions(name, sets, &o)
 	o.lines = append(o.lines, orderLines...)
 	o.lines = append(o.lines, sets...)
 	o.lines = append(o.lines, deletes...)
+	o.lines = append(o.lines, rem.lines...)
+	if len(rem.lines) > 0 {
+		o.why = appendNew(o.why, "the entries the absent lines of the "+p.blocksWords(name)+" require absent (one entry each, deleted under guards; never a whole list or community)")
+	}
 	o.lines = append(o.lines, inserts...)
 	o.kept = kept
 	for _, row := range rows {
@@ -710,6 +760,18 @@ func (p *planner) junosSection(name string, r devconf.SectionResult) secOut {
 		}
 	}
 	return o
+}
+
+// deactivatedWithheldPrefix marks a Delta.Withheld entry as a statement the
+// device holds deactivated: it is not typed, and the entry says so.
+const deactivatedWithheldPrefix = "deactivated on the device, not typed (a set does not make it live): "
+
+// deactivatedOver reports whether a statement of the comparison is a
+// 'deactivate' of the path or of a hierarchy above it.
+func deactivatedOver(ls []jl, path []string) bool {
+	return slices.ContainsFunc(ls, func(x jl) bool {
+		return x.deact && x.op == devconf.OpExtra && len(x.path) <= len(path) && slices.Equal(x.path, path[:len(x.path)])
+	})
 }
 
 // blockScope names the scope whose block a row's reason speaks of.
@@ -880,6 +942,11 @@ func (p *planner) renderedTerm(exp devices.Section, filter, term string) bool {
 // termOrder lists a filter's terms in the order their statements first
 // appear.
 func termOrder(stmts []string, filter string, set bool) []string {
+	return termOrderIn(stmts, "", filter, set)
+}
+
+// termOrderIn is termOrder for the filter of one family ("" for either).
+func termOrderIn(stmts []string, family, filter string, set bool) []string {
 	var out []string
 	for _, s := range stmts {
 		t := splitTokens(s)
@@ -891,7 +958,7 @@ func termOrder(stmts []string, filter string, set bool) []string {
 			}
 			t = t[1:]
 		}
-		if len(t) >= 7 && t[0] == "firewall" && t[1] == "family" && t[3] == "filter" && t[4] == filter && t[5] == "term" {
+		if len(t) >= 7 && t[0] == "firewall" && t[1] == "family" && (family == "" || t[2] == family) && t[3] == "filter" && t[4] == filter && t[5] == "term" {
 			if !slices.Contains(out, t[6]) {
 				out = append(out, t[6])
 			}

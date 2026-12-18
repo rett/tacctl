@@ -915,7 +915,7 @@ func CheckSystem(b *SystemBlock, layer Layer) []Finding {
 		}
 	}
 	for _, d := range b.NotManaged {
-		add(d.Line, SevNote, "a delete line: what it names is not managed on this device; it is kept and never rendered")
+		add(d.Line, SevNote, "a delete line: what it names is not managed on this device, and the layers below this block lose it; the line is kept and never rendered, and a statement of this block that states the same object is rendered all the same")
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
@@ -1234,7 +1234,7 @@ func (b *SystemBlock) String(elided bool) string {
 // --- dispatch by block name -------------------------------------------------
 
 // Doc is what the grammars of the blocks have in common: *SNMPBlock,
-// *SystemBlock, *IOSSNMPBlock and *IOSSystemBlock.
+// *SystemBlock, *PolicyOptionsBlock, *FirewallBlock, *IOSSNMPBlock and *IOSSystemBlock.
 type Doc interface {
 	Empty() bool
 	String(elided bool) string
@@ -1243,9 +1243,10 @@ type Doc interface {
 	Shown() string
 }
 
-// LintBlock is Lint or LintSystem by the name of the block (BlockSNMP,
-// BlockSystem), the Junos grammars; a name that has no grammar is an error.
-// The Doc is *SNMPBlock or *SystemBlock.
+// LintBlock is Lint, LintSystem or LintPolicyOptions by the name of the block
+// (BlockSNMP, BlockSystem, BlockPolicyOptions), the Junos grammars; a name
+// that has no grammar is an error. The Doc is *SNMPBlock, *SystemBlock or
+// *PolicyOptionsBlock.
 func LintBlock(block, text string, layer Layer) (Doc, []Finding, error) {
 	switch block {
 	case BlockSNMP:
@@ -1254,8 +1255,14 @@ func LintBlock(block, text string, layer Layer) (Doc, []Finding, error) {
 	case BlockSystem:
 		b, fs := LintSystem(text, layer)
 		return b, fs, nil
+	case BlockPolicyOptions:
+		b, fs := LintPolicyOptions(text, layer)
+		return b, fs, nil
+	case BlockFirewall:
+		b, fs := LintFirewall(text, layer)
+		return b, fs, nil
 	}
-	return nil, nil, fail("Unknown block '" + block + "' (one of: " + strings.Join(KnownBlocks, ", ") + ").")
+	return nil, nil, fail("Unknown block '" + block + "' (one of: " + strings.Join(KnownBlocksFor(VendorJuniper), ", ") + ").")
 }
 
 // StatementsOf is the rendered 'set' lines of a block of either grammar.
@@ -1265,6 +1272,10 @@ func StatementsOf(d Doc) []string {
 		return Statements(b)
 	case *SystemBlock:
 		return SystemStatements(b)
+	case *PolicyOptionsBlock:
+		return PolicyOptionsStatements(b)
+	case *FirewallBlock:
+		return FirewallStatements(b)
 	case *IOSSNMPBlock:
 		return IOSSNMPStatements(b)
 	case *IOSSystemBlock:

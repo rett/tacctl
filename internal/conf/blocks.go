@@ -161,9 +161,10 @@ func blockListProblem(path string, value any) string {
 	if !slices.Contains(blocks.Vendors, vendor) {
 		return "must be one of the vendors " + strings.Join(blocks.Vendors, ", ") + " (" + which + ")"
 	}
+	known := blocks.KnownBlocksFor(vendor)
 	items, isList := py.List(value)
 	if !isList || len(items) == 0 {
-		return "must be a non-empty list of block names (" + strings.Join(blocks.KnownBlocks, ", ") + ")"
+		return "must be a non-empty list of block names (" + strings.Join(known, ", ") + ")"
 	}
 	var seen []string
 	for i, item := range items {
@@ -171,8 +172,8 @@ func blockListProblem(path string, value any) string {
 		if !isStr {
 			return fmt.Sprintf("element %d: must be a string", i)
 		}
-		if !slices.Contains(blocks.KnownBlocks, s) {
-			return fmt.Sprintf("element %d: %s is not a block (one of: %s)", i, py.ReprString(s), strings.Join(blocks.KnownBlocks, ", "))
+		if !slices.Contains(known, s) {
+			return fmt.Sprintf("element %d: %s is not a block (one of: %s)", i, py.ReprString(s), strings.Join(known, ", "))
 		}
 		if slices.Contains(seen, s) {
 			return fmt.Sprintf("element %d: %s is listed twice", i, py.ReprString(s))

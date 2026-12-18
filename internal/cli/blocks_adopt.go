@@ -3,7 +3,7 @@ package cli
 // 'adopt' of the configuration blocks (0.2.7, docs/plans/0.2.7-blocks-plan.md
 // B6): a device's own statements of the hierarchy a block is for, read
 // live with the caller's login and opened in the editor as the draft to
-// prune (a Junos device's snmp or system hierarchy, an IOS device's
+// prune (a Junos device's snmp, system or policy-options hierarchy, an IOS device's
 // 'snmp-server' lines and the access lists its communities name).
 //
 //	tacctl scope block <scope> cisco|juniper adopt <device> <block>
@@ -14,7 +14,7 @@ package cli
 // device, one login. Nothing of the device's text is stored: it exists in
 // memory and in the editor's private copy, which is removed afterwards. What
 // the draft holds and leaves out is internal/blocks' (AdoptSNMP,
-// AdoptSystem, AdoptIOSSNMP); the flow after the editor is edit's
+// AdoptSystem, AdoptIOSSNMP, AdoptPolicyOptions); the flow after the editor is edit's
 // (editFlow).
 
 import (
@@ -35,8 +35,13 @@ import (
 // hierarchyOf is the hierarchy of the device's configuration a block is
 // read from.
 func hierarchyOf(block string) string {
-	if block == blocks.BlockSystem {
+	switch block {
+	case blocks.BlockSystem:
 		return "system"
+	case blocks.BlockPolicyOptions:
+		return "policy-options"
+	case blocks.BlockFirewall:
+		return "firewall"
 	}
 	return "snmp"
 }
@@ -141,6 +146,11 @@ func readHierarchyText(ctx context.Context, c *devssh.Client, vendor, hierarchy,
 func (c *blockCtx) adopt(block, device string, p Parsed) error {
 	inv := c.inv
 	a := inv.app
+	if block == blocks.BlockFirewall {
+		// the terms of a filter are the owner's own and written by hand: a
+		// read of the device's filters is not a draft of what tacctl should add
+		return inv.usageErr("The firewall block cannot be adopted: a filter's terms are written with 'edit', one at a time. Nothing was changed.")
+	}
 	if err := c.requireSuperuser("adopt"); err != nil {
 		return err
 	}
@@ -162,6 +172,7 @@ func (c *blockCtx) adopt(block, device string, p Parsed) error {
 	var sameSys *blocks.SystemBlock
 	var sameIOS *blocks.IOSSNMPBlock
 	var sameIOSSys *blocks.IOSSystemBlock
+	var samePO *blocks.PolicyOptionsBlock
 	if cur.exists {
 		doc, fs, err := blocks.LintFor(c.vendor, block, string(cur.text), c.layer())
 		if err != nil {
@@ -175,12 +186,14 @@ func (c *blockCtx) adopt(block, device string, p Parsed) error {
 		sameSys, _ = doc.(*blocks.SystemBlock)
 		sameIOS, _ = doc.(*blocks.IOSSNMPBlock)
 		sameIOSSys, _ = doc.(*blocks.IOSSystemBlock)
+		samePO, _ = doc.(*blocks.PolicyOptionsBlock)
 	}
 	// The layer beneath: a device's draft is the exceptions to its scope's.
 	var up *blocks.SNMPBlock
 	var upSys *blocks.SystemBlock
 	var upIOS *blocks.IOSSNMPBlock
 	var upIOSSys *blocks.IOSSystemBlock
+	var upPO *blocks.PolicyOptionsBlock
 	if c.isDevice() {
 		text, err := policy.LayerTextFor(c.store(), a.Conf(), c.vendor, blocks.ScopeLevel(c.scope), block)
 		if err != nil {
@@ -199,6 +212,7 @@ func (c *blockCtx) adopt(block, device string, p Parsed) error {
 			upSys, _ = doc.(*blocks.SystemBlock)
 			upIOS, _ = doc.(*blocks.IOSSNMPBlock)
 			upIOSSys, _ = doc.(*blocks.IOSSystemBlock)
+			upPO, _ = doc.(*blocks.PolicyOptionsBlock)
 		}
 	}
 
@@ -282,9 +296,13 @@ func (c *blockCtx) adopt(block, device string, p Parsed) error {
 		}
 		return inv.usageErr(msgs(err)...)
 	}
-	// The read holds every community string of the device: its use is a
-	// reveal's, logged whoever reads (the name, never a value).
-	inv.secretRead("block-adopt", c.logName(block))
+	// The read holds every community string of the device (not the policy-options
+	// read): its use is a reveal's, logged whoever reads (the name, never a
+	// value).
+	if block != blocks.BlockPolicyOptions {
+		// a prefix list holds no secret: its read is not a reveal
+		inv.secretRead("block-adopt", c.logName(block))
+	}
 
 	var res blocks.AdoptResult
 	switch {
@@ -292,6 +310,8 @@ func (c *blockCtx) adopt(block, device string, p Parsed) error {
 		res = blocks.AdoptIOSSNMP(read.raw, own, sameIOS, upIOS, c.layer())
 	case block == blocks.BlockSNMP:
 		res = blocks.AdoptSNMP(read.raw, own, same, up, c.layer())
+	case block == blocks.BlockPolicyOptions:
+		res = blocks.AdoptPolicyOptions(read.raw, samePO, upPO, c.layer())
 	case c.vendor == blocks.VendorCisco:
 		res = blocks.AdoptIOSSystem(read.raw, sameIOSSys, upIOSSys, c.layer())
 	default:
@@ -319,7 +339,11 @@ func (c *blockCtx) adopt(block, device string, p Parsed) error {
 
 	var head []string
 	head = append(head, "adopted from "+e.Name+" at "+a.Knobs.Now().UTC().Format("2006-01-02 15:04")+" UTC (a live read; the device's text was not stored).")
-	head = append(head, "Remove what this block should not own: each object left below becomes owned by tacctl once the block is in force.")
+	if block == blocks.BlockPolicyOptions {
+		head = append(head, "Remove what this block should not state: each entry left below is added to the device's list where it is lacking (the block never removes one).")
+	} else {
+		head = append(head, "Remove what this block should not own: each object left below becomes owned by tacctl once the block is in force.")
+	}
 	for _, n := range res.Notes {
 		head = append(head, n+".")
 	}

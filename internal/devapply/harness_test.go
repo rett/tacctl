@@ -198,6 +198,17 @@ func (p *planner) plan(_ context.Context, raw string, from net.IP) (plan.Delta, 
 	}
 	d := plan.Delta{Vendor: devconf.FamilyJunos}
 	for _, l := range p.desired {
+		if f := strings.Fields(l.Text); l.Op == plan.OpInsert && len(f) >= 8 {
+			// the place of a term is typed with the term: when the device has none of its statements
+			pre, present := "set "+strings.Join(f[1:8], " ")+" ", false
+			for _, a := range all {
+				present = present || strings.HasPrefix(a, pre)
+			}
+			if !present {
+				d.Lines = append(d.Lines, l)
+			}
+			continue
+		}
 		stmt := strings.TrimPrefix(strings.TrimPrefix(l.Text, "set "), "delete ")
 		present := have["set "+stmt]
 		for _, a := range all {

@@ -22,7 +22,8 @@ device list [<word>] [--name <text>] [--ip <addr|cidr|text>] [--vendor <v>] [--s
     --differs keeps the devices whose last pull differs from what tacctl renders now, computed
     from the pull records with no login, as `device config list --differs` does (the operator
     tier's; an engineer gets their own scopes' devices); the CONFIG column then says `differs`
-    and `--json` has `config: "differs"` and `differs_in`, the sections that differ. `--stale`
+    and `--json` has `config: "differs"` and `differs_in`, the sections that differ (a block the
+    pull has not read counts, see `device config list`). `--stale`
     here is the devices not seen for stale-days; `config list --stale` is the devices never read,
     failed or differing
 
@@ -511,11 +512,15 @@ device block <name> show <block> [--effective] [--reveal]
 device block <name> check <block> [--file <path>|-] [--against]
 
     As `scope block ... check`, for the device's own block; `--against` plans this device with the
-    text in force
+    text in force. A device's `set snmp community` replaces the scope's object of that string
+    whole, its `add` lines included; its own `add` lines are added to the scope's clients of that
+    community
 
 device block <name> set <block> (--file <path>|-) [--yes]
 
-    Superuser; as `scope block ... set`. Only a Junos or an IOS device in a scope has blocks
+    Superuser; as `scope block ... set`. Only a Junos or an IOS device in a scope has blocks, and
+    `policy-options` and `firewall` are Junos blocks: an IOS device refuses the name (and every
+    verb that names it) before anything is written. The device's entries are added to the scope's
 
 device block <name> remove <block> [--yes]
 
@@ -595,6 +600,17 @@ device config diff <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         slowest device's saying `"slowest": true`)
     --section <list>, --json, --exit-code
         Only those sections; JSON; exit 2 when a device differs (none failed)
+    --blocks
+        Only the statements a scope's or a device's block states, in every section that has a
+        block (`snmp` lines the block states, `system`, `policy-options`, `firewall`; Cisco:
+        `snmp` and `system`): the rest of what tacctl renders (aaa, roles, mgmt-acl, tacctl's own
+        SNMP settings) is not compared, and the device's heading says `blocks only: N other
+        differences left` (the JSON has `blocks_only` and `other_differences`); a section is
+        missing only when a block statement is (a device with no `snmp` statement and no `snmp`
+        block is ok there). `--section` narrows it further and must name a section with a block;
+        `--differs` with it selects the devices whose blocks differ, and keeps one whose block the
+        pull has not read whole (a block, a list or a filter added after the pull); not for a WTI
+        unit
 
 device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vendor> | --stale
                    | --differs | --name <text> | --ip <addr|cidr|text>
@@ -616,7 +632,20 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
         standard error, standard output staying the plan: with `--json` one `{"timings": ...}` line
         there, with every device and the slowest)
     --section <list>
-        Only aaa, roles, mgmt-acl, snmp, system, netconf (the report still names the others)
+        Only aaa, roles, mgmt-acl, snmp, system, policy-options, firewall, netconf (the report still
+        names the others)
+    --blocks
+        Only the statements a scope's or a device's block states, as for `diff --blocks`: they are
+        planned, guarded, backed out and proved, and nothing else of what tacctl renders is. A
+        device whose blocks are right but that differs elsewhere reads `CONSISTENT: nothing to
+        paste; blocks only: N other differences left`. The back-out kept from the plan says it
+        covers the blocks only. On a device that has the management filter, when its
+        `permit-snmp` term (it carries the clients of an SNMP block too) would change and the plan
+        types something of SNMP, `--blocks` leaves it and warns, naming `--section mgmt-acl`; an
+        SNMP client that a filter of the device on `lo0` or a management port may turn away after
+        the plan is warned of as without `--blocks`
+        (devices/configuration.md, "The SNMP pollers"). Not with `--converge` or `--backout`, not
+        for a WTI unit; `--section` must name a section with a block
     --converge
         Add the cleanup of a device with nothing else to paste: the region that removes the old
         servers and the like (a device with a first region gets that and a line to plan again after
@@ -635,7 +664,14 @@ device config plan <name>[,<name>...] | --all | --scope <scope> | --vendor <vend
     --from <address>, --exit-code
         The address you are logged in from (the cleanup keeps it; a Junos management filter that the
         device applies to `lo0` must permit it, or its section is refused, in either filter mode);
-        exit 2 when a device needs a change
+        exit 2 when a device needs a change. It is also the address the guards of an `absent` line
+        keep reachable: a removal that would take its ssh login (and NETCONF) away from a term of
+        a filter applied on the device is refused (without it, or with something that is not an
+        address, the plan warns and checks only the authentication servers; `apply` uses the
+        address of its connection and does not type the removal without it). A filter on `lo0`
+        or a management port that does not accept the address means the device sees your login
+        from another address (a NAT, a VPN, a container): the plan warns, judges the login for
+        any address and says to plan with `--from <the address the device sees>`
     --restore-point[=<fs>]
         (IOS and IOS-XE only) A restore point before the region, in a banner pair of its own: `copy
         running-config <fs>tacctl-<device>-<time>.cfg` on the file system named (`flash:`,
@@ -680,6 +716,12 @@ device config apply <name>[,<name>...] | --all | --scope <scope> | --vendor <ven
         device was proved (a fresh login and the landed change), or `shapes seed` filed it on a
         person's word. The one form `--yes` answers the review of (every device's question, no
         terminal needed; the lines say `mode=scripted`)
+    --blocks
+        Compare, plan and prove only the statements of the blocks, as `plan --blocks`: a device
+        that differs elsewhere stays different, the read-back after the commit judges the block
+        statements alone, and the lines say `blocks only: N other differences left` (a device
+        whose blocks are right prints `no change; blocks only: N other differences left`). The
+        shape of the change is the hash of its own lines. Cisco devices stay refused
     --max <n>, --pause <seconds>, --no-canary
         At most n devices of a run, after `--confirmed` and in registry order (default 5; the rest
         are skipped, run it again); wait that long from one device's end to the next one's start
@@ -691,7 +733,7 @@ device config apply <name>[,<name>...] | --all | --scope <scope> | --vendor <ven
         was answered or timed out, and before the question for this one, is dropped; one typed
         ahead of the first question is its answer
     --section <list>
-        Only aaa, roles, mgmt-acl, snmp, system, netconf
+        Only these sections, as `plan --section` names them
     --pull
         Read the selected Junos devices first, as `pull` does (its lines,
         records and audit lines, over `device.config.transport`: `--transport`
@@ -700,7 +742,8 @@ device config apply <name>[,<name>...] | --all | --scope <scope> | --vendor <ven
         (interrupted, a refused password, `--max-failures`) ends the run with
         nothing checked. `--stale` and `--differs` then select from the fresh
         records (the others are `skipped ...: pulled, and the fresh pull
-        matches what tacctl renders`, JSON `left_out.match_after_pull`, or,
+        matches what tacctl renders` (`the blocks of the fresh pull match
+        what tacctl renders` with `--blocks`), JSON `left_out.match_after_pull`, or,
         when a device cannot be compared, `could not be compared ...`, JSON
         `left_out.not_compared_after_pull`; neither is checked), so `--pull
         --differs` applies to the devices that differ now; without them every
@@ -757,6 +800,12 @@ device config list [--stale] [--never] [--failed] [--differs] [--name <text>]
     holds statements of its own, which the plan keeps by rule, shows `snmp +N unmanaged`, and
     `--json` has the `unmanaged` map of section to count; a WTI unit's DETAIL and `--json` `unit`
     add its command menu version, Site ID and how many other sessions it had at the last pull);
+    a device whose pull has not read a block of its scope (set after the pull, a list or a
+    filter the block gained, or a `policy-options` hierarchy its login could not see) is
+    `differs` too, and its DETAIL says `policy-options (not read)` or `(not visible)` (`--json`:
+    `unread_in`, section to `not read` or `not visible`, and the section is also in `differs_in`):
+    a pull settles `not read`, only a pull by a login that sees the hierarchy settles
+    `not visible`;
     `--stale` is never, failed, differs and pull together; `--name` and `--ip` narrow the list as
     they do for the other verbs. The state words (`--stale`, `--never`, `--failed`, `--differs`)
     are alternatives here, but `pull`, `diff`, `plan` and `apply` require both when given both,
@@ -853,8 +902,9 @@ devices whose last good pull differs from what tacctl renders today, as
 `device config list --differs` shows them; it is decided from the records and
 the rendering, so no device is contacted and no password is asked. A device
 that needs a pull, never was read, failed its last pull or whose stored
-sections cannot be read is `--stale` but not `--differs`. With both, a device
-must be both. `--name` keeps the devices whose name contains the text, in any
+sections cannot be read is `--stale` but not `--differs`; a device whose last pull
+has not read a block of its scope (set after the pull, a list or a filter it gained, a
+hierarchy its login could not see) differs. With both, a device must be both. `--name` keeps the devices whose name contains the text, in any
 case; `--ip` keeps those whose address equals the address, lies inside the
 prefix, or contains the text (`10.20.`); each takes a comma list, and any
 item may match, as in `device list`. Because both match text, select the
@@ -868,6 +918,8 @@ name a device those two would have left out anyway. An `apply` checks every
 selected device on the device itself first, so a stale record can select a
 device that then has no change, never a change nobody reviewed. `apply
 --pull` pulls the devices the other selectors pick first and applies
-`--stale` and `--differs` to the records that pull wrote.
+`--stale` and `--differs` to the records that pull wrote; a `policy-options`
+hierarchy that login could not see is not a difference there (the same login pulls it
+unseen again) and the device is `could not be compared` after the pull.
 
 Each change also writes a line of its own to the audit log, beside the `cmd start` and `cmd end` pair: `device add`, `device clone`, `device remove`, `device rename`, `device replace`, `device import`, `device set name= field= from= to=` for the setters and `device sync` with the devices written, `device reports generate|rename|remove|prune` for a user's own reports and `device reports access` for a superuser's access to another user's; a shown SNMP secret is `secret-read kind= name=` for every caller, and `device config show|plan` and the walkthroughs log the secret they read the same way ([Audit log](../security/audit.md#detail-lines)).

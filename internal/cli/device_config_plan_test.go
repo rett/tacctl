@@ -254,7 +254,7 @@ func TestPlanFormatsAndFiles(t *testing.T) {
 	bad("--out is one file for one device and --out-dir one file per device", "--out", "x", "--out-dir", "y")
 	bad("--force replaces files", "--force")
 	bad("never planned", "--section", "breakglass")
-	bad("--section takes sections of aaa, roles, mgmt-acl, snmp, system, netconf: 'nope'", "--section", "nope")
+	bad("--section takes sections of aaa, roles, mgmt-acl, snmp, system, policy-options, firewall, netconf: 'nope'", "--section", "nope")
 	bad("--transport is for --pull", "--transport", "ssh")
 	bad("--from takes the address you are logged in", "--from", "10.0.0.0/8")
 	bad("--plain --converge makes two files", "--plain", "--converge")

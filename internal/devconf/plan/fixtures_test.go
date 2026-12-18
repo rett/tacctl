@@ -56,17 +56,31 @@ func expectedSections(t testing.TB, rel string) []devices.Section {
 			}
 			out = append(out, devices.Section{Name: name})
 			cur = &out[len(out)-1]
-		case (strings.HasPrefix(l, "| ") || strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "& ") || strings.HasPrefix(l, "+ ")) && cur != nil:
+		case strings.HasPrefix(l, "> ") && cur != nil:
+			// the insert line of a term of a firewall block
+			f := strings.Fields(l[2:])
+			if len(f) != 11 || f[0] != "insert" || f[1] != "firewall" {
+				t.Fatalf("%s: not an insert line: %q", rel, l)
+			}
+			cur.Inserts = append(cur.Inserts, devices.Insert{Family: f[3], Filter: f[5], Term: f[7], Before: f[8] == "before", Ref: f[10]})
+		case (strings.HasPrefix(l, "| ") || strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "& ") || strings.HasPrefix(l, "+ ") || strings.HasPrefix(l, "@ ")) && cur != nil:
 			cur.Lines = append(cur.Lines, l[2:])
-			cur.Secret = append(cur.Secret, l[0] == '*' || l[0] == '&')
-			// '&' and '+' are statements of a configuration block (the
-			// first one that carries a secret)
-			fromBlock := l[0] == '&' || l[0] == '+'
+			cur.Secret = append(cur.Secret, l[0] == '*' || l[0] == '&' || l[0] == '@')
+			// '&', '+' and '@' are statements of a configuration block (the
+			// first one that carries a secret, the second none, the third a
+			// secret and only adds to a community)
+			fromBlock := l[0] == '&' || l[0] == '+' || l[0] == '@'
 			if fromBlock && cur.Block == nil {
 				cur.Block = make([]bool, len(cur.Lines)-1)
 			}
 			if cur.Block != nil {
 				cur.Block = append(cur.Block, fromBlock)
+			}
+			if l[0] == '@' && cur.Added == nil {
+				cur.Added = make([]bool, len(cur.Lines)-1)
+			}
+			if cur.Added != nil {
+				cur.Added = append(cur.Added, l[0] == '@')
 			}
 		}
 	}
@@ -187,6 +201,26 @@ func fixtures(t testing.TB) []fixture {
 		// only), beside an owned accounting event of the device's own that
 		// the plan can delete
 		{name: "juniper.synthetic-inherit-retired", vendor: "juniper", raw: "juniper/synthetic-inherit-retired/display-set.txt", plain: "juniper/synthetic-inherit-retired/display-set-plain.txt", expected: synthExpected},
+		// 0.2.31: the synthetic lab's rendering with a scope's policy-options
+		// block (prefix lists mgmt-hosts and snmp-pollers): the device that
+		// holds one entry of the block and others of its own, and the one
+		// that holds none of it
+		{name: "juniper.synthetic-policy-options", vendor: "juniper", raw: "juniper/synthetic-policy-options/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
+		// 0.2.31: the same with a firewall block (a term allowing the snmp
+		// pollers, before the discard that ends the filter): the device has
+		// the filter edge-in with its own terms, applied on a data interface
+		{name: "juniper.synthetic-firewall", vendor: "juniper", raw: "juniper/synthetic-firewall/display-set.txt", expected: "juniper/synthetic-firewall/expected.txt"},
+		{name: "juniper.synthetic-policy-options-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-policy-options/expected.txt"},
+		// 0.2.31: the lab's rendering with a scope's snmp block of add lines
+		// (clients of communities tacctl does not own): the device that has
+		// communities of its own (with clients, with none, with a client
+		// list, with a restricted client only), and the one that holds none
+		// of it
+		{name: "juniper.synthetic-snmp-add", vendor: "juniper", raw: "juniper/synthetic-snmp-add/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
+		{name: "juniper.synthetic-snmp-add-new", vendor: "juniper", raw: "juniper/synthetic-lab/display-set.txt", expected: "juniper/synthetic-snmp-add/expected.txt"},
+		// the same with community strings that hold a blank (the device
+		// prints them in double quotes): no part of one is shown or kept
+		{name: "juniper.synthetic-snmp-blank", vendor: "juniper", raw: "juniper/synthetic-snmp-blank/display-set.txt", expected: "juniper/synthetic-snmp-blank/expected.txt"},
 	}
 }
 
@@ -198,6 +232,12 @@ func (f fixture) load(t testing.TB) (exp []devices.Section, cur, plain devconf.E
 	cur, err = devconf.Extract(f.vendor, capture(t, f.raw), exp...)
 	if err != nil {
 		t.Fatalf("%s: %v", f.name, err)
+	}
+	if f.vendor == "juniper" {
+		// a pull knows what its login could see: the fixture's class says it
+		// (no class is a superuser's)
+		seen := f.class.Sees(devconf.SectionPolicyOptions)
+		cur.PolicyVisible = &seen
 	}
 	plain = cur
 	if f.plain != "" {

@@ -7,11 +7,28 @@ package blocks
 //	set snmp community <name> authorization read-only|read-write
 //	set snmp community <name> clients <cidr> [restrict]
 //	set snmp community <name> client-list-name <list>
+//	add snmp community <name> clients <cidr> [restrict]
+//	absent snmp community <name> clients <cidr>
 //	set snmp trap-group <name> version v1|v2
 //	set snmp trap-group <name> categories <category>
 //	set snmp trap-group <name> targets <address>
 //	set snmp trap-options agent-address outgoing-interface
 //	set snmp trap-options source-address <address>|lo0
+//
+// 'add snmp community <name> clients <cidr> [restrict]' states one client of a
+// community and does not own the community: the plan types the client where
+// the device lacks it and removes nothing of the community (its other clients,
+// its authorization, its client list and the rest are the device's own).
+// 'set snmp community' keeps its meaning, the community is owned whole; one
+// community is stated with set or with add in a block, never both.
+//
+// 'absent snmp community <name> clients <cidr>' asks for one client to be
+// removed from every device that has it (D337): that client of that
+// community, whatever flag the device holds it with, and nothing else; the
+// community itself is never removed by an absent line. The plan refuses where
+// the removal would leave the community with no permit client (it would
+// answer every address). A block never states a client and requires it absent;
+// across layers the device's own wins both ways.
 //
 // A 'delete snmp ...' line says "not managed on this device": it is kept
 // (NotManaged), never rendered, and in a more specific layer it takes the
@@ -133,14 +150,20 @@ type Client struct {
 	Restrict bool
 }
 
-// Community is one 'set snmp community <string>' object. String is the
-// community string, a secret.
+// Community is one 'set snmp community <string>' object, or the clients one
+// or more 'add snmp community <string> clients' lines state (Added). String
+// is the community string, a secret.
 type Community struct {
 	String         string
 	Authorization  string
 	Clients        []Client
 	ClientListName string
 	Lines          []int // the lines of its statements
+	// Added says the community is stated by add lines only: its Clients are
+	// clients to be added to the device's community, which tacctl does not
+	// own (Authorization and ClientListName are empty). False for a
+	// community stated with set, which is owned whole.
+	Added bool
 }
 
 // TrapGroup is one 'set snmp trap-group <name>' object; the name is the
@@ -160,6 +183,15 @@ type TrapOption struct {
 	Lines []int
 }
 
+// SNMPAbsent is one 'absent snmp community <string> clients <prefix>' line:
+// the client the block requires to be absent from a community. String is the
+// community string, a secret.
+type SNMPAbsent struct {
+	Line   int
+	String string
+	Prefix netip.Prefix
+}
+
 // NotManaged is one 'delete snmp ...' line: not managed on this device. Kind
 // is community, trap-group or trap-options; Name is the community string or
 // trap group (empty for trap-options); Rest is what follows the name (empty:
@@ -177,12 +209,13 @@ type SNMPBlock struct {
 	Communities []*Community
 	TrapGroups  []*TrapGroup
 	TrapOptions []*TrapOption
+	Absent      []SNMPAbsent
 	NotManaged  []NotManaged
 }
 
-// Empty reports a block with no object and no delete line.
+// Empty reports a block with no object, no absent line and no delete line.
 func (b *SNMPBlock) Empty() bool {
-	return b == nil || len(b.Communities)+len(b.TrapGroups)+len(b.TrapOptions)+len(b.NotManaged) == 0
+	return b == nil || len(b.Communities)+len(b.TrapGroups)+len(b.TrapOptions)+len(b.Absent)+len(b.NotManaged) == 0
 }
 
 // --- parsing ----------------------------------------------------------------
@@ -258,10 +291,14 @@ func (p *parser) parseLine(raw string) {
 	switch {
 	case toks[0].word("set"):
 		p.parseSet(toks[1:])
+	case toks[0].word("add"):
+		p.parseAdd(toks[1:])
+	case toks[0].word("absent"):
+		p.parseAbsent(toks[1:])
 	case toks[0].word("delete"):
 		p.parseDelete(toks[1:])
 	default:
-		p.errf("a block holds 'set' and 'delete' statements only (word 1)")
+		p.errf("a block holds 'set', 'add', 'absent' and 'delete' statements only (word 1)")
 	}
 }
 
@@ -304,6 +341,22 @@ func tokenize(line string) ([]tok, string) {
 		i = j
 	}
 	return out, ""
+}
+
+// SplitLine is the words of one line of an snmp block as the grammar reads
+// them: a word may be quoted (a community string with a blank is one word, and
+// the quotes are not part of it). ok is false for a line the grammar cannot
+// split (an unclosed quote, a quote inside a word, a backslash in a quoted
+// word); the words are then nil and nothing of the line should be shown.
+func SplitLine(line string) (words []string, ok bool) {
+	toks, problem := tokenize(strings.TrimSpace(line))
+	if problem != "" {
+		return nil, false
+	}
+	for _, t := range toks {
+		words = append(words, t.s)
+	}
+	return words, true
 }
 
 // nameProblem is why s cannot be the string of a community, the name of a
@@ -398,6 +451,32 @@ func (b *SNMPBlock) commOrd(name string) int {
 	return len(b.Communities) + 1
 }
 
+// stringOrd is the ordinal a community string has in the block's words for
+// it: the communities it states in order, then the strings only an absent
+// line names (the order Elide marks them in).
+func (b *SNMPBlock) stringOrd(name string) int {
+	n := 0
+	seen := map[string]bool{}
+	for _, c := range b.Communities {
+		n++
+		seen[c.String] = true
+		if c.String == name {
+			return n
+		}
+	}
+	for _, a := range b.Absent {
+		if seen[a.String] {
+			continue
+		}
+		seen[a.String] = true
+		n++
+		if a.String == name {
+			return n
+		}
+	}
+	return n + 1
+}
+
 func (b *SNMPBlock) groupOrd(name string) int {
 	for i, g := range b.TrapGroups {
 		if g.Name == name {
@@ -486,12 +565,175 @@ func (p *parser) setCommunity(t []tok) {
 		return
 	}
 	c := p.b.community(name.s)
+	if c != nil && c.Added {
+		p.errf("%s is stated with add (line %d) and with set (line %d): set owns the community, add only adds a client to it, so a block states it one way (set every statement, or add every client)",
+			what, c.Lines[0], p.line)
+		return
+	}
 	if c == nil {
 		c = &Community{String: name.s}
 		p.b.Communities = append(p.b.Communities, c)
 	}
 	c.Lines = append(c.Lines, p.line)
 	apply(c)
+}
+
+// addTakes is what an 'add' line takes, for the text of a refusal.
+const addTakes = "add takes 'snmp community <string> clients <prefix> [restrict]' only (anything else of a community is stated with set, which owns the community)"
+
+// addClientProblem is why s is not the prefix of an add line ("" when it
+// is): parsePrefix's rules, and never a prefix that matches every address.
+// The reason holds no input.
+func addClientProblem(s string) (netip.Prefix, string) {
+	if placeholder(s) {
+		return netip.Prefix{}, placeholderWhy
+	}
+	pfx, why := parsePrefix(s)
+	switch {
+	case why != "":
+		return netip.Prefix{}, why
+	case pfx.Bits() == 0:
+		return netip.Prefix{}, "matches every address (a /0 is refused in an add line: it would change who may poll every device; state the community with set)"
+	}
+	return pfx, ""
+}
+
+// parseAdd reads 'add snmp community <string> clients <prefix> [restrict]':
+// one client of a community the block does not own.
+func (p *parser) parseAdd(t []tok) {
+	if len(t) == 0 || !t[0].word("snmp") {
+		p.errf("only 'add snmp community ...' statements are accepted in an snmp block (word 2): %s", addTakes)
+		return
+	}
+	if len(t) < 2 || !t[1].word("community") {
+		p.errf("%s (word 3)", addTakes)
+		return
+	}
+	if len(t) < 3 {
+		p.errf("'add snmp community' needs a community string (word 4)")
+		return
+	}
+	name := t[2]
+	if why := nameProblem(name.s); why != "" {
+		p.errf("the community string (word 4) %s", why)
+		return
+	}
+	if why := ownName("the community string (word 4)", name.s); why != "" {
+		p.errf("%s", why)
+		return
+	}
+	what := fmt.Sprintf("community %d", p.b.commOrd(name.s))
+	if len(t) < 4 {
+		p.errf("%s needs clients (word 5): %s", what, addTakes)
+		return
+	}
+	if !t[3].word("clients") {
+		p.errf("%s: word 5 is not clients: %s", what, addTakes)
+		return
+	}
+	rest := t[4:]
+	if len(rest) < 1 || len(rest) > 2 || (len(rest) == 2 && !rest[1].word(RestrictWord)) {
+		p.errf("%s: clients takes an address with a prefix length and, optionally, restrict", what)
+		return
+	}
+	pfx, why := addClientProblem(rest[0].s)
+	if why != "" {
+		p.errf("%s: the client %s", what, why)
+		return
+	}
+	c := p.b.community(name.s)
+	if c != nil && !c.Added {
+		p.errf("%s is stated with set (line %d) and with add (line %d): set owns the community, add only adds a client to it, so a block states it one way (set every statement, or add every client)",
+			what, c.Lines[0], p.line)
+		return
+	}
+	if c == nil {
+		c = &Community{String: name.s, Added: true}
+		p.b.Communities = append(p.b.Communities, c)
+	}
+	c.Lines = append(c.Lines, p.line)
+	if slices.ContainsFunc(c.Clients, func(o Client) bool { return o.Prefix == pfx }) {
+		p.errf("%s: the client %s is listed twice", what, pfx)
+		return
+	}
+	c.Clients = append(c.Clients, Client{Prefix: pfx, Restrict: len(rest) == 2})
+}
+
+// absentTakes is what an 'absent' line takes, for the text of a refusal.
+const absentTakes = "absent takes 'snmp community <string> clients <prefix>' only (a community is never removed by an absent line: other configuration may use it, delete it by hand)"
+
+// absentClientProblem is why s is not the prefix of an absent line ("" when
+// it is): parsePrefix's rules, and never a prefix that matches every address.
+// The reason holds no input.
+func absentClientProblem(s string) (netip.Prefix, string) {
+	if placeholder(s) {
+		return netip.Prefix{}, placeholderWhy
+	}
+	pfx, why := parsePrefix(s)
+	switch {
+	case why != "":
+		return netip.Prefix{}, why
+	case pfx.Bits() == 0:
+		return netip.Prefix{}, "matches every address (a /0 is refused in an absent line: remove it by hand)"
+	}
+	return pfx, ""
+}
+
+// parseAbsent reads 'absent snmp community <string> clients <prefix>': one
+// client the block requires to be absent.
+func (p *parser) parseAbsent(t []tok) {
+	if len(t) == 0 || !t[0].word("snmp") {
+		p.errf("only 'absent snmp community ...' statements are accepted in an snmp block (word 2): %s", absentTakes)
+		return
+	}
+	if len(t) < 2 || !t[1].word("community") {
+		p.errf("%s (word 3)", absentTakes)
+		return
+	}
+	if len(t) < 3 {
+		p.errf("'absent snmp community' needs a community string (word 4)")
+		return
+	}
+	name := t[2]
+	if why := nameProblem(name.s); why != "" {
+		p.errf("the community string (word 4) %s", why)
+		return
+	}
+	if why := ownName("the community string (word 4)", name.s); why != "" {
+		p.errf("%s", why)
+		return
+	}
+	what := fmt.Sprintf("community %d", p.b.stringOrd(name.s))
+	if len(t) < 4 {
+		p.errf("%s needs clients (word 5): %s", what, absentTakes)
+		return
+	}
+	if !t[3].word("clients") {
+		p.errf("%s: word 5 is not clients: %s", what, absentTakes)
+		return
+	}
+	rest := t[4:]
+	switch {
+	case len(rest) == 0:
+		p.errf("%s: clients takes the address with its prefix length of the client to remove", what)
+		return
+	case len(rest) > 1 && rest[1].word(RestrictWord):
+		p.errf("%s: an absent line names the client by its prefix alone, whatever flag the device holds it with (word 7)", what)
+		return
+	case len(rest) > 1:
+		p.errf("%s: clients takes one address with a prefix length (word 7)", what)
+		return
+	}
+	pfx, why := absentClientProblem(rest[0].s)
+	if why != "" {
+		p.errf("%s: the client %s", what, why)
+		return
+	}
+	if i := slices.IndexFunc(p.b.Absent, func(a SNMPAbsent) bool { return a.String == name.s && a.Prefix == pfx }); i >= 0 {
+		p.errf("%s: 'absent' of the client %s is stated twice (line %d)", what, pfx, p.b.Absent[i].Line)
+		return
+	}
+	p.b.Absent = append(p.b.Absent, SNMPAbsent{Line: p.line, String: name.s, Prefix: pfx})
 }
 
 func (p *parser) setTrapGroup(t []tok) {
@@ -789,7 +1031,7 @@ func Check(b *SNMPBlock, layer Layer) []Finding {
 		switch {
 		case layer == LayerDefault && (len(c.Clients) > 0 || c.ClientListName != ""):
 			add(first(c.Lines), SevError, "community %d: the default block names no client and no client list (a scope or a device does)", n)
-		case layer != LayerDefault && len(c.Clients) == 0 && c.ClientListName == "":
+		case layer != LayerDefault && !c.Added && len(c.Clients) == 0 && c.ClientListName == "":
 			add(first(c.Lines), SevError, "community %d has neither clients nor client-list-name: a community with no client list answers every address", n)
 		}
 		for _, cl := range c.Clients {
@@ -797,7 +1039,11 @@ func Check(b *SNMPBlock, layer Layer) []Finding {
 				add(first(c.Lines), SevNote, "community %d is open to every client (%s without restrict)", n, cl.Prefix)
 			}
 		}
-		add(first(c.Lines), SevNote, "community %d becomes owned by tacctl: the plan sets its statements and removes the ones this block does not state", n)
+		if c.Added {
+			add(first(c.Lines), SevNote, "community %d is added to, not owned: the plan types the clients stated here where the device lacks them and removes nothing of the community (a community the device lacks is created, read-only by the Junos default; one with no client yet is not touched)", n)
+		} else {
+			add(first(c.Lines), SevNote, "community %d becomes owned by tacctl: the plan sets its statements and removes the ones this block does not state", n)
+		}
 		add(first(c.Lines), SevNote, "community %d carries a community string, a secret, on %s", n, lineList(c.Lines))
 	}
 	for i, g := range b.TrapGroups {
@@ -823,7 +1069,26 @@ func Check(b *SNMPBlock, layer Layer) []Finding {
 		add(first(o.Lines), SevNote, "trap-options %s becomes owned by tacctl: the plan sets that leaf", o.Leaf)
 	}
 	for _, d := range b.NotManaged {
-		add(d.Line, SevNote, "a delete line: what it names is not managed on this device; it is kept and never rendered")
+		add(d.Line, SevNote, "a delete line: what it names is not managed on this device, and the layers below this block lose it; the line is kept and never rendered, and a statement of this block that states the same object is rendered all the same")
+	}
+	for _, a := range b.Absent {
+		n := b.stringOrd(a.String)
+		c := b.community(a.String)
+		switch {
+		case c != nil && slices.ContainsFunc(c.Clients, func(o Client) bool { return o.Prefix == a.Prefix }):
+			add(a.Line, SevError, "community %d: the block states the client %s and requires it absent: drop the statement to remove the client, or the absent line to keep it", n, a.Prefix)
+		case slices.ContainsFunc(b.NotManaged, func(d NotManaged) bool {
+			return d.Kind == "community" && d.Name == a.String &&
+				(len(d.Rest) == 0 || len(d.Rest) >= 2 && d.Rest[0] == "clients" && d.Rest[1] == a.Prefix.String())
+		}):
+			add(a.Line, SevError, "community %d: the block requires the client %s absent and also un-manages it with a delete line: drop one of them", n, a.Prefix)
+		case c != nil && !c.Added:
+			add(a.Line, SevNote, "community %d: the block owns the community with set, which removes every client the block does not state: the absent line of %s is redundant", n, a.Prefix)
+		default:
+			add(a.Line, SevNote, "community %d: the plan removes the client %s from each device that has it, never the community; it refuses where the community would be left with no permit client (it would answer every address), "+
+				"and says so where the device's configuration cannot be read well enough to tell; drop the line once no device has the client (tacctl scope block <name> <vendor> check --against <device>, tacctl device config diff --scope <scope>)", n, a.Prefix)
+			add(a.Line, SevNote, "community %d carries a community string, a secret, on line %d", n, a.Line)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
@@ -872,6 +1137,13 @@ func Resolve(def, scope, dev *SNMPBlock) *SNMPBlock {
 			continue
 		}
 		for _, d := range l.NotManaged {
+			if d.Kind == "community" {
+				// what is not managed on this device is not required absent
+				// by a less specific layer either
+				out.Absent = slices.DeleteFunc(out.Absent, func(a SNMPAbsent) bool {
+					return a.String == d.Name && (len(d.Rest) == 0 || len(d.Rest) >= 2 && d.Rest[0] == "clients" && d.Rest[1] == a.Prefix.String())
+				})
+			}
 			if len(d.Rest) > 0 && d.Kind != "trap-options" {
 				continue
 			}
@@ -886,14 +1158,34 @@ func Resolve(def, scope, dev *SNMPBlock) *SNMPBlock {
 				})
 			}
 		}
+		// the more specific layer wins both ways: a client it requires absent
+		// is taken out of what a less specific layer states, and a client it
+		// states is not one a less specific layer requires absent
+		for _, a := range l.Absent {
+			out.takeClient(a)
+			if !slices.ContainsFunc(out.Absent, func(x SNMPAbsent) bool { return x.String == a.String && x.Prefix == a.Prefix }) {
+				out.Absent = append(out.Absent, a)
+			}
+		}
 		for _, c := range l.Communities {
+			out.Absent = slices.DeleteFunc(out.Absent, func(a SNMPAbsent) bool {
+				return a.String == c.String && slices.ContainsFunc(c.Clients, func(o Client) bool { return o.Prefix == a.Prefix })
+			})
 			cp := *c
 			cp.Clients = slices.Clone(c.Clients)
 			cp.Lines = slices.Clone(c.Lines)
-			if i := slices.IndexFunc(out.Communities, func(o *Community) bool { return o.String == c.String }); i >= 0 {
-				out.Communities[i] = &cp
-			} else {
+			i := slices.IndexFunc(out.Communities, func(o *Community) bool { return o.String == c.String })
+			switch {
+			case i < 0:
 				out.Communities = append(out.Communities, &cp)
+			case c.Added:
+				// an add line does not replace what a less specific layer
+				// states: its clients are added to the object (owned by a
+				// set, or only added to by another add), a client the object
+				// has already is the more specific layer's
+				out.Communities[i] = addClients(out.Communities[i], c)
+			default:
+				out.Communities[i] = &cp
 			}
 		}
 		for _, g := range l.TrapGroups {
@@ -925,6 +1217,58 @@ func Resolve(def, scope, dev *SNMPBlock) *SNMPBlock {
 	return out
 }
 
+// takeClient takes the client an absent line names out of the community of
+// that string (a community that only adds clients, and is left with none, goes:
+// it states nothing).
+func (b *SNMPBlock) takeClient(a SNMPAbsent) {
+	i := slices.IndexFunc(b.Communities, func(c *Community) bool { return c.String == a.String })
+	if i < 0 {
+		return
+	}
+	cp := *b.Communities[i]
+	cp.Clients = slices.DeleteFunc(slices.Clone(cp.Clients), func(o Client) bool { return o.Prefix == a.Prefix })
+	b.Communities[i] = &cp
+	if cp.Added && len(cp.Clients) == 0 {
+		b.Communities = slices.Delete(b.Communities, i, i+1)
+	}
+}
+
+// OwnedWithoutClients are the findings of a resolved block in which a
+// community the block owns (set, not added to) is left with no client and no
+// client list, as a layer's absent line can leave one: it would answer every
+// address. The text names the community by its ordinal.
+func OwnedWithoutClients(b *SNMPBlock) []Finding {
+	var out []Finding
+	if b == nil {
+		return nil
+	}
+	for i, c := range b.Communities {
+		if !c.Added && len(c.Clients) == 0 && c.ClientListName == "" {
+			out = append(out, Finding{0, SevError, fmt.Sprintf("community %d is left with no client and no client-list-name after an absent line took its clients out: "+
+				"a community with no client list answers every address", i+1)})
+		}
+	}
+	return out
+}
+
+// addClients is the community base with the clients of add (a community that
+// is stated by add lines) laid over it: a client base has already is
+// replaced in place by add's (the more specific layer's flag), the others are
+// appended. The result is owned when base is, and only added to when base is.
+func addClients(base, add *Community) *Community {
+	cp := *base
+	cp.Clients = slices.Clone(base.Clients)
+	cp.Lines = slices.Clone(base.Lines)
+	for _, cl := range add.Clients {
+		if i := slices.IndexFunc(cp.Clients, func(o Client) bool { return o.Prefix == cl.Prefix }); i >= 0 {
+			cp.Clients[i] = cl
+		} else {
+			cp.Clients = append(cp.Clients, cl)
+		}
+	}
+	return &cp
+}
+
 // --- statements, text -------------------------------------------------------
 
 // word is a name as it is written in a statement: quoted when it holds a
@@ -941,13 +1285,22 @@ func word(s string) string {
 // in the order given, client-list-name), then the trap groups (version,
 // categories, targets), then the trap-options leaves. This is what the
 // managed snmp section appends after the structured settings.
-func Statements(b *SNMPBlock) []string {
+func Statements(b *SNMPBlock) []string { return statements(b, false) }
+
+// statements is Statements, or with text the lines of the block as it is
+// written: the clients of a community that is only added to are 'add' lines
+// there, and 'set' lines in what is rendered (a client is set on the device).
+func statements(b *SNMPBlock, text bool) []string {
 	if b == nil {
 		return nil
 	}
 	var out []string
 	for _, c := range b.Communities {
-		pre := "set snmp community " + word(c.String) + " "
+		verb := "set"
+		if text && c.Added {
+			verb = "add"
+		}
+		pre := verb + " snmp community " + word(c.String) + " "
 		if c.Authorization != "" {
 			out = append(out, pre+"authorization "+c.Authorization)
 		}
@@ -980,6 +1333,20 @@ func Statements(b *SNMPBlock) []string {
 	return out
 }
 
+// SNMPAbsentTargets are the clients the block requires to be absent, as the
+// words after the verb ('snmp community <string> clients <prefix>'), in the
+// order of the block's lines. The string is a secret.
+func SNMPAbsentTargets(b *SNMPBlock) []string {
+	if b == nil {
+		return nil
+	}
+	out := make([]string, len(b.Absent))
+	for i, a := range b.Absent {
+		out[i] = "snmp community " + word(a.String) + " clients " + a.Prefix.String()
+	}
+	return out
+}
+
 func (d NotManaged) text() string {
 	s := "delete snmp " + d.Kind
 	if d.Name != "" {
@@ -999,7 +1366,7 @@ func (d NotManaged) text() string {
 // Elide is a copy of the block in which every community string is replaced
 // by <secret:N> and every trap group name by <group:N>, N counting in the
 // order the strings first appear (the communities, then the strings that
-// only a delete line names), for the engineers' reads. The marks are local
+// only an absent or a delete line names), for the engineers' reads. The marks are local
 // to the block: they are not the labels of a device comparison.
 func Elide(b *SNMPBlock) *SNMPBlock {
 	if b == nil {
@@ -1037,6 +1404,11 @@ func Elide(b *SNMPBlock) *SNMPBlock {
 		cp.Lines = slices.Clone(o.Lines)
 		out.TrapOptions = append(out.TrapOptions, &cp)
 	}
+	for _, a := range b.Absent {
+		cp := a
+		cp.String = mark(secret, "secret", a.String)
+		out.Absent = append(out.Absent, cp)
+	}
 	for _, d := range b.NotManaged {
 		cp := d
 		cp.Rest = slices.Clone(d.Rest)
@@ -1067,7 +1439,10 @@ func (b *SNMPBlock) String(elided bool) string {
 	if elided {
 		b = Elide(b)
 	}
-	lines := Statements(b)
+	lines := statements(b, true)
+	for _, a := range b.Absent {
+		lines = append(lines, "absent snmp community "+word(a.String)+" clients "+a.Prefix.String())
+	}
 	for _, d := range b.NotManaged {
 		lines = append(lines, d.text())
 	}

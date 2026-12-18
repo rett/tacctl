@@ -189,6 +189,9 @@ var junosSingleKeys = []string{
 	"system login class * idle-timeout",
 	"snmp community * authorization", "snmp community * client-list-name",
 	"snmp trap-group * version",
+	// a term's actions: a second count or policer replaces the first (checked on a
+	// vMX with Junos 14.1R1.10 in a lab)
+	"firewall family * filter * term * then count", "firewall family * filter * term * then policer",
 	"system host-name",
 	"system login message", "system login announcement", "system domain-name", "system time-zone",
 	"system syslog host * *", "system syslog host * facility-override", "system syslog host * log-prefix", "system syslog source-address",
