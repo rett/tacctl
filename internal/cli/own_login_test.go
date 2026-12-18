@@ -111,6 +111,23 @@ func TestOwnLoginInstallServerFlag(t *testing.T) {
 	}
 }
 
+// The default name of this machine's entry comes from the host-name hook, not
+// from the machine the test runs on: the sandbox's name is used, and a generic
+// name (a factory or image default, as a CI runner has) is refused.
+func TestOwnLoginDefaultName(t *testing.T) {
+	hs := newHostSandbox(t)
+	hs.ownLogin(nil, lifecycle.OwnLoginOptions{Install: true, Yes: true, Server: "203.0.113.9"})
+	if hs.code != 0 || !strings.HasPrefix(hs.registry(), "tacacs|local||tacctl|203.0.113.9|") {
+		t.Errorf("sandbox name: exit %d registry %q\n%s", hs.code, hs.registry(), hs.out2())
+	}
+	g := newHostSandbox(t)
+	g.hooks.hostname = func() string { return "ip-10-0-128-24" }
+	g.ownLogin(nil, lifecycle.OwnLoginOptions{Install: true, Yes: true, Server: "203.0.113.9"})
+	if g.registry() != "" || !strings.Contains(g.out2(), "'ip-10-0-128-24' is a generic name") {
+		t.Errorf("generic name: registry %q\n%s", g.registry(), g.out2())
+	}
+}
+
 // An install without --yes asks once, with the address in the question, and
 // reads the answer from standard input as its other prompts do; anything
 // but y leaves the server as it was and says the command in one line.

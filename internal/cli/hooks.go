@@ -125,6 +125,9 @@ type hooks struct {
 	sshTerminal func(r io.Reader) bool
 	// sshConfigServer names this machine in the client-config fragment.
 	sshConfigServer func() string
+	// hostname is this machine's short host name, the default name 'host
+	// enroll --local' registers it by (nil: shortHostname).
+	hostname func() string
 	// newAskpassAgent makes the password cache's agent.
 	newAskpassAgent func(askpass.Options) (*askpass.Agent, error)
 	// setNotDumpable marks the process not dumpable.
@@ -384,6 +387,14 @@ func (h *hooks) serverName() string {
 		return name
 	}
 	return "this server"
+}
+
+// shortName is this machine's short host name.
+func (h *hooks) shortName() string {
+	if h != nil && h.hostname != nil {
+		return h.hostname()
+	}
+	return shortHostname()
 }
 
 // agent makes the password cache's agent.
