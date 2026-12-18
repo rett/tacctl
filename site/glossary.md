@@ -9,7 +9,7 @@ doctype: explanation
 
 # Glossary
 
-*The words tacctl and this documentation use, in one list · Checked against tacctl 0.2.30*
+*The words tacctl and this documentation use, in one list · Checked against tacctl 0.2.31*
 
 [Printable PDF](../pdf/tacctl-glossary.pdf){: .pdf-link }
 

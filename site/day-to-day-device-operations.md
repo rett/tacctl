@@ -9,7 +9,7 @@ doctype: how-to
 
 # Day-to-Day Device Operations
 
-*A console-first guide for operators and engineers · Checked against tacctl 0.2.30*
+*A console-first guide for operators and engineers · Checked against tacctl 0.2.31*
 
 [Printable PDF](../pdf/tacctl-day-to-day-device-operations.pdf){: .pdf-link }
 
@@ -340,6 +340,9 @@ How each vendor takes the fix:
 For several Junos devices, check the scope first (`device config apply --scope
 site-a --check`), apply one device to review and prove the change, then apply
 the rest (Engineer Guide §5.1; what a shape and a canary are: §5.2 and §5.3).
+When a scope states configuration blocks (prefix lists, SNMP clients, firewall
+terms), `--blocks` plans and applies those statements and nothing else
+(Engineer Guide §4.3).
 
 > **`PENDING until <time>`** on a Junos apply means: **type nothing on that
 > device until the time passes.** Any `commit` would confirm the change.

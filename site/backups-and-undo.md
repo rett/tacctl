@@ -9,7 +9,7 @@ doctype: how-to
 
 # Backups and Undo
 
-*Snapshots, comparing them, and restoring tacctl's configuration · Checked against tacctl 0.2.30*
+*Snapshots, comparing them, and restoring tacctl's configuration · Checked against tacctl 0.2.31*
 
 [Printable PDF](../pdf/tacctl-backups-and-undo.pdf){: .pdf-link }
 
@@ -217,21 +217,21 @@ before it again, a superuser converts the state with `tacctl rollback`
 first, then installs that release:
 
 ```bash
-tacctl rollback 0.2.29            # the dry run: its steps and warnings; writes nothing
-tacctl rollback 0.2.29 --apply    # convert the state (add --yes when it warns)
-tacctl upgrade --branch 0.2.29    # install 0.2.29
+tacctl rollback 0.2.30            # the dry run: its steps and warnings; writes nothing
+tacctl rollback 0.2.30 --apply    # convert the state (add --yes when it warns)
+tacctl upgrade --branch 0.2.30    # install 0.2.30
 ```
 
-`tacctl rollback` takes sixteen targets: `0.2.29`, the release before this
-one, and also `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24`, `0.2.23`, `0.2.22`, `0.2.21`,
+`tacctl rollback` takes seventeen targets: `0.2.30`, the release before this
+one, and also `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24`, `0.2.23`, `0.2.22`, `0.2.21`,
 `0.2.20`, `0.2.19`, `0.2.18`, `0.2.17`, `0.2.16`, `0.2.9` and `0.2.3`. It refuses, the
 dry run too and with nothing changed:
 
 - while a Junos apply is not settled (`PENDING` or unknown);
 - when the store cannot be read: a limit that cannot be seen is not hidden;
-- for every target but `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24`,
+- for every target but `0.2.30`, `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24`,
   `0.2.23`, `0.2.22`, `0.2.21`, `0.2.20` and `0.2.19`, while an emergency lockdown locks a group;
-- for every target but `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24` and `0.2.23`, while an emergency
+- for every target but `0.2.30`, `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24` and `0.2.23`, while an emergency
   lockdown has enrolled hosts, or a lifted one still waits for a host: an
   older release cannot lift sshd's lockdown drop-in on a host. The refusal
   names the hosts: lift the lockdown, then `tacctl host sync <hosts>`.
@@ -241,24 +241,75 @@ dry run too and with nothing changed:
 who has file transfer, and the quotas and rates). No release before 0.2.28
 reads that key, 0.2.27 included (its reader answers `settings: unknown key
 'file_transfer'`, the console falls back to its defaults and the commands
-that write the file fail), so **every target but `0.2.29` and `0.2.28` removes it**
-(0.2.28 and 0.2.29 read it, as this release does). With the settings
+that write the file fail), so **every target but `0.2.30`, `0.2.29` and `0.2.28` removes it**
+(0.2.28 to 0.2.30 read it, as this release does). With the settings
 set, `--apply` takes a snapshot first, removes the key, keeps every other
 setting and needs no `--yes`; the dry run lists the removal as a step of its
 own with what it held. It ends with a note: until the older release is
 installed, run no `tacctl console file-transfer` that sets something (it
 writes the key again; run the rollback again if one was run), and the
-snapshot holds the 0.2.30 state, which only 0.2.30 restores. The settings are
+snapshot holds the 0.2.31 state, which only 0.2.31 restores. The settings are
 kept nowhere else: **set them again after the upgrade.**
 
-The target `0.2.29` converts **nothing**. 0.2.29 reads every file this
-release writes, so the rollback removes no key and no field, takes no
-snapshot, needs no `--yes` and leaves every file alone: the file transfer
+**The Junos blocks (0.2.31).** Three forms of a Junos configuration block are
+new in 0.2.31 and every older release refuses them: a `policy-options` block, a
+`firewall` block and an `add snmp community <string> clients <prefix>` line of
+an `snmp` block. Every target but `0.2.3` (which has no blocks at all) converts
+them, after the snapshot `--apply` takes first, and the dry run names each
+block it converts, with the number of lines and each community string as
+`<secret:N>`, never the string:
+
+- It takes `policy-options` and `firewall` out of every list of `tacctl.yaml`
+  (a list left empty is removed) and moves their files out of the block store.
+- It writes each `add` line of an `snmp` block as a `#` comment, never as a
+  `set` line (a `set` owns the community whole, and the older plan deletes the
+  clients it does not state), and moves a block that states nothing else. An
+  `absent snmp` line is kept like an `add` line, and the `absent` lines of a
+  `policy-options` block go with its file: no older release reads an `absent`
+  line, so nothing keeps the entry it names off a device there.
+- The original of every converted block, whole, is kept in
+  `/etc/tacctl/blocks-rolled-back` (0600; the next rollback uses
+  `blocks-rolled-back-2`), which no release reads. The rollback changes no
+  device. The conversion is a warning, so `--apply` needs `--yes`, and a second
+  `--apply` has nothing to do.
+- After the upgrade to 0.2.31 again, a command of the form
+  `tacctl scope block <scope> juniper set <block> --file <original>` (for a
+  device's block, `tacctl device block <device> set <block> --file <original>`)
+  puts each block back; the dry run and `--apply` print the command for every
+  block. Until then state no `add snmp community` line and no `policy-options`
+  or `firewall` block.
+- Two cases have a warning of their own that names the lines: an `add` line
+  over a community that another block states with `set` (the older plan lists
+  the client as an extra of that community and deletes it), and an `absent`
+  line of a device's block over a client that its scope's block states with
+  `set` (the older release renders it for the device again).
+
+Below, **"converts nothing"** means no key or field of any other file; a store
+with no such block converts nothing at all, takes no snapshot and needs no
+`--yes`.
+
+The target `0.2.30` converts **nothing but those blocks**. This release changed
+no other stored file 0.2.30 reads strictly, so the rollback removes no key and
+no field and leaves every other file alone: the file transfer settings, the
+limits of the stored reports, the chassis members of the pull records (and the
+`lists` of their `policy-options` entry, a key 0.2.30 ignores), the reports in
+the users' homes, the PDF ones included, with their marker and packages, the
+per-tier sudoers drop-in and every user, whatever the name, stay. It still
+refuses while a device's apply is not settled, and it ends with `tacctl upgrade
+--branch 0.2.30`, with no closing note. What this release changed outside the
+stored files is 0.2.30's to undo or keep: after that upgrade the note of
+`device config plan` for a Junos plan whose back-out is not kept, and the
+command that the line after a scope change suggests, are those of 0.2.30.
+
+The target `0.2.29` converts **nothing** but those blocks. 0.2.29 reads every
+file 0.2.30 and this release write, so the rollback removes no key and no
+field, and with no such block takes no snapshot, needs no `--yes` and leaves
+every file alone: the file transfer
 settings, the limits of the stored reports, the chassis members of the pull
 records, the reports in the users' homes, the per-tier sudoers drop-in and
 every user, whatever the name, stay. It still refuses while a device's apply
 is not settled, and it ends with `tacctl upgrade --branch 0.2.29`, with no
-closing note. What this release changed outside the stored files is 0.2.29's
+closing note. What 0.2.30 changed outside the stored files is 0.2.29's
 to undo or keep: after that upgrade `user add` and `user rename` take a new
 name that starts with a digit, `-` or `_` again; `device config plan`,
 `device reports export` and `device support-bundle` check the path as root
@@ -269,18 +320,19 @@ created 0644 (0600 after the umask) and gets the mode of its source only
 from the permissions sent after the data. What was done in between keeps its
 name and its mode.
 
-The target `0.2.28` converts **nothing** either. 0.2.28 reads every file
-0.2.29 and this release write, so the rollback removes no key and no field,
-takes no snapshot, needs no `--yes` and leaves every file alone, and it ends
-with `tacctl upgrade --branch 0.2.28`, with no closing note. What 0.2.29 and
-this release changed outside the stored files is 0.2.28's to undo or keep:
+The target `0.2.28` converts nothing but those blocks either. 0.2.28 reads
+every file 0.2.29, 0.2.30 and this release write, so the rollback removes no
+key and no field, and with no such block takes no snapshot, needs no `--yes`
+and leaves every file alone, and it ends with `tacctl upgrade --branch 0.2.28`,
+with no closing note. What 0.2.29, 0.2.30 and this release changed outside the stored files is 0.2.28's to undo or keep:
 after that upgrade a file uploaded through the console is 0600 again (0644
 less the umask) whatever mode the client asks for, and `user add` and `user
 rename` take a new name that starts with a digit, `-` or `_` again; the files
 uploaded and the users added in between keep their mode and their name.
 
-The target `0.2.27` converts nothing but the file transfer settings above.
-0.2.27 reads every file 0.2.28, 0.2.29 and this release write but that one setting,
+The target `0.2.27` converts nothing but the file transfer settings above and
+those blocks.
+0.2.27 reads every file 0.2.28 to 0.2.30 and this release write but that one setting,
 so with the file transfer settings unset
 the rollback removes no key and no field, takes no snapshot, needs no `--yes`
 and leaves every file alone. The limits of the stored reports, the chassis
@@ -289,20 +341,20 @@ included), the marker `/var/lib/tacctl/pdf-tools-offered` with its packages,
 the per-tier sudoers drop-in, the break-glass firewall and the other
 settings 0.2.27 knows all stay. It still refuses while a device's apply is
 not settled, and it ends with `tacctl upgrade --branch 0.2.27`. What 0.2.28
-to 0.2.29 and this release changed outside the stored files is 0.2.27's to undo or
+to 0.2.30 and this release changed outside the stored files is 0.2.27's to undo or
 keep: after the rollback the support bundle of a Cisco IOS device starts its identity
 lines with the tail of a long command's echo again; bundles made in between
 stay as they were made.
 
 The target `0.2.26` converts **nothing but the file transfer settings**
-above. 0.2.27 to 0.2.29 and this release changed no other stored file 0.2.26 reads
+above and those blocks. 0.2.27 to 0.2.30 and this release changed no other stored file 0.2.26 reads
 strictly, so with those settings unset the rollback removes no key and no
 field, takes no snapshot, needs no `--yes` and leaves every file alone. The
 limits of the stored reports, the chassis members of the pull records, every
 report in the users' homes, the per-tier sudoers drop-in, the break-glass
 firewall and the other settings 0.2.26 knows all stay. It still refuses while
 a device's apply is not settled, and it ends with `tacctl upgrade --branch
-0.2.26`. What 0.2.27 to 0.2.29 and this release changed outside the stored files is
+0.2.26`. What 0.2.27 to 0.2.30 and this release changed outside the stored files is
 0.2.26's to undo or keep: after the rollback a row of `show switch` with a
 blank version column is not read again, and the reports of a user below the
 operator tier hold the model, serial number and release again, as in 0.2.26.
@@ -319,8 +371,8 @@ name without its `.pdf`. So fetch the PDF first (with the `scp` line of
 rename it before a rollback to 0.2.26 or older.
 
 The target `0.2.25` removes the **limits of the stored reports** and converts
-nothing else but the file transfer settings above. 0.2.25 reads every file
-0.2.26 to 0.2.29 and this release write but those limits, so the rollback removes `reports.max_size` and `reports.max_count` from
+nothing else but the file transfer settings and the Junos blocks above. 0.2.25 reads every file
+0.2.26 to 0.2.30 and this release write but those limits, so the rollback removes `reports.max_size` and `reports.max_count` from
 `tacctl.yaml` and the users' own `reports_max_size` and `reports_max_count`
 from `store.yaml` (0.2.25 refuses both: its `config validate` reports the
 keys, its `backup restore` refuses a snapshot that has them, and every store
@@ -328,8 +380,8 @@ command fails on the fields).
 
 - With none of them set (and no file transfer settings), it converts nothing,
   takes no snapshot and needs no `--yes`. With a setting or a limit it takes
-  a snapshot first, and says that the snapshot holds the 0.2.30 state and is
-  to be restored with 0.2.30 only,
+  a snapshot first, and says that the snapshot holds the 0.2.31 state and is
+  to be restored with 0.2.31 only,
   and says what 0.2.25's restore refuses: a `tacctl.yaml` with a key it does
   not know (a setting was removed), a `store.yaml` with a field it does not
   know (only a user's own limit was), or both.
@@ -342,7 +394,7 @@ command fails on the fields).
   or `max-count <value>`); `backup recover` does not bring them back.
 - It puts back the per-tier sudoers drop-in 0.2.25 wrote (this release's
   without the rows of `device reports`) when the file is exactly the text
-  0.2.26 to 0.2.29 and this release write: the dry run shows the step, `--apply` writes it after
+  0.2.26 to 0.2.30 and this release write: the dry run shows the step, `--apply` writes it after
   `visudo -cf`, and a file `tacctl` did not write is left.
 - **What stays.** The chassis `members` of the pull records (0.2.25 ignores
   the key) and every report in the users' homes. The reports are the users'
@@ -366,11 +418,11 @@ master prints its own label is rolled back again, as in 0.2.24.
 The target `0.2.23` removes the limits as above, and the one key 0.2.24 added
 to the stored files, the setting of the break-glass firewall: after a snapshot,
 when the setting is set, together with the nftables table, its rules file and
-its boot unit (every target but `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25` and `0.2.24` does; the nftables
+its boot unit (every target but `0.2.30`, `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25` and `0.2.24` does; the nftables
 package stays). With the key unset, no firewall file and no limit it takes no
 snapshot and needs no `--yes`. It also puts back 0.2.23's sudoers drop-in,
 without the operator's `log failures *`, when the file is exactly the text
-0.2.24 and 0.2.25 wrote, or the one 0.2.26 to 0.2.29 and this release write.
+0.2.24 and 0.2.25 wrote, or the one 0.2.26 to 0.2.30 and this release write.
 
 > **A hold that stands stays, without the firewall.** The older release's
 > server completes the TCP handshake of the held address again, so a device
@@ -410,21 +462,24 @@ you add `--yes`:
 
 | The dry run warns of | What happens after the rollback | What to do first |
 |---|---|---|
-| Users who log in to the server and lack its scope (every target but `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24`, `0.2.23`, `0.2.22` and `0.2.21`) | The plan adds the scope of the server's own login (`tacctl`) to the scopes of each, and names them, because an older release answers that login only for users who have it. A warning, so `--apply` needs `--yes`. | Nothing: it is part of the rollback |
-| Users with an email address, or SNMPv3 users beyond one per level (every target but `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24` and `0.2.23`) | They are removed, and the rollback keeps the snapshot that holds them | After the upgrade, `tacctl backup recover <snapshot>` (§4.3) |
+| Users who log in to the server and lack its scope (every target but `0.2.30`, `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24`, `0.2.23`, `0.2.22` and `0.2.21`) | The plan adds the scope of the server's own login (`tacctl`) to the scopes of each, and names them, because an older release answers that login only for users who have it. A warning, so `--apply` needs `--yes`. | Nothing: it is part of the rollback |
+| Users with an email address, or SNMPv3 users beyond one per level (every target but `0.2.30`, `0.2.29`, `0.2.28`, `0.2.27`, `0.2.26`, `0.2.25`, `0.2.24` and `0.2.23`) | They are removed, and the rollback keeps the snapshot that holds them | After the upgrade, `tacctl backup recover <snapshot>` (§4.3) |
 | Users with a limit of their own for the stored reports (every target before `0.2.26`) | The limits are removed (`--apply` needs `--yes`), and the snapshot holds them. The dry run names each user with the values; the audit line names the users, never a value | After the upgrade, set them again with `tacctl user reports-limit` (`backup recover` does not bring them back) |
 | Users who must change their password | The requirement is removed. Once the older release renders, those users (superusers aside) can log in to the devices with the password they were to change. | Have them change it, or keep this release |
 | Scopes with a strict Junos management filter | The mode is removed. The older release plans the `ssh-only` filter, which accepts by default again. | Keep this release, or leave those scopes' filters out of the older release's plans |
 | Scopes that record `root` as a break-glass account | The entry stays, but the older release renders a `system login user root` line that Junos refuses, and pulls read the `breakglass` section as `differs` | `tacctl scope breakglass <scope> remove root` |
+| Junos blocks of 0.2.31 (a `policy-options` or `firewall` block, an `add snmp community` or `absent snmp` line; every target but `0.2.3`) | The blocks are moved out of force, with the originals kept whole in `/etc/tacctl/blocks-rolled-back`; the dry run names each one. A warning, so `--apply` needs `--yes`. The older release no longer types or removes what they stated, and a community a block states with `set` loses its other clients again | After the upgrade, put each block back with the command the rollback prints (`tacctl scope block <scope> juniper set <block> --file <original>`) |
 | Users who would gain a system shell or the password cache | The older release reads the console's old per-tier and per-user switches again, and turns the cache on for every user of an allowed tier | `tacctl console password-cache tiers none`, and remove the switches the upgrading page names |
 
 Without a warning, the rollback also removes the console's colour setting
 and the per-user system-shell and password-cache choices, and writes a
-`list-max` that never asks as 1000. Every target but `0.2.29` and `0.2.28` removes the file transfer
+`list-max` that never asks as 1000. Every target but `0.2.30`, `0.2.29` and `0.2.28` removes the file transfer
 settings (see above), with a snapshot first and no `--yes`.
 
 > **Until the older release is installed,** do not run
 > `config breakglass-firewall`, `config reports max-size`,
+> a `policy-options` or `firewall` block, an `add snmp community` or `absent`
+> line in a block (`scope block ... set|edit`, `device block ... set|edit`),
 > `config reports max-count`, `user reports-limit`,
 > `user email`, `user add --email`, a second or
 > non-default SNMPv3 user (`v3-user add`), `breakglass hold` or `release`,
@@ -462,7 +517,7 @@ Every step, per target, is in the repository's
 | Remove the kept copy | `tacctl backup unkeep <ts>` | Superuser |
 | Put back only email addresses or SNMPv3 users | `tacctl backup recover <ts> [--only email,snmp-users]` | Superuser |
 | Find the snapshot before a change | `journalctl -t tacctl \| grep 'cmd end'` | Superuser |
-| Prepare the release before this one (dry run) | `tacctl rollback 0.2.29` | Superuser |
+| Prepare the release before this one (dry run) | `tacctl rollback 0.2.30` | Superuser |
 
 ---
 

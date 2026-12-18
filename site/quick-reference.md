@@ -9,7 +9,7 @@ doctype: reference
 
 # Quick Reference
 
-*The most common tacctl commands on one card · Checked against tacctl 0.2.30*
+*The most common tacctl commands on one card · Checked against tacctl 0.2.31*
 
 [Printable PDF](../pdf/tacctl-quick-reference.pdf){: .pdf-link }
 
@@ -57,6 +57,7 @@ usage. In the console and `tacctl shell`, `?` shows help.
 | Diff / plan | `tacctl device config diff <n>` · `device config plan <n>` | E |
 | Junos apply | `tacctl device config apply <n> [--check]` | E |
 | Junos rollout of a scope | `device config apply --scope <s> --check`, then `apply <n>`, then `apply --scope <s>` (a script: `--confirmed --yes`) | E |
+| Roll out only the configuration blocks | `tacctl device config plan <n> --blocks [--from <addr>]`, then `device config apply --scope <s> --blocks --check` | E |
 | List the shapes of a rollout | `tacctl device config shapes [list [--show <hash>]]` | S |
 | File a hand-verified shape as confirmed | `tacctl device config shapes seed <n>` | S |
 | Where the time of a run goes | `--timing` on `device config pull`, `diff --pull`, `plan --pull` or `apply` | E |
@@ -145,7 +146,7 @@ usage. In the console and `tacctl shell`, `?` shows help.
 | Diff / restore | `tacctl backup diff [ts]` · `backup restore <ts>` | S |
 | Keep / unkeep a snapshot | `tacctl backup keep <ts>` · `backup unkeep <ts>` | S |
 | Put back email or SNMPv3 users after a rollback | `tacctl backup recover <ts> [--only email,snmp-users]` | S |
-| Prepare the release before this one (dry run) | `tacctl rollback 0.2.29` | S |
+| Prepare the release before this one (dry run) | `tacctl rollback 0.2.30` | S |
 | Audit trail | `journalctl -t tacctl -t tacctl-console` | — |
 
 ## 9. Exit codes

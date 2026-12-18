@@ -9,7 +9,7 @@ doctype: how-to
 
 # Engineer Guide: Device Changes
 
-*Register, compare, plan and apply device AAA configuration · Checked against tacctl 0.2.30*
+*Register, compare, plan and apply device AAA configuration · Checked against tacctl 0.2.31*
 
 [Printable PDF](../pdf/tacctl-engineer-guide-device-changes.pdf){: .pdf-link }
 
@@ -256,7 +256,8 @@ How to read a diff:
 | `=` | A secret is present (its value is never compared or shown) |
 
 The managed sections are `aaa`, `roles`, `mgmt-acl`, `snmp`, `netconf`, and
-`breakglass`. Some scopes add a seventh, `system`.
+`breakglass`. Some scopes add a seventh, `system`, and a Junos scope or device
+whose block states them adds `policy-options` and `firewall` (§4.3).
 
 > **Pull options:** `--concurrency <n>`, `--timeout <s>`,
 > `--max-failures <n>` and `--transport auto|netconf|ssh`. A first Ctrl-C
@@ -522,6 +523,89 @@ either direction, and its report warns of what that does to the traffic:
 > and the refusal says why. An apply makes the same check with the address
 > it connects from.
 
+### 4.3 Junos: blocks of statements of your own
+
+A superuser can state, for a scope (`tacctl scope block`) or for one device
+(`tacctl device block`), statements of the owner's own that the plan adds to
+the device and never takes away. You read them, plan them and apply them for
+the devices of your own scopes; setting, editing and adopting a block is the
+superuser's. The sections that take a block on a Junos device are `snmp`,
+`system`, `policy-options` and `firewall`.
+
+| Block | What it states | What the plan does |
+|---|---|---|
+| `policy-options` | `set policy-options prefix-list <name> <prefix>`: one entry of a list, for any number of lists | Types the entries the device lacks. The device's other entries are its own and never a difference. An entry the device holds deactivated is named and not typed |
+| `snmp`, with `add` | `add snmp community example-ro clients 203.0.113.0/24`: one client of a community the block does not own | Types the client where the device lacks it and deletes nothing of the community. `set` keeps its meaning: the community is owned whole |
+| `absent` lines | `absent policy-options prefix-list <name> <prefix>` or `absent snmp community <string> clients <prefix>`: an entry that must not be on the device | Deletes exactly that entry, under a heading of its own with a count |
+| `firewall` | Terms of your own filters, `set firewall family inet filter <filter> term <term> from ...` and `then ...`, with `insert ... before term <other>` for the place of a new term | Adds and changes terms. It never attaches a filter: attaching one is a step of yours |
+
+`--converge` deletes nothing of these sections. Roll one out like any other
+change:
+
+```bash
+tacctl device config pull --scope site-a
+tacctl scope block site-a juniper list
+tacctl device config plan jsw1 --section policy-options --from 192.0.2.10
+tacctl device config apply --scope site-a --section policy-options --check
+```
+
+A pull from before a block was set, or from before the block gained a list or
+a filter, makes the device `differs` with the detail `policy-options (not
+read)`, and a plan asks you to pull again. `(not visible)` means the login of
+the pull could not see the hierarchy: pull again with a login that can.
+
+**What a plan holds back.** An entry, a removal or a term that touches a
+filter that is applied could cut off your login or an authentication server's
+answers. The plan types it only when it is proved harmless, judged over the
+whole plan, and otherwise holds it back with the reason; what tacctl cannot
+tell counts against the change. So give `--from <address>`, the address you
+log in from: without it a plan says so, and an `apply` uses the address of its
+own connection. When a filter that alone decides on `lo0` or a management port
+does not accept that address, the device sees your login from another one (a
+NAT, a VPN), and the plan says to plan with `--from <the address the device
+sees>`. A new `firewall` term is typed only when the block states its place
+and that place exists on the device, since a term typed at the end would stand
+behind the catch-all.
+
+- **A removal that locks people out is refused** for that device with the
+  reason: a prefix list left empty while a term uses it, a filter not proved to
+  let the login and the authentication servers through without the entry, the
+  last permit client of a community. The other devices go on.
+- **Nothing held back is a failure.** An apply says `no change; held back,
+  not typed: ...` for a device whose block was held back in whole, the summary
+  counts those devices, `--json` has `held_back`, and the exit status is what it
+  was.
+- **A term never gets a filter attached.** A filter the device lacks is
+  created whole, with the warning that it filters nothing until it is attached.
+  The name of tacctl's own management filter (`MGMT-ACL`) is reserved and
+  refused in a `firewall` block.
+
+**Replacing an address.** Add the new one, roll out, verify that it works,
+state the old one `absent`, roll out again and drop the line once no device
+holds the entry. `device config diff` shows `+ ... (required absent)` for an
+entry still on the device.
+
+**Only the blocks.** `device config diff`, `plan` and `apply` take `--blocks`:
+they compare, plan, guard and prove only the statements of the blocks, and
+nothing else that tacctl renders (`aaa`, `roles`, `mgmt-acl`, its own SNMP
+settings). A device that differs elsewhere stays different, and its line says
+`blocks only: N other differences left`. `--section` narrows the selection
+and must name a section that has a block (exit 2 otherwise). It is refused
+with `--converge` and `--backout`, and for a WTI unit; for Cisco, `diff` and
+`plan` work and `apply` stays refused.
+
+```bash
+tacctl device config plan jsw1 --blocks --from 192.0.2.10
+tacctl device config apply --scope site-a --blocks --check
+tacctl device config apply --scope site-a --blocks --confirmed --yes --max 20
+```
+
+What to state in the blocks, and why (one list for each purpose, the order of
+a routing-engine filter, a last term that counts, logs and discards, SNMP
+read-only with a client list), is on the repository's
+[Junos management access](https://github.com/rett/tacctl/blob/master/docs/devices/junos-management-access.md)
+page.
+
 ---
 
 ## 5. Applying the change
@@ -753,6 +837,7 @@ by name, so it needs a terminal.
 | `--confirmed` | Which shapes are applied: only the confirmed and seeded ones, the other devices are skipped. The one form that `--yes` answers the review of | |
 | `--yes` | Answers every device's question (logged as `mode=scripted`). Only with `--confirmed` (with `--check` it does nothing) | |
 | `--no-canary` | Starts the devices of a shape together, not the first alone | The first alone |
+| `--blocks` | Compares, plans and proves only the statements of the blocks (§4.3); what else differs is counted as `blocks only: N other differences left`. `--section` narrows it and must name a section with a block. Not with `--converge`, `--backout` or a WTI unit | |
 | `--max <n>` | How many devices one run applies, counted after `--confirmed`, in registry order; the rest are `skipped: beyond --max <n>: run it again for the rest`. The check still covers every selected device | 5; 1 to 1000 |
 | `--pause <seconds>` | The wait from one device's end to the next one's start. The first device is not delayed; the wait also separates a canary from the rest | The `apply-pause` setting, 60; 0 to 3600 |
 | `--concurrency <n>` | How many devices are worked on at a time. Never above `device.config.max_concurrency`; `--hold` takes only 1 | Apply 1; check: the setting (8) |

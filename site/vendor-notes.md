@@ -9,7 +9,7 @@ doctype: explanation
 
 # Vendor Notes
 
-*What differs between Cisco, Junos and WTI for operations staff · Checked against tacctl 0.2.30*
+*What differs between Cisco, Junos and WTI for operations staff · Checked against tacctl 0.2.31*
 
 [Printable PDF](../pdf/tacctl-vendor-notes.pdf){: .pdf-link }
 
@@ -36,6 +36,7 @@ links to them.
 | Host key on the console | `show ip ssh` | `file show /etc/ssh/ssh_host_ed25519_key.pub` | — |
 | Break-glass login | Local account after the server timeout; console list is local | Local `system login user`, or `root` when the scope records it; `root` on the console is always local | Only if *Fallback Local* is `On` |
 | Chassis members a pull records | A stack: `show switch`, with `show inventory` and `show version` (§2.5) | A virtual chassis: `show virtual-chassis status`, with `show chassis hardware` and `show version` (§3.3) | None: a WTI unit has no members |
+| Blocks of your own statements | `snmp` and `system`: `diff` and `plan` take `--blocks`, `apply` is refused | `snmp`, `system`, `policy-options` and `firewall` (§3.5) | None; `--blocks` is refused for a WTI unit |
 | Steps | Engineer Guide §5.5 | Engineer Guide §5.1 | Engineer Guide §5.6 |
 
 Junos is the only vendor tacctl writes to. For Cisco and WTI it reads,
@@ -289,6 +290,45 @@ can read it for their own scopes and plan the change
 ([Engineer Guide](engineer-guide-device-changes.md) §4). The repository's
 [Management ACL](https://github.com/rett/tacctl/blob/master/docs/security/management-acl.md)
 page lists the terms each mode renders.
+
+### 3.5 Blocks: prefix lists, SNMP clients and firewall terms
+
+A scope or a device can state, in a **block**, statements of its own that a
+Junos plan adds and, but for one case, never takes away. A superuser sets
+the blocks (`tacctl scope block <scope> juniper set|edit|adopt ...` for a
+scope, `tacctl device block <device> set|edit|adopt ...` for a device);
+engineers plan and apply them for their own scopes
+([Engineer Guide](engineer-guide-device-changes.md) §4.3).
+
+| Block | What it takes | What stays the device's |
+|---|---|---|
+| `policy-options` | `set policy-options prefix-list <name> <prefix>`: IPv4 or IPv6 entries, as the device prints them (no host bits, no `/0`) | The device's other entries of the same lists, and its other lists |
+| `snmp` | `add snmp community <string> clients <prefix>` adds one client to a community the block does not own; `set` owns the community whole, as before | The community's other clients |
+| `absent` lines | `absent policy-options prefix-list <name> <prefix>` and `absent snmp community <string> clients <prefix>` | Everything else: the plan deletes exactly the entry named, and `--converge` deletes nothing |
+| `firewall` | Terms of the owner's own filters, with `insert ... before\|after term <other>` for the place of a new term | Every other term, and the attaching of the filter: tacctl never attaches one |
+
+Three Junos facts to know on shift:
+
+- **The guard.** A change to a filter that is applied is typed only when it
+  is proved not to cut off your login or the authentication servers'
+  answers, and is held back, with the reason, when it is not. Give a plan the
+  address you log in from (`--from 192.0.2.10`) so that it can check your
+  login. A removal is also refused while it would leave a prefix list empty
+  under a term that uses it, or a community with no permit client (a
+  community with none answers every address).
+- **tacctl's own filter is not yours.** The management filter (`MGMT-ACL`,
+  §3.4) is rendered by the walkthrough, and a `firewall` block that states
+  terms of it is refused. Terms of your own filters stay yours.
+- **A community string is never shown.** In a block, a plan and a review it
+  appears as a mark (`<secret:1>`). A plan whose only change is such a client
+  has a real back-out, but its lines hold a secret, so tacctl keeps none: print
+  it before the next pull with `tacctl device config plan <name> --backout`.
+
+Choosing what to state (one list for each purpose, the order of the terms of a
+filter on the loopback, a last term that counts and discards) is on the
+repository's
+[Junos management access](https://github.com/rett/tacctl/blob/master/docs/devices/junos-management-access.md)
+page.
 
 ---
 
