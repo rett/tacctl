@@ -100,7 +100,7 @@ and golangci-lint in both tag sets, the Go half of the lint job of CI), so a
 finding fails the run before any test runs (`lint-failed` in the verdict line,
 the findings in the log; `--no-lint` leaves it out). Start it with a tool that notices the process
 ending (an agent: Bash `run_in_background`), never with a trailing `&` and
-never wait for it with `pgrep -f`; `GATE_TMPFS=1 make gate-go` keeps the tests' sandboxes on `/dev/shm` (the fsync calls cost nothing there: the run takes about a third of the time; the log and `GOCACHE` stay on disk); the bats suite, the diff corpus and the container
+never wait for it with `pgrep -f`; `GATE_TMPFS=1 make gate-go` keeps the tests' sandboxes on `/dev/shm` (the fsync calls cost nothing there: the run takes about a third of the time; the log and `GOCACHE` stay on disk); the bats suite has a run of its own, `make bats-all` (below), and the diff corpus and the container
 matrix stay on the maintainer's machine.
 `make gate-go` runs neither the race detector nor the test knobs, which CI
 does (a data race, or a test that exists only with `-tags testknobs`, passes
@@ -845,6 +845,10 @@ state made with its own tacctl (a scope, the role preset, users of the four tier
 `tacctl rollback 0.2.3` (a dry run that leaves the store byte for byte, then `--apply --yes`) and the
 0.2.3 binary, built in the container from the tag's commit, reading the converted state (`config validate`,
 `user list`, `device list`, `config render`). It needs the same network access as the fresh install.
+Its container runs with `--cap-add SYS_ADMIN --cap-add NET_ADMIN`: `SYS_ADMIN` for systemd's unit sandboxing
+in a rootless container, as in the fresh install, and `NET_ADMIN` because the rollback to 0.2.3 removes the
+break-glass firewall with `nft`, which fails with `netlink: Error: cache initialization failed: Operation
+not permitted` without it.
 
 ## The whole container matrix
 

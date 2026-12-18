@@ -105,6 +105,19 @@ Also before the first step, on `develop`:
   snapshot note and the two recovery hints of a rollback name it;
   `TestRollbackFromIsTheReleaseOfTheChangelog` compares it with the first
   `## X.Y.Z` heading of `CHANGELOG.md`).
+- **The bats suite.** The release gate (step 1) runs the Go tests and the
+  lint, not the bats suite. As an ordinary user (neither root nor one inside
+  a `sudo` session; `tests/README.md`), run `make bats-all` on `develop`
+  before the release pull request, with a tool that notices the process
+  ending (an agent: Bash `run_in_background`), and read its last line: only
+  `BATS-ALL PASS` counts. A `BATS-ALL FAIL` line has up to ten `NOT OK:
+  <number> <name>` lines above it, and the whole TAP is in the log it names.
+  A failure that comes from the machine and not from the code, such as the
+  completion tests that say `zsh is not installed` or `fish is not
+  installed`, is not ignored: install the tool the message names and run
+  again, or, when the machine cannot have it, tell the maintainer each such
+  test and the tool it lacks before the release goes on. Any other failure
+  is a failing test and is fixed first.
 - **The plans.** A plan, handoff, lab sheet or spike of this release is
   deleted in this release (`docs/development/README.md`, Working rules) and
   recorded under "Removed plans" in `docs/plans/README.md` with the commit
