@@ -2,9 +2,9 @@ package lifecycle
 
 // The rollback to 0.2.30, the release before 0.2.31 (rollback0231.go). 0.2.31
 // changed no stored file 0.2.30 reads strictly but the Junos blocks: the policy-options
-// block and an 'add snmp community' line of an snmp block are forms 0.2.30
-// refuses (a name it does not know in a list of tacctl.yaml, a statement the
-// snmp grammar does not take). They are converted by the entry of
+// and firewall blocks, and an 'add snmp community' or 'absent snmp community'
+// line of an snmp block, are forms 0.2.30 refuses (a name it does not know in
+// a list of tacctl.yaml, a statement the snmp grammar does not take). They are converted by the entry of
 // rollbackAdditions for 0.2.31 (rollback_blocks.go, D338): the plan of the
 // target itself converts nothing. The rest of what 0.2.31 and this release
 // write is as 0.2.30 reads it: the stored state files, the per-tier sudoers

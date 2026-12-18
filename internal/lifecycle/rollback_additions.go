@@ -48,7 +48,8 @@ type rollbackAddition struct {
 // rollback_staging.go, the break-glass firewall is rollback_firewall.go, and the users' own limits of
 // the stored reports are rollback_reportlimits.go, and the console's file
 // transfer settings are rollback_filetransfer.go, and the Junos blocks 0.2.31 added
-// (an add line of an snmp block, the policy-options block) are rollback_blocks.go.
+// (an add or absent line of an snmp block, the policy-options block and the
+// firewall block) are rollback_blocks.go.
 var rollbackAdditions = []rollbackAddition{
 	{Release: "0.2.22", Read: (*RollbackPlan).planTimeoutScale, Add: (*RollbackPlan).addTimeoutScale},
 	{Release: "0.2.23", Read: (*RollbackPlan).planEmail, Add: (*RollbackPlan).addEmail},

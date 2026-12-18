@@ -9,9 +9,10 @@ package lifecycle
 // The targets are 0.2.31 (the release before this one: RollbackTarget0231;
 // rollback0231.go: nothing, this release changed no stored file 0.2.31 reads
 // strictly), 0.2.30 (RollbackTarget0230; rollback0230.go: the Junos blocks
-// 0.2.31 added, an entry of rollbackAdditions), 0.2.29 (RollbackTarget0229; rollback0229.go: nothing, 0.2.30 and
-// this release changed no stored file it reads strictly), 0.2.28 (RollbackTarget0228; rollback0228.go: nothing, 0.2.29,
-// 0.2.30 and this release changed no stored file it reads strictly), 0.2.27 (RollbackTarget0227; rollback0227.go: the file transfer
+// 0.2.31 added, an entry of rollbackAdditions), 0.2.29 (RollbackTarget0229; rollback0229.go: nothing of its own, 0.2.30 and
+// this release changed no stored file it reads strictly; the Junos blocks 0.2.31 added are converted by the
+// same entry of rollbackAdditions), 0.2.28 (RollbackTarget0228; rollback0228.go: nothing of its own, 0.2.29,
+// 0.2.30 and this release changed no stored file it reads strictly; the same entry converts the Junos blocks), 0.2.27 (RollbackTarget0227; rollback0227.go: the file transfer
 // settings of console.yaml, which 0.2.28 added), 0.2.26 (RollbackTarget0226;
 // rollback0226.go: the same, 0.2.27 reads what 0.2.26 reads), 0.2.25 (RollbackTarget0225; rollback0225.go: the limits of the
 // stored reports, which are keys and fields it refuses, and the per-tier

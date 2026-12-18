@@ -786,7 +786,7 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.30" ,
-with no note to follow: the settings, the limits and the reports are 0.2.30's own.
+with no note to follow but the one below when blocks were converted: the settings, the limits and the reports are 0.2.30's own.
 After the upgrade the note of
 .B "device config plan"
 and the nudge of a scope are those of 0.2.30; every user keeps the name it has,
@@ -838,7 +838,7 @@ and names an
 line over a community that another block states with
 .B set
 (the older plan lists that client as an extra of the community). After the
-upgrade to this release again,
+upgrade to 0.2.31 or later again,
 .B "tacctl scope block <scope> juniper set <block> \-\-file <original>"
 (or
 .BR "tacctl device block <device> set <block> \-\-file <original>" )
@@ -899,7 +899,7 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.29" ,
-with no note to follow: the settings, the limits and the reports are 0.2.29's own.
+with no note to follow but the one of the Junos blocks (see above) when blocks were converted: the settings, the limits and the reports are 0.2.29's own.
 After the upgrade
 .B "user add"
 and
@@ -939,7 +939,7 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.28" ,
-with no note to follow: the settings, the limits and the reports are 0.2.28's own.
+with no note to follow but the one of the Junos blocks (see above) when blocks were converted: the settings, the limits and the reports are 0.2.28's own.
 After the upgrade a file a client uploads through the console is created with the
 mode 0644 (0600 after the umask of the console) whatever mode it asks for, as in 0.2.28, and
 .B "user add"
@@ -982,7 +982,7 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.27" ,
-with no note to follow but the one above when the settings were removed: the
+with no note to follow but the one above when the settings were removed and the one of the Junos blocks (see above) when blocks were converted: the
 limits and the reports are 0.2.27's own.
 Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
 .BR \-\-yes ;
@@ -1017,7 +1017,7 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.26" ,
-with no note to follow but the one above when the settings were removed: the limits and the reports are 0.2.26's own.
+with no note to follow but the one above when the settings were removed and the one of the Junos blocks (see above) when blocks were converted: the limits and the reports are 0.2.26's own.
 Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
 .BR \-\-yes ;
 with none, what is said above about the snapshot and
