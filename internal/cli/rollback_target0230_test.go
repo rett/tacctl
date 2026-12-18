@@ -9,12 +9,12 @@ import (
 	"github.com/rett/tacctl/internal/tier"
 )
 
-// 'tacctl rollback 0.2.30', the release before this one, on the host sandbox
+// 'tacctl rollback 0.2.30', the release before 0.2.31, on the host sandbox
 // with this server enrolled. The plan's own cases are internal/lifecycle's.
 
-// This release so far changed no stored file 0.2.30 reads strictly (the list
-// of the targets, a note and a suggestion are all that moved), so 0.2.30 reads
-// everything: the dry run lists nothing to do and --apply converts nothing,
+// 0.2.31 and this release changed no stored file 0.2.30 reads strictly but the
+// Junos blocks (rollback_blocks0231_test.go converts them; this state has
+// none), so 0.2.30 reads everything else: the dry run lists nothing to do and --apply converts nothing,
 // even with the console's file transfer settings, an email address in the
 // store, the break-glass firewall and the limits of the stored reports set,
 // takes no snapshot, asks for no --yes and leaves a pull record, a report (a
@@ -168,12 +168,12 @@ func TestRollback0230LeavesTheDropIn(t *testing.T) {
 	hs.expect(0, "put back the per-tier sudoers drop-in 0.2.25 writes", "")
 }
 
-// 0.2.30 is the release before this one; this release is not a target, and
-// the refusal names 0.2.30 first.
-func TestRollback0230IsTheReleaseBeforeThisOne(t *testing.T) {
+// 0.2.30 is the release before 0.2.31; this release is not a target, and the
+// refusal names 0.2.31 as the release before this one, and 0.2.30 after it.
+func TestRollback0230IsAccepted(t *testing.T) {
 	hs := rollback0227State(t)
-	hs.run(hs.runner(), "rollback", "0.2.31")
-	hs.expect(1, "", "'0.2.31' is not a release to roll back to: 'tacctl rollback' prepares the state for 0.2.30 (the release before this one), 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24")
+	hs.run(hs.runner(), "rollback", "0.2.32")
+	hs.expect(1, "", "'0.2.32' is not a release to roll back to: 'tacctl rollback' prepares the state for 0.2.31 (the release before this one), 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24")
 	hs.run(hs.runner(), "rollback", "v0.2.30")
 	hs.expect(0, "Roll back to 0.2.30 (dry run)", "")
 }

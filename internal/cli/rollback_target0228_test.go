@@ -164,11 +164,11 @@ func TestRollback0228LeavesTheDropIn(t *testing.T) {
 }
 
 // 0.2.28 is the release before 0.2.29; this release is not a target, and the
-// refusal names 0.2.29 as the release before this one, and 0.2.28 after it.
+// refusal names 0.2.31 as the release before this one, and 0.2.28 after it.
 func TestRollback0228IsAccepted(t *testing.T) {
 	hs := rollback0227State(t)
-	hs.run(hs.runner(), "rollback", "0.2.31")
-	hs.expect(1, "", "'0.2.31' is not a release to roll back to: 'tacctl rollback' prepares the state for 0.2.30 (the release before this one), 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24")
+	hs.run(hs.runner(), "rollback", "0.2.32")
+	hs.expect(1, "", "'0.2.32' is not a release to roll back to: 'tacctl rollback' prepares the state for 0.2.31 (the release before this one), 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24")
 	hs.run(hs.runner(), "rollback", "v0.2.28")
 	hs.expect(0, "Roll back to 0.2.28 (dry run)", "")
 }
