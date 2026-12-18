@@ -756,7 +756,7 @@ with no note to follow: the settings, the limits, the blocks and the reports are
 every user keeps the name it has, whatever it is.
 .IP
 .B "rollback 0.2.30"
-converts the two forms of a Junos block 0.2.31 added (see below) and
+converts the forms of a Junos block 0.2.31 added (see below) and
 nothing else: 0.2.31 and this release changed no other stored file 0.2.30 reads
 strictly (the list of the targets, the note of
 .B "device config plan"
@@ -871,9 +871,9 @@ such line. Take the client out of the scope's block, or state the community
 whole in the device's, before the next plan there.
 .IP
 .B "rollback 0.2.29"
-converts nothing: 0.2.30, 0.2.31 and this release changed no stored file 0.2.29 reads strictly
+converts the Junos blocks of 0.2.31 (see above) and nothing else: 0.2.30, 0.2.31 and this release changed no other stored file 0.2.29 reads strictly
 (the check of the name of a new user, which writes no new form of a file, and the
-documentation are all that moved), so 0.2.29 reads every file they
+documentation are all that moved), so 0.2.29 reads every other file they
 write. It removes no key and no field (the file transfer settings of
 .IR console.yaml ,
 .B settings.file_transfer
@@ -893,7 +893,8 @@ pull records, every report in the users' homes, the PDF ones included, and the m
 and
 .B fonts\-dejavu\-core
 stay installed), takes no snapshot and needs no
-.BR \-\-yes .
+.B \-\-yes
+unless a block has one of those forms.
 It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
@@ -910,9 +911,9 @@ or
 as they did; every user keeps the name it has, whatever it is.
 .IP
 .B "rollback 0.2.28"
-converts nothing: 0.2.29 to 0.2.31 and this release changed no stored file 0.2.28 reads strictly
+converts the Junos blocks of 0.2.31 (see above) and nothing else: 0.2.29 to 0.2.31 and this release changed no other stored file 0.2.28 reads strictly
 (the mode a file uploaded through the console gets, the check of the name of a new user, a test and the
-documentation are all that moved), so 0.2.28 reads every file they
+documentation are all that moved), so 0.2.28 reads every other file they
 write. It removes no key and no field (the file transfer settings of
 .IR console.yaml ,
 .B settings.file_transfer
@@ -932,7 +933,8 @@ pull records, every report in the users' homes, the PDF ones included, and the m
 and
 .B fonts\-dejavu\-core
 stay installed), takes no snapshot and needs no
-.BR \-\-yes .
+.B \-\-yes
+unless a block has one of those forms.
 It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
@@ -982,6 +984,11 @@ is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.27" ,
 with no note to follow but the one above when the settings were removed: the
 limits and the reports are 0.2.27's own.
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.26"
 converts only the file transfer settings of
@@ -1011,6 +1018,11 @@ It is refused only while a device's apply is not settled.
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.26" ,
 with no note to follow but the one above when the settings were removed: the limits and the reports are 0.2.26's own.
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.25"
 removes the limits of the stored reports of 0.2.26 to 0.2.31 and this release and converts nothing
@@ -1066,6 +1078,11 @@ again if one was).
 .B \-\-hosts
 is accepted and does nothing. It is refused only while a device's apply is not
 settled.
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.24"
 reads the same files as 0.2.25 and does the same: it removes the limits of the
@@ -1084,6 +1101,11 @@ its own label is rolled back again, as before 0.2.25.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.24" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.23"
 converts no file but the key
@@ -1125,6 +1147,11 @@ show the line as missing, and applying that plan types it again.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.23" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.22"
 converts nothing but the email addresses, the SNMP credential files, the covered staging entries and the per\-tier sudoers drop\-in
@@ -1148,6 +1175,11 @@ when anything is dropped, and with only a covered staging entry it takes the sna
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.22" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.21"
 removes
@@ -1167,6 +1199,11 @@ and names the verbs that write a key 0.2.21 refuses until then
 .BR "scope timeout\-scale" ,
 .B "config devices timeout\-scale"
 and the two that set an email address).
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.20"
 removes
@@ -1180,6 +1217,11 @@ release writes, so nothing else is converted, and
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.20" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.19"
 .B \-\-apply
@@ -1196,7 +1238,7 @@ are taken out. An edited drop\-in is left (0.2.19's upgrade rewrites it). The
 emergency lockdown record, a lockdown that stands included, is 0.2.19's own and
 stays. Besides what every target removes (below), nothing is converted:
 .IR devices.yaml ,
-the group drop\-in, the blocks, the apply state, the host registry and the
+the group drop\-in, the other blocks, the apply state, the host registry and the
 hosts are in formats 0.2.19 reads.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
@@ -1213,6 +1255,11 @@ which require a password change by default,
 .B "console system\-shell user"
 and
 .BR "console password\-cache on" ).
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.18"
 .B \-\-apply
@@ -1241,6 +1288,11 @@ the group drop\-in and the hosts are in formats 0.2.18 reads.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.18" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 Every target but 0.2.19 and 0.2.3 lists in a warning (and
 .B \-\-apply
@@ -1370,6 +1422,11 @@ the group drop\-in and the hosts are in formats 0.2.17 reads.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.17" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.16"
 .B \-\-apply
@@ -1404,6 +1461,11 @@ is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.16" ,
 and the audit line
 .BR "rollback target=0.2.16" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.9"
 .B \-\-apply
@@ -1451,6 +1513,11 @@ is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.9" ,
 and the audit line
 .BR "rollback target=0.2.9" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.3"
 .B \-\-apply

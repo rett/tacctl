@@ -33,7 +33,12 @@ current behaviour; this file is where history lives.
    new target, and `tacctl rollback` now takes eighteen targets. The note that
    follows a rollback that took a snapshot names this release, 0.2.32, as the
    state the snapshot holds ("Restore it with 0.2.32 only"); the pages that
-   said 0.2.31 there now say 0.2.32.
+   said 0.2.31 there now say 0.2.32. The sections of
+   `docs/install/upgrading.md` and the entries of the manual page for
+   `rollback 0.2.29` and older, which said that the target converts nothing
+   (or nothing but one setting), now say that every target older than 0.2.31
+   but 0.2.3 also converts the Junos blocks of 0.2.31 when the store has any,
+   and point at the paragraph that describes the conversion.
 
 2. **`tacctl device config apply` reads the answer of two routing engines that
    commit with `commit synchronize`.** On a Junos device with two routing
