@@ -69,6 +69,10 @@ const (
 	// KindBreakGlass are the break-glass users recorded for the scope typed
 	// before (the first positional of 'scope breakglass').
 	KindBreakGlass = "breakglass-users"
+	// KindDeviceBlocks are the configuration blocks of the vendor of the
+	// device typed first ('device block <name> show <block>'): policy-options
+	// is a Junos block, and completion does not offer it for an IOS device.
+	KindDeviceBlocks = "device-blocks"
 	// KindShapes are the shapes 'device config apply' has seen (the hashes
 	// of the shape store), for 'device config shapes --show'.
 	KindShapes = "shapes"

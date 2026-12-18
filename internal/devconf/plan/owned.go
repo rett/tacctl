@@ -74,6 +74,17 @@ type OwnedRow struct {
 	// object decides which applies. In Why, '<scope>' is the scope whose
 	// block it is. Every row of the system section is a block's.
 	Block bool
+	// Exact marks a row whose statements are written only as the rendering
+	// states them: the allow-list holds a set under it against the
+	// rendering's own lines, so an entry of a list the rendering names, and
+	// that it does not state, is never typed (the policy-options block's
+	// prefix lists: the device's other entries are its own).
+	Exact bool
+	// Added marks a row for the statements of a block that only add to an
+	// object the device owns (devices.Section.Added: a client an 'add snmp
+	// community' line states): they are for this row and for no other, and
+	// the row owns nothing but the statements the rendering states.
+	Added bool
 }
 
 // retiredLeaves are, by ModeRenderedLeaves row, the leaves of tacctl's TACACS+
@@ -121,6 +132,13 @@ var junosOwned = []OwnedRow{
 	{ID: "junos.snmp.block-community", Section: "snmp", Pattern: "snmp community $", Mode: ModeWhole, Block: true,
 		Why:  "the communities of the SNMP block of scope <scope> (their statements set when missing, a leaf the block does not state removed)",
 		Kept: ""},
+	// The clients of the add lines of the snmp block (D336): added where the
+	// device lacks them, and nothing of the community is ever deleted. The
+	// community is the device's own: its other clients, its authorization, its
+	// client list and the rest are kept.
+	{ID: "junos.snmp.added-client", Section: "snmp", Pattern: "snmp community $", Mode: ModeAdditive, Block: true, Added: true, Exact: true,
+		Why:  "the clients the add lines of the SNMP block of scope <scope> state (set where the device lacks them; nothing else of the community is touched)",
+		Kept: "every other client and statement of those communities"},
 	{ID: "junos.snmp.trap-group", Section: "snmp", Pattern: "snmp trap-group $", Mode: ModeWhole, Block: true,
 		Why:  "the trap groups of the SNMP block of scope <scope> (their statements set when missing, a leaf the block does not state removed)",
 		Kept: "trap groups the SNMP block does not name"},
@@ -229,6 +247,25 @@ var junosOwned = []OwnedRow{
 	{ID: "junos.system.ntp-trusted-key", Section: "system", Pattern: "system ntp trusted-key $", Mode: ModeAdditive, Block: true,
 		Why:  "the statements of the system block of scope <scope>",
 		Kept: "the device's other trusted NTP keys"},
+
+	// The policy-options block (Junos): prefix list entries, added where the
+	// device lacks them and nothing else. No statement under the pattern is
+	// ever deleted: the device's other entries of a list the block names, and
+	// its other lists, are its own (and the section does not hold the latter
+	// at all).
+	{ID: "junos.policy-options.prefix-list", Section: "policy-options", Pattern: "policy-options prefix-list $", Mode: ModeAdditive, Block: true, Exact: true,
+		Why:  "the prefix list entries of the policy-options block of scope <scope>",
+		Kept: "the device's other entries of those lists, and every other list and statement of policy-options"},
+
+	// The firewall block (Junos, D339): the terms of the owner's own filters, a
+	// term the device lacks (with its place), the statements of a term it lacks
+	// and a terminating action the block changes (the device's action is
+	// deleted, the block's set). No other statement is ever deleted: the
+	// device's other terms, matches, actions and filters are its own, and the
+	// section holds only the filters the block names.
+	{ID: "junos.firewall.filter", Section: "firewall", Pattern: "firewall family $ filter $ term $", Mode: ModeAdditive, Block: true, Exact: true,
+		Why:  "the terms of the firewall block of scope <scope>",
+		Kept: "the device's other terms, matches and actions of those filters, their options, and every other filter"},
 
 	// The NETCONF service (0.2.10, D145): the setting's statements only. The
 	// rows of a limit come first: the first row a statement matches decides.
@@ -560,6 +597,12 @@ var classRules = []ClassRule{
 	{Prefix: "system login", Section: "roles", Bits: []string{"admin-control"}, Observed: "hidden"},
 	{Prefix: "snmp", Section: "snmp", Bits: []string{"snmp-control"}, Observed: "hidden"},
 	{Prefix: "firewall", Section: "mgmt-acl", Bits: []string{"firewall-control"}, Observed: "visible"},
+	// [A] The policy-options hierarchy (the block of that name) takes the
+	// routing bits on Junos; not observed on a lab device, the column is what
+	// the bits say of EN-CLASS (which has routing-control). A login without
+	// the bit does not see the hierarchy, and an absent list cannot be told
+	// from one it may not read: the section is withheld, not planned.
+	{Prefix: "policy-options", Section: "policy-options", Bits: []string{"routing-control"}, Observed: "visible"},
 }
 
 // ClassRules returns the class table.
@@ -617,6 +660,10 @@ func (c *Class) allows(bits []string) bool {
 	return true
 }
 
+// Sees reports whether the class sees the hierarchy of a section: it has the
+// bits the section needs. A nil class sees everything.
+func (c *Class) Sees(section string) bool { return c.allows(Needs(section)) }
+
 // canSee reports whether the class sees the hierarchy of a Junos statement
 // (its path); when not, it returns the row that hides it.
 func (c *Class) canSee(path []string) (bool, ClassRule) {
@@ -625,6 +672,31 @@ func (c *Class) canSee(path []string) (bool, ClassRule) {
 		return true, ClassRule{}
 	}
 	return c.allows(r.Bits), r
+}
+
+// shows reports whether the class is shown the hierarchy: the interfaces, the
+// firewall and the policy-options take their own bit or its control bit, the
+// authentication servers the bits of their rows. A nil class is shown
+// everything.
+func (c *Class) shows(hierarchy string) bool {
+	bit, ok := map[string]string{devconf.HierarchyInterfaces: "interface", devconf.HierarchyFirewall: "firewall", devconf.HierarchyPolicy: "routing"}[hierarchy]
+	if !ok {
+		seen, _ := c.canSee([]string{"system", "tacplus-server"})
+		return seen
+	}
+	return c.allows([]string{bit}) || c.allows([]string{bit + "-control"})
+}
+
+// Unseen are the hierarchies the lock-out guard reads that the class is not
+// shown.
+func (c *Class) Unseen() []string {
+	var out []string
+	for _, h := range []string{devconf.HierarchyInterfaces, devconf.HierarchyFirewall, devconf.HierarchyPolicy, devconf.HierarchyAAA} {
+		if !c.shows(h) {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // --- pattern helpers ---------------------------------------------------------------

@@ -427,3 +427,107 @@ func TestResolveIOSSystemBlock(t *testing.T) {
 		t.Errorf("comments only: %v %v", b, err)
 	}
 }
+
+// The policy-options block: the device's entries are added to the scope's, a
+// delete line takes the scope's out for that device, and the findings of a
+// refusal name the device and the verb.
+func TestResolvePolicyOptionsBlockWithTheDevicesOwn(t *testing.T) {
+	c, _ := newConf(t, "")
+	store := blocks.NewStore(t.TempDir())
+	scope, dev := blocks.ScopeLevel("lab"), blocks.DeviceLevel("sw1")
+	scopeText := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list other 198.51.100.0/24\n"
+	devText := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list mgmt-hosts 192.0.2.51/32\ndelete policy-options prefix-list other\n"
+	if err := store.Write(scope, blocks.VendorJuniper, blocks.BlockPolicyOptions, []byte(scopeText)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockPolicyOptions, []byte(devText)); err != nil {
+		t.Fatal(err)
+	}
+	// a file the manifest does not name is no block in force
+	if b, _, err := ResolvePolicyOptionsBlock(store, c, "lab", "sw1"); b != nil || err != nil {
+		t.Fatalf("not in force: %v %v", b, err)
+	}
+	if err := SetBlockInForce(c, "lab", blocks.VendorJuniper, blocks.BlockPolicyOptions, true); err != nil {
+		t.Fatal(err)
+	}
+	b, l, err := ResolvePolicyOptionsBlock(store, c, "lab", "")
+	if err != nil || b == nil || l != (BlockLayers{Scope: true}) || len(blocks.PolicyOptionsStatements(b)) != 2 {
+		t.Fatalf("scope: %v %v %v", b, l, err)
+	}
+	if err := SetDeviceBlockInForce(c, "sw1", blocks.VendorJuniper, blocks.BlockPolicyOptions, true); err != nil {
+		t.Fatal(err)
+	}
+	b, l, err = ResolvePolicyOptionsBlock(store, c, "lab", "sw1")
+	if err != nil || b == nil || l != (BlockLayers{Scope: true, Device: true}) {
+		t.Fatalf("%v %v %v", b, l, err)
+	}
+	want := "set policy-options prefix-list mgmt-hosts 192.0.2.50/32\nset policy-options prefix-list mgmt-hosts 192.0.2.51/32"
+	if got := strings.Join(blocks.PolicyOptionsStatements(b), "\n"); got != want {
+		t.Errorf("statements:\n%s\nwant\n%s", got, want)
+	}
+	// the IOS side never reads it
+	if _, err := LayerTextFor(store, c, blocks.VendorCisco, scope, blocks.BlockPolicyOptions); err != nil {
+		t.Errorf("cisco layer text: %v", err)
+	}
+	// an error names the device and the verb
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockPolicyOptions, []byte("set policy-options prefix-list mgmt-hosts 0.0.0.0/0\n")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = ResolvePolicyOptionsBlock(store, c, "lab", "sw1")
+	if err == nil || !strings.Contains(err.Error(), "The policy-options block of device 'sw1' has errors") ||
+		!strings.Contains(err.Error(), "tacctl device block sw1 check policy-options") || !strings.Contains(err.Error(), "line 1") {
+		t.Errorf("errors: %v", err)
+	}
+}
+
+// The firewall block: the device's terms are laid over the scope's, a delete
+// line takes the scope's filter out for that device, and the findings of a
+// refusal name the device and the verb.
+func TestResolveFirewallBlockWithTheDevicesOwn(t *testing.T) {
+	c, _ := newConf(t, "")
+	store := blocks.NewStore(t.TempDir())
+	scope, dev := blocks.ScopeLevel("lab"), blocks.DeviceLevel("sw1")
+	scopeText := "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts\n" +
+		"set firewall family inet filter edge-in term allow-mgmt then accept\n" +
+		"insert firewall family inet filter edge-in term allow-mgmt before term deny-rest\n" +
+		"set firewall family inet filter other term t then discard\n"
+	devText := "set firewall family inet filter edge-in term allow-mgmt from protocol tcp\n" +
+		"delete firewall family inet filter other\n"
+	if err := store.Write(scope, blocks.VendorJuniper, blocks.BlockFirewall, []byte(scopeText)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockFirewall, []byte(devText)); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := ResolveFirewallBlock(store, c, "lab", "sw1"); b != nil || err != nil {
+		t.Fatalf("not in force: %v %v", b, err)
+	}
+	if err := SetBlockInForce(c, "lab", blocks.VendorJuniper, blocks.BlockFirewall, true); err != nil {
+		t.Fatal(err)
+	}
+	b, l, err := ResolveFirewallBlock(store, c, "lab", "")
+	if err != nil || b == nil || l != (BlockLayers{Scope: true}) || len(blocks.FirewallStatements(b)) != 3 {
+		t.Fatalf("scope: %v %v %v", b, l, err)
+	}
+	if err := SetDeviceBlockInForce(c, "sw1", blocks.VendorJuniper, blocks.BlockFirewall, true); err != nil {
+		t.Fatal(err)
+	}
+	b, l, err = ResolveFirewallBlock(store, c, "lab", "sw1")
+	if err != nil || b == nil || l != (BlockLayers{Scope: true, Device: true}) {
+		t.Fatalf("%v %v %v", b, l, err)
+	}
+	want := "set firewall family inet filter edge-in term allow-mgmt from source-prefix-list mgmt-hosts\n" +
+		"set firewall family inet filter edge-in term allow-mgmt from protocol tcp\n" +
+		"set firewall family inet filter edge-in term allow-mgmt then accept"
+	if got := strings.Join(blocks.FirewallStatements(b), "\n"); got != want {
+		t.Errorf("statements:\n%s\nwant\n%s", got, want)
+	}
+	if err := store.Write(dev, blocks.VendorJuniper, blocks.BlockFirewall, []byte("set firewall family inet filter x term t from protocol 6\n")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = ResolveFirewallBlock(store, c, "lab", "sw1")
+	if err == nil || !strings.Contains(err.Error(), "The firewall block of device 'sw1' has errors") ||
+		!strings.Contains(err.Error(), "tacctl device block sw1 check firewall") || !strings.Contains(err.Error(), "line 1") {
+		t.Errorf("errors: %v", err)
+	}
+}

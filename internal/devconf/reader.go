@@ -181,7 +181,7 @@ func HierarchyCommand(vendor, hierarchy string) string {
 		return ""
 	}
 	switch {
-	case fam == FamilyJunos && (hierarchy == "snmp" || hierarchy == "system"):
+	case fam == FamilyJunos && (hierarchy == "snmp" || hierarchy == "system" || hierarchy == "policy-options"):
 		return "show configuration " + hierarchy + " | display set"
 	case fam == FamilyIOS && hierarchy == "snmp":
 		return iosSNMPCommand

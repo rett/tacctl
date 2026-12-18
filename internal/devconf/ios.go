@@ -1452,7 +1452,8 @@ func ciscoExtract(raw string, expected []devices.Section, visible *bool) (Extrac
 	by[SectionAAA] = append(by[SectionAAA], marker)
 	out := make(map[string]devices.Section, len(SectionNames))
 	for _, n := range SectionNames {
-		if optionalSection(n) && !c.system && len(c.forbid) == 0 {
+		// IOS has no policy-options block
+		if n == SectionPolicyOptions || n == SectionFirewall || optionalSection(n) && !c.system && len(c.forbid) == 0 {
 			continue
 		}
 		out[n] = toSection(n, uniq(by[n]))

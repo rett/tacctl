@@ -60,7 +60,7 @@ func TestDeviceBlockSetShowListRemove(t *testing.T) {
 	if sb.logged("block-set name=_devices/jsw1.lab.example.net/juniper/snmp bytes=") != 1 {
 		t.Errorf("log: %q", sb.runner.Argvs())
 	}
-	if !strings.Contains(out, "tacctl device config pull jsw1.lab.example.net, then tacctl device config plan jsw1.lab.example.net.") {
+	if !strings.Contains(out, "tacctl device config pull jsw1.lab.example.net, then tacctl device config apply jsw1.lab.example.net --check --blocks.") {
 		t.Errorf("hint:\n%s", out)
 	}
 	out = sb.devb("", "jsw1.lab.example.net", "show", "snmp")

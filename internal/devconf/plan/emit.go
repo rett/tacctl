@@ -297,6 +297,33 @@ func StoredBackout(d Delta, h Header, w Wrapper) (string, error) {
 	return Backout(d.kept(), h, w)
 }
 
+// backoutKept reports whether tacctl keeps this plan's back-out beside the
+// device's record: the kept copy is the back-out with a note in place of each
+// line that holds a secret, so a plan whose back-out lines all hold one has a
+// back-out that is not kept (the plan's report says so, StoredBackout returns
+// ErrNoBackout).
+func (d Delta) backoutKept() bool {
+	return HasBackout(d.kept())
+}
+
+// keptBackoutSentence is what the plan's text says of how long its back-out
+// can be printed: the kept one until the next plan with changes, else the
+// plan's own until the next pull.
+func keptBackoutSentence(d Delta) string {
+	if !d.backoutKept() {
+		return "its lines hold a secret, so tacctl does not keep this back-out: type that command before the next pull, which replaces the picture it is computed from"
+	}
+	return "tacctl keeps this plan's back-out: after the check pull has replaced the picture, the command still prints this plan's, and says which pull it undoes, until the next plan with changes"
+}
+
+// keptBackoutWTI is keptBackoutSentence for the WTI text, which is shorter.
+func keptBackoutWTI(d Delta) string {
+	if !d.backoutKept() {
+		return "its steps hold a secret, so tacctl does not keep this back-out: type that command before the next pull"
+	}
+	return "tacctl keeps this plan's back-out until the next plan with changes"
+}
+
 // kept is the delta with every value elided, and every back-out line that
 // held one turned into a note.
 func (d Delta) kept() Delta {
@@ -775,17 +802,24 @@ type jsonDelta struct {
 	Kept []Own `json:"kept,omitempty"`
 	// Secrets is present when the device has a secret the plan compared by
 	// presence, or one the pull's login could not read.
-	Secrets         *jsonSecrets `json:"secrets,omitempty"`
-	Skipped         []Skip       `json:"skipped"`
-	Withheld        []string     `json:"withheld"`
-	Warnings        []string     `json:"warnings"`
-	ByHand          []string     `json:"by_hand,omitempty"`
-	ConfirmTimeout  int          `json:"confirm_timeout,omitempty"`
-	HoldsSecret     bool         `json:"holds_secret"`
-	CommandAuthLast bool         `json:"command_authorization_last,omitempty"`
+	Secrets  *jsonSecrets `json:"secrets,omitempty"`
+	Skipped  []Skip       `json:"skipped"`
+	Withheld []string     `json:"withheld"`
+	// HeldBack is what the guards of the block's sections did not type, per
+	// filter or list and reason (Withheld has the same flat).
+	HeldBack        []Held   `json:"held_back,omitempty"`
+	Warnings        []string `json:"warnings"`
+	ByHand          []string `json:"by_hand,omitempty"`
+	ConfirmTimeout  int      `json:"confirm_timeout,omitempty"`
+	HoldsSecret     bool     `json:"holds_secret"`
+	CommandAuthLast bool     `json:"command_authorization_last,omitempty"`
 	// RestorePoint is the restore block of an IOS plan made with
 	// --restore-point (nil otherwise, and when the plan has nothing to paste).
 	RestorePoint *jsonRestorePoint `json:"restore_point,omitempty"`
+	// BlocksOnly is present with --blocks (D342), with the number of
+	// differences of what the blocks do not state, which the plan leaves.
+	BlocksOnly       bool `json:"blocks_only,omitempty"`
+	OtherDifferences int  `json:"other_differences,omitempty"`
 	// Converge, Cleanup and the two after it are present with --converge
 	// only (D99): the cleanup region's lines, why it is refused as a whole,
 	// and the extras it leaves.
@@ -819,8 +853,8 @@ func JSON(d Delta, h Header, w Wrapper) ([]byte, error) {
 		BasedOn: jsonBasedOn{Pulled: h.Pulled, By: h.PulledBy, Transport: h.Transport,
 			AgeS: int64(h.Now.Sub(h.Pulled).Seconds()), SecretsVisible: h.SecretsVisible},
 		Status: statusOf(d), Left: leftOf(d), Irregularities: []jsonItem{}, Region: []string{}, After: []string{}, Backout: []string{},
-		Extras: []jsonExtra{}, Skipped: nonNilSkip(d.Skipped), Withheld: nonNil(d.Withheld), Warnings: headlineWarnings(d), ByHand: d.ByHand,
-		HoldsSecret: d.HoldsSecret(), Kept: d.Own}
+		Extras: []jsonExtra{}, Skipped: nonNilSkip(d.Skipped), Withheld: nonNil(d.Withheld), HeldBack: d.Held, Warnings: headlineWarnings(d), ByHand: d.ByHand,
+		HoldsSecret: d.HoldsSecret(), Kept: d.Own, BlocksOnly: d.BlocksOnly, OtherDifferences: d.OtherDifferences}
 	if out.Status == StatusCannotPlan {
 		out.Reason = d.Refusal()
 	}

@@ -84,6 +84,11 @@ type Line struct {
 	// block types after roles, snmp and mgmt-acl and before the command
 	// authorization (D118 (9)).
 	Leaf bool `json:"-"`
+	// Removal marks a delete that takes one entry away because a block's
+	// 'absent' line says so (D337): the review lists these under a heading of
+	// their own, and the allow-list admits such a delete only for exactly
+	// that entry.
+	Removal bool `json:"-"`
 }
 
 // String is the line as Shown: a secret's value never reaches a %v or %s.
@@ -253,6 +258,17 @@ type Delta struct {
 	// carries. Notes are comparison findings that are not drift.
 	Warnings []string
 	Notes    []string
+	// UnreadLists are the prefix lists of the policy-options block that the
+	// pull the plan is made from did not read (the block was grown after it):
+	// nothing of them is compared, planned or backed out.
+	UnreadLists []string
+	// UnreadFilters are the filters ("<family> <name>") of the firewall block
+	// the pull did not look at: the same, for the firewall section.
+	UnreadFilters []string
+	// HierarchyDoubt is set when the policy-options section was planned from an
+	// empty read of a pull that cannot say whether its login could see the
+	// hierarchy: the warning names the doubt.
+	HierarchyDoubt bool
 	// Unattributed are statements under an SNMP community whose name the
 	// comparison elides (it is the secret): a delete line acts on the
 	// rendered community only, so these may stay on the device.
@@ -263,6 +279,9 @@ type Delta struct {
 	// device's TACACS+ path is not proven yet (the IOS command-authorization
 	// lines, D118 (12)), elided.
 	Withheld []string
+	// Held are the statements the guards of the policy-options, firewall and
+	// snmp sections did not type, per filter or list and reason (HeldBack).
+	Held []Held
 	// InheritanceChecked is false when no plain view was given: the plan
 	// then could not tell a group's statements from the device's own.
 	InheritanceChecked bool
@@ -314,6 +333,14 @@ type Delta struct {
 	// IOS only; nil: none). The output has its block only while the plan has
 	// a region to paste.
 	Restore *RestorePoint
+	// BlocksOnly is set when the plan is of the statements of the blocks
+	// alone (--blocks, D342), and OtherDifferences counts the differences it
+	// leaves out: the comparison's missing, extra and out-of-order lines of
+	// every statement no block states. A device whose blocks are right and
+	// that differs elsewhere has no change, and says how many differences it
+	// still has.
+	BlocksOnly       bool
+	OtherDifferences int
 }
 
 // Severity of an irregularity (D110).

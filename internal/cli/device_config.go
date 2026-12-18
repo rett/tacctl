@@ -68,11 +68,11 @@ var deviceConfigSpecs = func() map[string]Spec {
 		"diff": {MaxArgs: -1, Args: []string{KindDevices + KindList},
 			Flags: join(selectors, read, []Flag{{Names: []string{"--pull"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(devconf.SectionNames, "|") + KindList},
-				flagJSON, {Names: []string{"--exit-code"}}})},
+				{Names: []string{"--blocks"}}, flagJSON, {Names: []string{"--exit-code"}}})},
 		"plan": {MaxArgs: -1, Args: []string{KindDevices + KindList},
 			Flags: join(selectors, read, []Flag{{Names: []string{"--pull"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(planSections, "|") + KindList},
-				{Names: []string{"--converge"}}, {Names: []string{"--secrets"}}, {Names: []string{"--no-secrets"}},
+				{Names: []string{"--blocks"}}, {Names: []string{"--converge"}}, {Names: []string{"--secrets"}}, {Names: []string{"--no-secrets"}},
 				{Names: []string{"--plain"}}, {Names: []string{"--backout"}}, flagJSON,
 				{Names: []string{"--out"}, Value: true, Kind: KindFile}, {Names: []string{"--out-dir"}, Value: true, Kind: KindFile},
 				{Names: []string{"--force"}}, {Names: []string{"--from"}, Value: true}, {Names: []string{"--exit-code"}},
@@ -97,6 +97,7 @@ var deviceConfigSpecs = func() map[string]Spec {
 				{Names: []string{"--max"}, Value: true}, {Names: []string{"--pause"}, Value: true},
 				{Names: []string{"--hold"}}, {Names: []string{"--no-canary"}},
 				{Names: []string{"--section"}, Value: true, Kind: strings.Join(planSections, "|") + KindList},
+				{Names: []string{"--blocks"}},
 				// 0.2.17 D268: pull the devices first (the pull's --diff is
 				// not offered)
 				{Names: []string{"--pull"}},
@@ -233,8 +234,8 @@ that says so; --legacy is the IOS 12.x syntax whatever that is.
 'pull' logs in to the devices as you (your username and your tacctl password,
 asked for once, never stored or logged), reads each one's configuration over
 NETCONF where it answers (Junos) or the ssh command line, and keeps the managed
-sections (aaa, roles, mgmt-acl, snmp, netconf, breakglass, and system for a
-scope that has a system block) with the state of their comparison with what
+sections (aaa, roles, mgmt-acl, snmp, netconf, breakglass, and system,
+policy-options and firewall for a scope that has such a block) with the state of their comparison with what
 tacctl renders for that device. A secret is compared by presence only and no
 secret value is kept or printed (a login message is kept as its size and a
 digest, never as text). A device

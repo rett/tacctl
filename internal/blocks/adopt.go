@@ -264,14 +264,20 @@ func AdoptSNMP(raw string, own AdoptOwn, same, up *SNMPBlock, layer Layer) Adopt
 
 	dev, _ := Parse(strings.Join(accepted, "\n") + "\n")
 	incl := &SNMPBlock{}
-	var already, conflict int
+	var already, conflict, addsTo int
 	for _, c := range dev.Communities {
 		st := Statements(&SNMPBlock{Communities: []*Community{c}})
 		switch {
 		case same.community(c.String) != nil:
-			if sameSet(st, Statements(&SNMPBlock{Communities: []*Community{same.community(c.String)}})) {
+			switch {
+			case sameSet(st, Statements(&SNMPBlock{Communities: []*Community{same.community(c.String)}})):
 				already++
-			} else {
+			case same.community(c.String).Added:
+				// this block only adds clients to it: it does not own the
+				// community, and a draft of the device's whole community
+				// would be a set of what the block adds to
+				addsTo++
+			default:
 				conflict++
 			}
 		case up.community(c.String) != nil && sameSet(st, Statements(&SNMPBlock{Communities: []*Community{up.community(c.String)}})):
@@ -337,6 +343,7 @@ func AdoptSNMP(raw string, own AdoptOwn, same, up *SNMPBlock, layer Layer) Adopt
 	note(outside, "outside what an snmp block takes (v3 users and views, rmon, and the like)", "statement", "statements", "not adopted")
 	note(already, "stated already, with the same statements, by this block or the scope's", "object", "objects", "not repeated")
 	note(conflict, "in this block already with other statements", "object", "objects", "left as they are (edit them in place)")
+	note(addsTo, "in this block already, which only adds clients to it (add lines) and does not own it", "object", "objects", "not adopted (state it with set, to own it)")
 	for _, t := range maskedTails {
 		res.Left = append(res.Left, "the string of this "+strings.SplitN(t, " ", 2)[0]+" is masked (the login lacks the secret permission), so it cannot be adopted: "+strings.SplitN(t, " ", 2)[1])
 	}

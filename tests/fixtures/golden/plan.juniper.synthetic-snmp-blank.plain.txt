@@ -1,0 +1,3 @@
+set snmp community "example ro" clients 203.0.113.9/32
+set snmp community "example nms" clients 192.0.2.50/32
+set snmp community "example nms" clients 2001:db8::50/128

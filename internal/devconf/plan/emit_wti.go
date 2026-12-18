@@ -201,7 +201,7 @@ func wtiAfter(d Delta, h Header) string {
 		if d.WTI != nil && d.WTI.Block != nil {
 			what += ", the old IP tables list as a block of its own"
 		}
-		add("To undo it: tacctl device config plan " + h.Device + " --backout     (" + what + "; tacctl keeps this plan's back-out until the next plan with changes).")
+		add("To undo it: tacctl device config plan " + h.Device + " --backout     (" + what + "; " + keptBackoutWTI(d) + ").")
 	} else {
 		add("tacctl has no steps of its own to undo this plan.")
 	}

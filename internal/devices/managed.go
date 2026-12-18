@@ -46,6 +46,12 @@ type Section struct {
 	// block's; else Block[i] belongs to Lines[i]. Every line of the system
 	// section is a block's.
 	Block []bool
+	// Added marks, per line, a statement of a block that only adds to a
+	// community the block does not own (an 'add snmp community <string> clients'
+	// line, D336): the planner sets it when the device lacks it and removes
+	// nothing of that community. Nil when no line is one; else Added[i]
+	// belongs to Lines[i], and only a Block line can be marked.
+	Added []bool
 	// Origin names, per line, the block a statement of a block was written in
 	// ("scope block lab juniper system", "device block sw1 system"; "" for a
 	// line no layer states, and for a line that is not a block's). Nil when
@@ -59,6 +65,17 @@ type Section struct {
 	// states it ("" when not known).
 	Forbid       []string
 	ForbidOrigin []string
+	// Removals are the entries the section's block requires to be absent
+	// (D337, 'absent policy-options prefix-list' and 'absent snmp community
+	// ... clients' lines): the plan deletes exactly that entry from a device
+	// that has it, under guards, and nothing else. The section may have no
+	// Lines. A removal of a community's client holds the community string,
+	// a secret, in its Words.
+	Removals []Removal
+	// Inserts are the places the section's block puts its terms (D339, the
+	// firewall block's 'insert ... before|after term' lines): commands of a
+	// plan, which a device never prints. Nil for every other section.
+	Inserts []Insert
 	// Absent says the section's hierarchy is expected to hold nothing (0.2.10,
 	// D146: the NETCONF service of a scope that disables it). Lines is empty;
 	// a statement the device has under the section is a difference, and the
@@ -67,20 +84,51 @@ type Section struct {
 	Absent bool
 }
 
+// Removal is one entry a block requires to be absent from a device: the
+// statement's words without the verb ('policy-options prefix-list mgmt-hosts
+// 192.0.2.50/32', 'snmp community <string> clients 198.51.100.0/24').
+type Removal struct {
+	Words []string
+	// Secret says Words holds a community string.
+	Secret bool
+	// Origin names the block that states it ("scope block lab juniper
+	// policy-options"; "" when not known).
+	Origin string
+}
+
+// Text is the removal's words as one statement path, a blank in a word quoted
+// as Junos has it.
+func (r Removal) Text() string {
+	out := make([]string, len(r.Words))
+	for i, w := range r.Words {
+		if strings.ContainsAny(w, " \t") {
+			w = `"` + w + `"`
+		}
+		out[i] = w
+	}
+	return strings.Join(out, " ")
+}
+
 // The sections, in the order Managed returns them.
 const (
-	sectionAAA        = "aaa"
-	sectionRoles      = "roles"
-	sectionMgmtACL    = "mgmt-acl"
-	sectionSNMP       = "snmp"
-	sectionSystem     = "system"
+	sectionAAA     = "aaa"
+	sectionRoles   = "roles"
+	sectionMgmtACL = "mgmt-acl"
+	sectionSNMP    = "snmp"
+	sectionSystem  = "system"
+	// sectionPolicyOptions is the Junos policy-options block's section: its
+	// prefix list entries, present only when a block is in force.
+	sectionPolicyOptions = "policy-options"
+	// sectionFirewall is the Junos firewall block's section: the terms of
+	// filters that are not tacctl's, present only when a block is in force.
+	sectionFirewall   = "firewall"
 	sectionNetconf    = "netconf"
 	sectionBreakGlass = "breakglass"
 )
 
 // Managed returns the managed sections expected for one device, built from
 // the same inputs as its walkthrough, in the order aaa, roles, mgmt-acl,
-// snmp, system, netconf, breakglass. A section tacctl renders no statement
+// snmp, system, policy-options, netconf, breakglass. A section tacctl renders no statement
 // for (SNMP not configured, no management ACL, the NETCONF step commented
 // out, no break-glass user, and the system section of a scope with no system
 // block) is left out, so a device is never told it lacks what tacctl does not
@@ -119,6 +167,37 @@ func Managed(req Request, d Data) ([]Section, error) {
 	return managedJuniper(req, d), nil
 }
 
+// firewallClashVar is the key of JuniperVars that holds the names of the
+// filters of the firewall block left out of the rendering because they are the
+// management filter tacctl renders itself (the mgmt-acl section).
+const firewallClashVar = "firewall_clash"
+
+// FirewallClash are the filters of the firewall block (scope and device) that
+// carry the name of the management filter tacctl renders for the device: the
+// filter is the business of the mgmt-acl section, and two sections cannot own
+// one object, so the block's statements of it are left out of the
+// walkthrough, the managed sections and every plan (the other filters of the
+// block stay). Empty unless the management filter is rendered (the scope has
+// a permit list, or the strict mode). The names are the rendering's own,
+// never a fixed one.
+func FirewallClash(req Request, d Data) []string {
+	if req.Vendor != "juniper" {
+		return nil
+	}
+	return strings.Fields(JuniperVars(req, d)[firewallClashVar])
+}
+
+// FirewallClashWhy is the sentence that says which filters of a firewall block
+// were left out of the rendering, and what to do.
+func FirewallClashWhy(names []string) string {
+	word, is := "filter", "is"
+	if len(names) > 1 {
+		word, is = "filters", "are"
+	}
+	return "the firewall block names the " + word + " " + strings.Join(names, ", ") + ", which " + is + " the management filter tacctl renders itself (the mgmt-acl section): " +
+		"its statements are left out of the plan and of the comparison; name your own filter differently (edit the block), or leave this one to tacctl"
+}
+
 // sections collects the sections of one device, in order; a section with
 // no statement is not kept.
 type sections struct {
@@ -149,6 +228,26 @@ func (s *sections) addFrom(name string, lines []string, block map[string]bool) {
 	}
 	sec.Block = from
 	s.out = append(s.out, sec)
+}
+
+// added sets the Added marks of the named section (the last one added) from
+// the set of its statements that only add to a community.
+func (s *sections) added(name string, lines map[string]bool) {
+	if len(lines) == 0 || len(s.out) == 0 {
+		return
+	}
+	sec := &s.out[len(s.out)-1]
+	if sec.Name != name || sec.Block == nil {
+		return
+	}
+	for i, l := range sec.Lines {
+		if sec.Block[i] && lines[l] {
+			if sec.Added == nil {
+				sec.Added = make([]bool, len(sec.Lines))
+			}
+			sec.Added[i] = true
+		}
+	}
 }
 
 // origins sets the Origin of the block's lines of the named section (the last
@@ -196,6 +295,33 @@ func (s *sections) forbid(name string, targets []string, from map[string]string)
 			sec.ForbidOrigin[k] = from[t]
 		}
 	}
+}
+
+// inserts sets the insert lines of the named section (the last one added).
+func (s *sections) inserts(name string, in []Insert) {
+	if len(in) == 0 || len(s.out) == 0 || s.out[len(s.out)-1].Name != name {
+		return
+	}
+	s.out[len(s.out)-1].Inserts = in
+}
+
+// remove sets the removals of the named section; a block with no other
+// statement still has the section.
+func (s *sections) remove(name string, rs []Removal) {
+	if len(rs) == 0 {
+		return
+	}
+	i := -1
+	for j := range s.out {
+		if s.out[j].Name == name {
+			i = j
+		}
+	}
+	if i < 0 {
+		s.out = append(s.out, Section{Name: name})
+		i = len(s.out) - 1
+	}
+	s.out[i].Removals = rs
 }
 
 // addTail is add for a section whose last n lines come from a block: the
@@ -246,6 +372,10 @@ func (s *sections) addSystem(name string, lines []string) {
 // managedJuniper is Managed for a Junos device.
 func managedJuniper(req Request, d Data) []Section {
 	v := JuniperVars(req, d)
+	if clash := strings.Fields(v[firewallClashVar]); len(clash) > 0 {
+		// the block's filters that are tacctl's own are not the block's here
+		d.Blocks = d.Blocks.withoutFirewallFilters(clash)
+	}
 	s := &sections{secret: juniperSecret}
 
 	// Step 2: the AAA block of the protocol (authentication-order, the
@@ -267,7 +397,9 @@ func managedJuniper(req Request, d Data) []Section {
 	// in the same step: its statements are the live lines of the same
 	// block, marked as the block's.
 	s.addFrom(sectionSNMP, junosStatements(v["SNMP_STEP"]), d.blockSNMPSet())
+	s.added(sectionSNMP, d.Blocks.snmpAdded())
 	s.origins(sectionSNMP, d.Blocks.snmpOrigins())
+	s.remove(sectionSNMP, d.Blocks.snmpRemovals())
 	// The scope's system block follows in the same step: a section of its
 	// own, present only when a block is in force (so the device's own login
 	// message, domain and NTP are no business of a scope without one).
@@ -275,6 +407,18 @@ func managedJuniper(req Request, d Data) []Section {
 	s.addFrom(sectionSystem, sys, setOf(sys))
 	s.origins(sectionSystem, d.Blocks.systemOrigins())
 	s.forbid(sectionSystem, d.Blocks.systemAbsent(), d.Blocks.systemForbidOrigins())
+	// The policy-options block's prefix lists, after the system block: a
+	// section of its own, present only when a block is in force.
+	po := junosStatements(v["POLICY_OPTIONS_BLOCK"])
+	s.addFrom(sectionPolicyOptions, po, setOf(po))
+	s.origins(sectionPolicyOptions, d.Blocks.policyOptionsOrigins())
+	s.remove(sectionPolicyOptions, d.Blocks.policyOptionsRemovals())
+	// The firewall block's terms, after the policy-options lists they read: a
+	// section of its own, present only when a block is in force.
+	fw := junosStatements(v["FIREWALL_BLOCK"])
+	s.addFrom(sectionFirewall, fw, setOf(fw))
+	s.origins(sectionFirewall, d.Blocks.firewallOrigins())
+	s.inserts(sectionFirewall, d.Blocks.firewallInserts())
 	switch d.Netconf.State {
 	case NetconfEnable:
 		s.add(sectionNetconf, junosStatements(v["NETCONF_BLOCK"]))

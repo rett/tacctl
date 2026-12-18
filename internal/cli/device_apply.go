@@ -73,6 +73,9 @@ type applyArgs struct {
 	pause    time.Duration
 	pauseSet bool
 	sections []string
+	// blocks is --blocks (D342): the statements of the configuration blocks
+	// alone are compared, planned and proved.
+	blocks bool
 	// transport is how the run writes: --transport over
 	// device.apply.transport (auto, cli or netconf, D150).
 	transport devapply.Setting
@@ -144,7 +147,10 @@ func (inv *invocation) applyArgsOf(p Parsed) (applyArgs, error) {
 			}
 		}
 	}
+	a.blocks = p.Has("--blocks")
 	switch {
+	case a.blocks && len(a.sections) > 0 && !sectionsHaveBlock(a.sections):
+		return a, inv.argErr(blocksSectionsWhy(), usage)
 	case a.check && (a.hold || a.pauseSet || a.noCanary):
 		return a, inv.argErr("--hold, --pause and --no-canary are for an apply: --check stops before the commit.", usage)
 	case a.exitCode && !a.check:
@@ -281,7 +287,13 @@ type applyRun struct {
 	passwd   devicePasswords
 	password string
 	sections []string
-	minutes  int
+	// blocks is --blocks: the planner of both reads of the run selects the
+	// statements of the blocks, so the proof judges them alone (D342).
+	blocks  bool
+	minutes int
+	// local is set for a run that reads as the device's local account (the
+	// onboarding's): the class of the login is then not the person's.
+	local bool
 	// transport is the run's setting (--transport over
 	// device.apply.transport, D150); the zero value is not used by onboard,
 	// which writes over the command line only.
@@ -377,7 +389,8 @@ type readPlan struct {
 // a record: the sections in the form the store gives them back, the plain
 // view for the groups, from = the address tacctl connects from (D133).
 func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, plainRaw string, from net.IP) (*readPlan, error) {
-	ext, err := devconf.ExtractWith(e.Vendor, raw, devconf.Options{Expected: expected})
+	ext, err := devconf.ExtractWith(e.Vendor, raw, devconf.Options{Expected: expected, PolicyVisible: r.inv.policyVisible(e.Vendor, expected, r.local),
+		Unseen: r.inv.readerUnseen(e.Vendor, expected, r.local)})
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +407,7 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	if err != nil {
 		return nil, err
 	}
-	cur := devconf.Extracted{Vendor: fam, Sections: stored, SecretsVisible: ext.SecretsVisible, Interfaces: ext.Interfaces}
+	cur := currentOf(ext, fam, stored)
 	var plainView devconf.Extracted
 	if plainRaw != "" {
 		// A view that does not extract is no view (as the pull's): the plan
@@ -406,7 +419,11 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 			}
 		}
 	}
-	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name}
+	// Apply: the address the transport connects from and the port it connects
+	// to (the removals' lock-out guard reads them: it holds a removal back
+	// without the address)
+	opt := plan.Options{Sections: r.sections, Scope: e.Scope, Device: e.Name, Apply: true, SSHPort: e.SSHPort(), Blocks: r.blocks,
+		RenderWarnings: r.render.renderWarnings(e)}
 	if e.Vendor == "juniper" {
 		// the mode the rendering of the mgmt-acl section followed (0.2.20)
 		opt.MgmtMode = r.inv.readMgmtACLMode(e.Scope)
@@ -420,6 +437,16 @@ func (r *applyRun) planRead(e devreg.Entry, expected []devices.Section, raw, pla
 	}
 	rp.delta = d
 	return rp, nil
+}
+
+// currentOf is what the planner is given of a read: all of it (a field of the
+// read that is left out is a record the planner never sees: the firewall
+// block was once left out of every apply that way), the sections in the form
+// the store gives them back.
+func currentOf(ext devconf.Extracted, fam string, stored map[string]devices.Section) devconf.Extracted {
+	cur := ext
+	cur.Vendor, cur.Sections = fam, stored
+	return cur
 }
 
 // fingerprints are the sections the delta plans, as the device had them.
@@ -470,7 +497,7 @@ func (r *applyRun) planner(e devreg.Entry, expected []devices.Section, t plainRe
 	return func(ctx context.Context, raw string, from net.IP) (plan.Delta, error) {
 		st.calls++
 		n := st.calls
-		rp, err := r.planRead(e, expected, raw, t.ReadPlain(ctx), from)
+		rp, err := r.planRead(e, expected, r.inv.hooks.readText(e.Name, n, raw), t.ReadPlain(ctx), from)
 		if err != nil {
 			return plan.Delta{}, err
 		}
@@ -1086,7 +1113,7 @@ func (inv *invocation) newApplyCtl(user string, aa applyArgs, chosen *chosenDevi
 	confirm, _ := inv.applySettings()
 	run := &applyRun{inv: inv, user: user, render: chosen.render, store: inv.configStore(),
 		shapes: devapply.OpenShapes(inv.app.Paths.ApplyDir), stateDir: inv.app.Paths.ApplyDir,
-		passwd: passwd, sections: aa.sections, minutes: confirm, holdOn: aa.hold, holdDone: make(chan struct{}),
+		passwd: passwd, sections: aa.sections, blocks: aa.blocks, minutes: confirm, holdOn: aa.hold, holdDone: make(chan struct{}),
 		transport: aa.transport}
 	return &applyCtl{inv: inv, user: user, aa: aa, run: run, settings: inv.deviceConfigSettings(), chosen: chosen, usage: usage}
 }
@@ -1146,8 +1173,8 @@ func (c *applyCtl) pullFirst(junos []devreg.Entry, sel selection) ([]devreg.Entr
 	}
 	// the selection's last step, on the records the pull has just written
 	fresh := &chosenDevices{entries: pulled, render: c.chosen.render}
-	inv.applyStaleFilters(sel, fresh)
-	c.leftAfterPull(pulled, fresh.entries)
+	inv.filterStale(sel, fresh, true)
+	c.leftAfterPull(sel, pulled, fresh.entries)
 	if inv.ctx.Err() != nil {
 		return nil, true, c.finish(batch.Summary{Interrupted: true}, false)
 	}
@@ -1165,7 +1192,7 @@ func (c *applyCtl) pullFirst(junos []devreg.Entry, sel selection) ([]devreg.Entr
 // from them those that could not be compared (the expected configuration
 // cannot be rendered, the stored sections cannot be read, the state is not
 // known). Neither is checked.
-func (c *applyCtl) leftAfterPull(pulled, kept []devreg.Entry) {
+func (c *applyCtl) leftAfterPull(sel selection, pulled, kept []devreg.Entry) {
 	inv := c.inv
 	store := inv.configStore()
 	recs, _ := store.Load()
@@ -1174,9 +1201,18 @@ func (c *applyCtl) leftAfterPull(pulled, kept []devreg.Entry) {
 		if slices.ContainsFunc(kept, func(x devreg.Entry) bool { return x.Name == e.Name }) {
 			continue
 		}
-		st, err := inv.staleness(store, recs, render, e)
-		if _, rerr := render.Expected(e); err == nil && rerr == nil && st == devconf.StaleOK {
+		st, err := inv.staleness(store, recs, render, e, true)
+		rec, _ := recs.Of(e.Name)
+		if sel.blocks && err == nil && sel.differs {
+			st = inv.stalenessBlocks(st, rec, store, render, e, true)
+		}
+		// A policy-options hierarchy the login of the pull cannot see is not
+		// a difference after a pull (it is the same after the next), and not a
+		// match either: it was not compared.
+		hidden := slices.ContainsFunc(inv.comparedNow(store, rec, render, e), func(r devconf.SectionResult) bool { return r.Hidden })
+		if _, rerr := render.Expected(e); err == nil && rerr == nil && st == devconf.StaleOK && !hidden {
 			c.chosen.skipped.afterPull = append(c.chosen.skipped.afterPull, e.Name)
+			c.chosen.skipped.blocksOnly = sel.blocks && sel.differs
 		} else {
 			c.chosen.skipped.notCompared = append(c.chosen.skipped.notCompared, e.Name)
 		}

@@ -721,7 +721,7 @@ var hintKinds = map[string]bool{configPaths: true, privModeWords: true}
 // list, a file and the live names of a store (users, hosts ...). Only
 // fixed words complete on a typed space.
 func fixedKind(kind string) bool {
-	return strings.Contains(kind, "|") && !hintKinds[kind] && !strings.HasSuffix(kind, KindList)
+	return kind == KindDeviceBlocks || strings.Contains(kind, "|") && !hintKinds[kind] && !strings.HasSuffix(kind, KindList)
 }
 
 // specKind is the kind of the word completed after rest: of the value a

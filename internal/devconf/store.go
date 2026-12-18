@@ -75,6 +75,28 @@ type SectionRecord struct {
 	SHA256    string `json:"sha256,omitempty"`
 	State     string `json:"state,omitempty"`
 	Unmanaged int    `json:"unmanaged,omitempty"`
+	// Lists, on the policy-options section only, are the prefix lists the pull
+	// read (Extracted.PolicyLists), sorted. A key of the record's JSON that a
+	// release without it ignores; a record without it has read no list.
+	Lists []string `json:"lists,omitempty"`
+	// Visible, on the policy-options section only, is whether the login of the
+	// pull could see the hierarchy: its class has the routing bit (true), has
+	// not (false), or the pull could not tell (a local account of --login, a
+	// class the rendering does not name: absent). Ignored by a release without
+	// it; a record without it does not know.
+	Visible *bool `json:"visible,omitempty"`
+	// Removals, on the snmp section, are the clients the rendering required
+	// absent when the pull was made (Extracted.Removals), the community as its
+	// label. Refs, on the policy-options section, is what the pull recorded of
+	// the use of the lists the rendering required an entry absent from. Keys
+	// of the record's JSON that a release without them ignores; a record
+	// without them knows of no removal.
+	Removals []string    `json:"removals,omitempty"`
+	Refs     *PolicyRefs `json:"refs,omitempty"`
+	// FWRefs, on the firewall section, is what the pull recorded of where the
+	// filters of the block are applied and which prefix lists they read. A key
+	// of the record's JSON that a release without it ignores.
+	FWRefs *FirewallRefs `json:"fw_refs,omitempty"`
 }
 
 // The kinds and results of an Applied record (0.2.9, D138).
@@ -300,6 +322,11 @@ func (r *Records) Put(name string, rec Record) {
 	if rec.Sections != nil {
 		c.Sections = make(map[string]SectionRecord, len(rec.Sections))
 		for k, v := range rec.Sections {
+			v.Lists = slices.Clone(v.Lists)
+			if v.Visible != nil {
+				vis := *v.Visible
+				v.Visible = &vis
+			}
 			c.Sections[k] = v
 		}
 	}
@@ -664,6 +691,9 @@ type StoredBackout struct {
 	// (--restore-point): the file of a named copy, or "archive config"; ""
 	// for a plan with none. The stored text names it too; this is the stamp.
 	RestorePoint string
+	// Blocks says the plan was of the statements of the blocks only
+	// (--blocks, D342): the back-out undoes those and nothing else.
+	Blocks bool
 }
 
 // backoutPath is the stored back-out's file of a device.
@@ -715,6 +745,9 @@ func (s Store) SaveBackout(name string, b StoredBackout) error {
 	if b.RestorePoint != "" && restoreStamp.MatchString(b.RestorePoint) {
 		w.WriteString("restore: " + b.RestorePoint + "\n")
 	}
+	if b.Blocks {
+		w.WriteString("blocks: yes\n")
+	}
 	w.WriteString(backoutRule)
 	w.WriteString(b.Text)
 	return atomicWrite(p, []byte(w.String()), 0o600)
@@ -759,6 +792,8 @@ func (s Store) Backout(name string) (*StoredBackout, error) {
 			b.Vendor = v
 		case "address":
 			b.Address = v
+		case "blocks":
+			b.Blocks = v == "yes"
 		case "restore":
 			if restoreStamp.MatchString(v) {
 				b.RestorePoint = v

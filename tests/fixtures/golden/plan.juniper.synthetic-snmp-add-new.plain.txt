@@ -1,0 +1,6 @@
+set snmp description "Core switch"
+set snmp community nms-ro clients 192.0.2.50/32
+set snmp community nms-ro clients 2001:db8::50/128
+set snmp community open-example clients 192.0.2.60/32
+set snmp community list-example clients 192.0.2.61/32
+set snmp community restrict-example clients 198.51.100.7/32

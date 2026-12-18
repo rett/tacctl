@@ -72,6 +72,11 @@ type hooks struct {
 	// applyRecordFault is asked before each apply record is written; a
 	// non-nil answer is the write's failure.
 	applyRecordFault func(device string, a devconf.Applied) error
+	// applyRead is asked with the text of each read an apply makes of a
+	// device (n is 1 for the read the review is made from, 2 for the
+	// convergence read after the commit) and answers the text the planner
+	// reads: a test makes the device look as if a statement did not stay.
+	applyRead func(device string, n int, raw string) string
 	// hostRenameStep is called by 'host rename' after each step that changed
 	// something ("registry", "pins"); a test changes the world at that point.
 	hostRenameStep func(step string)
@@ -282,6 +287,15 @@ func (h *hooks) recordFault(device string, a devconf.Applied) error {
 		return h.applyRecordFault(device, a)
 	}
 	return nil
+}
+
+// readText is the text of a read the planner of an apply is given: the
+// device's own, unless a test changes it.
+func (h *hooks) readText(device string, n int, raw string) string {
+	if h != nil && h.applyRead != nil {
+		return h.applyRead(device, n, raw)
+	}
+	return raw
 }
 
 // renameStep tells the test that 'host rename' has finished a step.

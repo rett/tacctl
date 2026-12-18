@@ -422,7 +422,7 @@ func TestEditRefusals(t *testing.T) {
 	if b.sb.code != 1 || !strings.Contains(b.sb.stderr(), "Usage: tacctl scope block lab juniper edit <block> [--yes]") {
 		t.Errorf("no block: %d %q", b.sb.code, b.sb.stderr())
 	}
-	b.edit("", ed, "firewall")
+	b.edit("", ed, "acl")
 	if b.sb.code != 1 || b.ran() != 0 {
 		t.Errorf("unknown block: %d, ran %d: %q", b.sb.code, b.ran(), b.sb.stderr())
 	}

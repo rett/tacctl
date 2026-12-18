@@ -422,6 +422,96 @@
     "extras": 2
   },
   {
+    "device": "dev-juniper-synthetic-policy-options",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 3,
+    "left": 1,
+    "remaining": {
+      "access": 1,
+      "monitoring": 0,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
+    "device": "dev-juniper-synthetic-firewall",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 4,
+    "left": 1,
+    "remaining": {
+      "access": 1,
+      "monitoring": 0,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
+    "device": "dev-juniper-synthetic-policy-options-new",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 4,
+    "left": 1,
+    "remaining": {
+      "access": 1,
+      "monitoring": 0,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
+    "device": "dev-juniper-synthetic-snmp-add",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 1,
+    "left": 4,
+    "remaining": {
+      "access": 1,
+      "monitoring": 3,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
+    "device": "dev-juniper-synthetic-snmp-add-new",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 2,
+    "left": 2,
+    "remaining": {
+      "access": 1,
+      "monitoring": 1,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
+    "device": "dev-juniper-synthetic-snmp-blank",
+    "scope": "lab",
+    "vendor": "juniper",
+    "address": "192.0.2.21",
+    "state": "needs-change",
+    "fixes": 1,
+    "left": 4,
+    "remaining": {
+      "access": 1,
+      "monitoring": 3,
+      "cosmetic": 0
+    },
+    "extras": 1
+  },
+  {
     "device": "dev-not-pulled",
     "scope": "lab",
     "vendor": "juniper",

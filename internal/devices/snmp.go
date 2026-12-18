@@ -90,6 +90,10 @@ type SNMPInput struct {
 	// it is made of and the verb that shows it); empty is the scope's block
 	// alone, named by BlockScope.
 	BlockHead string
+	// BlockAdds says the block has communities it only adds clients to (add
+	// lines): the comment above the block says what that means, in the
+	// Junos step.
+	BlockAdds bool
 }
 
 // Unfilled is a value the step could not fill, and the command that sets it.
@@ -485,6 +489,10 @@ func (in SNMPInput) junosBlockLines() []string {
 		head = "The snmp block of scope '" + scope + "' (tacctl scope block " + scope + " juniper show snmp)"
 	}
 	out := []string{"# " + head + ": its communities, trap groups and trap options."}
+	if in.BlockAdds {
+		out = append(out, "# Its add lines state one client each of a community the block does not own: they are only added, nothing else of the community is touched.",
+			"# A community with no client yet answers every address, and its first client would shut out every other: leave such a community alone.")
+	}
 	return append(out, in.Block...)
 }
 

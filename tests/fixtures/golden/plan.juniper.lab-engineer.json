@@ -275,6 +275,29 @@
     "set snmp community \u003cother:1\u003e clients 198.19.0.0/16",
     "set snmp community \u003cother:1\u003e clients 0.0.0.0/0 restrict"
   ],
+  "held_back": [
+    {
+      "subject": "the snmp section",
+      "why": "not visible to class EN-CLASS: 'snmp' (snmp-control)",
+      "statements": [
+        "set snmp client-list TACCTL-SNMP 192.0.2.10/32",
+        "set snmp client-list TACCTL-SNMP 198.51.100.0/24",
+        "set snmp client-list TACCTL-SNMP 0.0.0.0/0 restrict",
+        "set snmp community \u003csecret:1\u003e authorization read-only",
+        "set snmp community \u003csecret:1\u003e client-list-name TACCTL-SNMP",
+        "set snmp location \"Rack 4, DC1\"",
+        "set snmp contact \"NOC \u003cnoc@example.net\u003e\"",
+        "set snmp description \"Core switch\"",
+        "set snmp name example-switch.example.net",
+        "set snmp location \"example location\"",
+        "set snmp contact \"example contact\"",
+        "set snmp community \u003cother:1\u003e authorization read-only",
+        "set snmp community \u003cother:1\u003e clients 198.18.0.0/20",
+        "set snmp community \u003cother:1\u003e clients 198.19.0.0/16",
+        "set snmp community \u003cother:1\u003e clients 0.0.0.0/0 restrict"
+      ]
+    }
+  ],
   "warnings": [],
   "confirm_timeout": 5,
   "holds_secret": false

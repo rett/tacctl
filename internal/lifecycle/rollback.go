@@ -6,10 +6,11 @@ package lifecycle
 // one. The command (internal/cli/rollback.go) adds what needs the
 // invocation: the snapshot and the sudoers installer.
 //
-// The targets are 0.2.29 (the release before this one: RollbackTarget0229;
-// rollback0229.go: nothing, this release changed no stored file 0.2.29 reads
-// strictly), 0.2.28 (RollbackTarget0228; rollback0228.go: nothing, 0.2.29 and
-// this release changed no stored file it reads strictly), 0.2.27 (RollbackTarget0227; rollback0227.go: the file transfer
+// The targets are 0.2.30 (the release before this one: RollbackTarget0230;
+// rollback0230.go: nothing, this release changed no stored file 0.2.30 reads
+// strictly), 0.2.29 (RollbackTarget0229; rollback0229.go: nothing, 0.2.30 and
+// this release changed no stored file it reads strictly), 0.2.28 (RollbackTarget0228; rollback0228.go: nothing, 0.2.29,
+// 0.2.30 and this release changed no stored file it reads strictly), 0.2.27 (RollbackTarget0227; rollback0227.go: the file transfer
 // settings of console.yaml, which 0.2.28 added), 0.2.26 (RollbackTarget0226;
 // rollback0226.go: the same, 0.2.27 reads what 0.2.26 reads), 0.2.25 (RollbackTarget0225; rollback0225.go: the limits of the
 // stored reports, which are keys and fields it refuses, and the per-tier
@@ -134,7 +135,7 @@ package lifecycle
 //
 // The SNMP credential files (0.2.23, version 2: a pool of v3 users and a
 // default) are a format every older release refuses, so every target but
-// 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 writes them as version 1 again, keeping each level's
+// 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 writes them as version 1 again, keeping each level's
 // default user and dropping the rest, with a warning that names the levels and counts the users, and refuses
 // a level with several users and no default (rollback_snmp_pool.go, an entry
 // of rollbackAdditions); 'tacctl backup recover --only snmp-users' puts the
@@ -206,7 +207,7 @@ import (
 // stored reports (it reads what 0.2.25 reads), RollbackTarget0225 the one
 // before the limits of the stored reports, RollbackTarget0226 the one before
 // the PDF reports, RollbackTarget0227 the one before the console's file
-// transfer settings, RollbackTarget0228 the one before the 0.2.29 release and RollbackTarget0229 the release before this one (0.2.10 to 0.2.16 changed no format 0.2.9 reads strictly, so 0.2.9 stays a
+// transfer settings, RollbackTarget0228 the one before the 0.2.29 release, RollbackTarget0229 the one before the 0.2.30 release and RollbackTarget0230 the release before this one (0.2.10 to 0.2.16 changed no format 0.2.9 reads strictly, so 0.2.9 stays a
 // target; 0.2.18 changed none 0.2.16 or 0.2.17 reads, so 0.2.16 stays one
 // too).
 const (
@@ -226,6 +227,7 @@ const (
 	RollbackTarget0227 = "0.2.27"
 	RollbackTarget0228 = "0.2.28"
 	RollbackTarget0229 = "0.2.29"
+	RollbackTarget0230 = "0.2.30"
 )
 
 // RollbackRefusal is a version the command does not take: Lines say why.
@@ -309,9 +311,9 @@ func pluralWord(n int, one, many string) string {
 
 var reVersion = regexp.MustCompile(`^v?([0-9]+)\.([0-9]+)\.([0-9]+)$`)
 
-const rollbackUsage = "Usage: tacctl rollback " + RollbackTarget0229 + "|" + RollbackTarget0228 + "|" + RollbackTarget0227 + "|" + RollbackTarget0226 + "|" + RollbackTarget0225 + "|" + RollbackTarget0224 + "|" + RollbackTarget0223 + "|" + RollbackTarget0222 + "|" + RollbackTarget0221 + "|" + RollbackTarget0220 + "|" + RollbackTarget0219 + "|" + RollbackTarget0218 + "|" + RollbackTarget0217 + "|" + RollbackTarget0216 + "|" + RollbackTarget029 + "|" + RollbackTarget + " [--apply] [--yes] [--hosts]"
+const rollbackUsage = "Usage: tacctl rollback " + RollbackTarget0230 + "|" + RollbackTarget0229 + "|" + RollbackTarget0228 + "|" + RollbackTarget0227 + "|" + RollbackTarget0226 + "|" + RollbackTarget0225 + "|" + RollbackTarget0224 + "|" + RollbackTarget0223 + "|" + RollbackTarget0222 + "|" + RollbackTarget0221 + "|" + RollbackTarget0220 + "|" + RollbackTarget0219 + "|" + RollbackTarget0218 + "|" + RollbackTarget0217 + "|" + RollbackTarget0216 + "|" + RollbackTarget029 + "|" + RollbackTarget + " [--apply] [--yes] [--hosts]"
 
-// CheckRollbackVersion is the version a rollback is asked for ("0.2.29", "0.2.28", "0.2.27", "0.2.26", "0.2.25", "0.2.24", "0.2.23", "0.2.22", "0.2.21",
+// CheckRollbackVersion is the version a rollback is asked for ("0.2.30", "0.2.29", "0.2.28", "0.2.27", "0.2.26", "0.2.25", "0.2.24", "0.2.23", "0.2.22", "0.2.21",
 // "0.2.20", "0.2.19", "0.2.18", "0.2.17", "0.2.16", "0.2.9", "0.2.3" or any with a "v"), or a *RollbackRefusal: 0.2.4
 // to 0.2.8 and older than 0.2.3 (a release's tool prepares the state for the
 // releases it knows, so the way back is one release at a time), 0.2.10 to
@@ -326,11 +328,11 @@ func CheckRollbackVersion(arg string) (string, error) {
 			rollbackUsage}}
 	}
 	v := strings.TrimPrefix(arg, "v")
-	if v == RollbackTarget || v == RollbackTarget029 || v == RollbackTarget0216 || v == RollbackTarget0217 || v == RollbackTarget0218 || v == RollbackTarget0219 || v == RollbackTarget0220 || v == RollbackTarget0221 || v == RollbackTarget0222 || v == RollbackTarget0223 || v == RollbackTarget0224 || v == RollbackTarget0225 || v == RollbackTarget0226 || v == RollbackTarget0227 || v == RollbackTarget0228 || v == RollbackTarget0229 {
+	if v == RollbackTarget || v == RollbackTarget029 || v == RollbackTarget0216 || v == RollbackTarget0217 || v == RollbackTarget0218 || v == RollbackTarget0219 || v == RollbackTarget0220 || v == RollbackTarget0221 || v == RollbackTarget0222 || v == RollbackTarget0223 || v == RollbackTarget0224 || v == RollbackTarget0225 || v == RollbackTarget0226 || v == RollbackTarget0227 || v == RollbackTarget0228 || v == RollbackTarget0229 || v == RollbackTarget0230 {
 		return v, nil
 	}
 	n := func(i int) int { x, _ := strconv.Atoi(m[i]); return x }
-	both := "'tacctl rollback' prepares the state for " + RollbackTarget0229 + " (the release before this one), " + RollbackTarget0228 + ", " + RollbackTarget0227 + ", " + RollbackTarget0226 + ", " + RollbackTarget0225 + ", " + RollbackTarget0224 + ", " + RollbackTarget0223 + ", " + RollbackTarget0222 + ", " + RollbackTarget0221 + ", " + RollbackTarget0220 + ", " + RollbackTarget0219 + ", " + RollbackTarget0218 + ", " + RollbackTarget0217 + ", " + RollbackTarget0216 + ", " + RollbackTarget029 + " and " + RollbackTarget + " only"
+	both := "'tacctl rollback' prepares the state for " + RollbackTarget0230 + " (the release before this one), " + RollbackTarget0229 + ", " + RollbackTarget0228 + ", " + RollbackTarget0227 + ", " + RollbackTarget0226 + ", " + RollbackTarget0225 + ", " + RollbackTarget0224 + ", " + RollbackTarget0223 + ", " + RollbackTarget0222 + ", " + RollbackTarget0221 + ", " + RollbackTarget0220 + ", " + RollbackTarget0219 + ", " + RollbackTarget0218 + ", " + RollbackTarget0217 + ", " + RollbackTarget0216 + ", " + RollbackTarget029 + " and " + RollbackTarget + " only"
 	fallback := "The fallback that needs no tool is 'tacctl backup restore' of a snapshot of the time (see 'tacctl backup list')."
 	switch {
 	case n(1) == 0 && n(2) == 2 && n(3) > 3 && n(3) < 9:
@@ -427,7 +429,7 @@ type RollbackInput struct {
 	HasStore bool
 	// WithHosts: the command was given --hosts.
 	WithHosts bool
-	// Target is the release rolled back to: RollbackTarget0229, RollbackTarget0228, RollbackTarget0227, RollbackTarget0226, RollbackTarget0225, RollbackTarget0224, RollbackTarget0219,
+	// Target is the release rolled back to: RollbackTarget0230, RollbackTarget0229, RollbackTarget0228, RollbackTarget0227, RollbackTarget0226, RollbackTarget0225, RollbackTarget0224, RollbackTarget0219,
 	// RollbackTarget0218, RollbackTarget0217, RollbackTarget0216, RollbackTarget029 or RollbackTarget (the zero value is 0.2.3, as
 	// before 0.2.9).
 	Target string
@@ -525,6 +527,16 @@ type RollbackPlan struct {
 	// rewritten and why (the apply goes on: 0.2.3's upgrade rewrites the
 	// tiers one itself).
 	notWritten []string
+	// blockFiles and blockLists are the block files and the lists of
+	// tacctl.yaml the rollback converts for the two forms of a Junos block
+	// 0.2.31 added (rollback_blocks.go); blockKept is where the originals go
+	// blockOwned the add lines of a community another block owns, and
+	// blockAbsent the absent lines of a client another block states.
+	blockFiles  []blockFileConv
+	blockLists  []blockListEdit
+	blockKept   string
+	blockOwned  []string
+	blockAbsent []string
 }
 
 // devSNMP is a device with SNMP settings of its own, described.
@@ -559,7 +571,7 @@ func (p *RollbackPlan) Pending() bool {
 // PendingFiles: there is a file of tacctl's own to convert (the snapshot
 // holds those; the sudoers drop-ins and the stored pulls are not in it).
 func (p *RollbackPlan) PendingFiles() bool {
-	return len(p.keys) > 0 || len(p.pwStore) > 0 || len(p.emailUsers) > 0 || len(p.limitUsers) > 0 || len(p.snmpPool) > 0 || len(p.stagingCovered) > 0 || len(p.managedUsers) > 0 || p.console.Text != nil || len(p.snmpDev) > 0 || len(p.syntaxDev) > 0 || len(p.netconfDev) > 0 || len(p.syntaxKeyDev) > 0 || len(p.timeoutDev) > 0
+	return len(p.keys) > 0 || len(p.pwStore) > 0 || len(p.emailUsers) > 0 || len(p.limitUsers) > 0 || len(p.snmpPool) > 0 || len(p.stagingCovered) > 0 || len(p.managedUsers) > 0 || p.console.Text != nil || len(p.snmpDev) > 0 || len(p.syntaxDev) > 0 || len(p.netconfDev) > 0 || len(p.syntaxKeyDev) > 0 || len(p.timeoutDev) > 0 || len(p.blockFiles) > 0 || len(p.blockLists) > 0
 }
 
 func (p *RollbackPlan) todoSudoers() []sudoersPlan {
@@ -635,19 +647,25 @@ func planRollback(in RollbackInput) (*RollbackPlan, error) {
 	if len(pend) > 0 {
 		return nil, PendingRefusal(pend)
 	}
-	// 0.2.29 reads every file this release writes: it converts nothing
-	// (rollback0229.go), and has the managed scope of the server's own login,
+	// 0.2.30 reads every file this release writes: it converts nothing
+	// (rollback0230.go), and has the managed scope of the server's own login,
 	// so nothing is added to the users.
+	if in.Target == RollbackTarget0230 {
+		return planRollback0230(p)
+	}
+	// 0.2.29 reads every file 0.2.30 and this release write: it converts
+	// nothing (rollback0229.go), and has the managed scope of the server's own
+	// login, so nothing is added to the users.
 	if in.Target == RollbackTarget0229 {
 		return planRollback0229(p)
 	}
-	// 0.2.28 reads every file 0.2.29 and this release write: it converts
+	// 0.2.28 reads every file 0.2.29, 0.2.30 and this release write: it converts
 	// nothing (rollback0228.go), and has the managed scope of the server's own
 	// login, so nothing is added to the users.
 	if in.Target == RollbackTarget0228 {
 		return planRollback0228(p)
 	}
-	// 0.2.27 reads every file 0.2.28, 0.2.29 and this release write but the file transfer
+	// 0.2.27 reads every file 0.2.28 to 0.2.30 and this release write but the file transfer
 	// settings of console.yaml (an entry of rollbackAdditions, as for every
 	// older target): it converts nothing else (rollback0227.go), and has the
 	// managed scope of the server's own login, so nothing is added to the
@@ -655,14 +673,14 @@ func planRollback(in RollbackInput) (*RollbackPlan, error) {
 	if in.Target == RollbackTarget0227 {
 		return planRollback0227(p)
 	}
-	// 0.2.26 reads every file 0.2.27 to 0.2.29 and this release write but the
+	// 0.2.26 reads every file 0.2.27 to 0.2.30 and this release write but the
 	// file transfer settings of console.yaml (an entry of rollbackAdditions): it
 	// converts nothing else (rollback0226.go), and has the managed scope of the
 	// server's own login, so nothing is added to the users.
 	if in.Target == RollbackTarget0226 {
 		return planRollback0226(p)
 	}
-	// 0.2.25 reads every file 0.2.26 to 0.2.29 and this release write but what a step of
+	// 0.2.25 reads every file 0.2.26 to 0.2.30 and this release write but what a step of
 	// rollbackAdditions undoes and the key list (rollback0225.go): the limits
 	// of the stored reports, and the per-tier sudoers drop-in; it has the
 	// managed scope of the server's own login, so nothing is added to the
@@ -1221,6 +1239,11 @@ func ApplyRollback(p *RollbackPlan) ([]string, error) {
 			return done, fmt.Errorf("%s: %w", pt.Overrides, err)
 		}
 		done = append(done, fmt.Sprintf("%s: removed %d %s", pt.Overrides, len(p.keys), plural(len(p.keys), "key", "keys")))
+	}
+	lines, err := p.applyBlocksSince0231()
+	done = append(done, lines...)
+	if err != nil {
+		return done, err
 	}
 	if line, err := p.applyFirewall(); err != nil {
 		if line != "" {

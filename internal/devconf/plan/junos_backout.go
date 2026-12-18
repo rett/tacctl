@@ -9,6 +9,8 @@ package plan
 import (
 	"slices"
 	"strings"
+
+	"github.com/rett/tacctl/internal/devconf"
 )
 
 // junosBackout returns the back-out of the delta's lines, in the order to
@@ -116,6 +118,12 @@ func (p *planner) junosBackout(d Delta) []Line {
 		case "set":
 			p.backoutSet(l, path, lab, before, secret, exists, push, note)
 		case "delete":
+			if l.Removal {
+				// an entry a block's absent line takes away: typed again as the
+				// pull had it, flag included, and nothing when it did not show it
+				p.removalBackout(l, lab, before, push)
+				continue
+			}
 			if !restore(lab) && l.Secret {
 				// a leaf under a community whose name tacctl does not
 				// hold: the device's own name is needed
@@ -136,13 +144,14 @@ func (p *planner) junosBackout(d Delta) []Line {
 	if err := sim.Apply(applyable); err != nil {
 		return nil
 	}
-	for _, f := range termFilters(d.Lines) {
-		want := termOrder(before.Statements(), f, true)
-		cur := termOrder(sim.Statements(), f, true)
+	for _, fk := range termFilters(d.Lines) {
+		fam, f, _ := strings.Cut(fk, " ")
+		want := termOrderIn(before.Statements(), fam, f, true)
+		cur := termOrderIn(sim.Statements(), fam, f, true)
 		if slices.Equal(want, cur) || len(want) != len(cur) {
 			continue
 		}
-		for _, in := range termInserts("firewall family inet filter "+quoteTok(f)+" term ", want, cur) {
+		for _, in := range termInserts("firewall family "+fam+" filter "+quoteTok(f)+" term ", want, cur) {
 			push(in)
 		}
 	}
@@ -206,6 +215,24 @@ func (p *planner) backoutDelete(l Line, path, lab []string, exists func([]string
 			n = base
 		}
 	}
+	if n >= 5 && len(lab) >= 5 && lab[0] == "snmp" && lab[1] == "community" && lab[3] == "clients" && p.addedLabel(lab[2]) {
+		// a client the plan added to a community the device had: the others
+		// may have gone since the pull, and the last one cannot go
+		push(Line{Op: OpComment, Text: addedBackoutNote})
+	}
+	if len(lab) == 4 && lab[0] == "policy-options" && lab[1] == "prefix-list" && !exists(lab[:3]) {
+		// an entry of a list the plan created: the entry goes, never the list
+		// (another person may have added entries to it since), and the list
+		// may be left empty
+		push(Line{Op: OpComment, Text: "the list " + lab[2] + " was created by this plan and may remain, empty, after its entries are deleted"})
+	}
+	if n == 5 && l.Section == devconf.SectionFirewall && lab[0] == "firewall" && lab[3] == "filter" {
+		// a filter of the block the plan created: one delete takes it whole,
+		// what another person added since too. (The mgmt-acl filter is
+		// tacctl's own and has no such line.)
+		push(Line{Op: OpComment, Text: "the filter " + lab[4] + " (" + lab[2] + ") was created by this plan: look at it first, " +
+			"the delete takes every term added to it since, and the commit fails while the filter is attached to an interface"})
+	}
 	text := "delete " + joinTokens(path[:n])
 	u := Line{Op: OpDelete, Text: text}
 	if l.Secret && l.Elided != "" {
@@ -255,14 +282,15 @@ func pathHasPrefix(path, prefix []string) bool {
 	return true
 }
 
-// termFilters lists the filters (of family inet) the lines name a term of.
+// termFilters lists the filters the lines name a term of, as "<family>
+// <name>" (the block's filters are of either family).
 func termFilters(lines []Line) []string {
 	var out []string
 	for _, l := range lines {
 		t := splitTokens(l.Text)
-		if len(t) >= 8 && t[1] == "firewall" && t[2] == "family" && t[3] == "inet" && t[4] == "filter" && t[6] == "term" {
-			if !slices.Contains(out, t[5]) {
-				out = append(out, t[5])
+		if len(t) >= 8 && t[1] == "firewall" && t[2] == "family" && (t[3] == "inet" || t[3] == "inet6") && t[4] == "filter" && t[6] == "term" {
+			if k := t[3] + " " + t[5]; !slices.Contains(out, k) {
+				out = append(out, k)
 			}
 		}
 	}

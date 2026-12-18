@@ -255,7 +255,7 @@ func (ob *onboard) run() (int, error) {
 		}
 	}
 	confirm, _ := inv.applySettings()
-	ar := &applyRun{inv: inv, user: ob.user, render: render, store: inv.configStore(),
+	ar := &applyRun{inv: inv, user: ob.user, render: render, store: inv.configStore(), local: true,
 		shapes: devapply.OpenShapes(inv.app.Paths.ApplyDir), stateDir: inv.app.Paths.ApplyDir, sections: ob.sections, minutes: confirm}
 
 	// 4. The pull as the local account, from the pre-flight's read.

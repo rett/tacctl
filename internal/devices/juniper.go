@@ -230,6 +230,15 @@ func JuniperVars(req Request, d Data) map[string]string {
 			terms.WriteString("set firewall family inet filter " + acl + " term permit-mgmt from source-address " + e + "\n")
 		}
 	}
+	// A firewall block that names the management filter, once it is rendered,
+	// is not typed beside it: two sections cannot own one filter. The filter's
+	// statements are left out of the block, in the walkthrough, the managed
+	// sections and every plan (the names are in the "firewall_clash" entry).
+	var clash []string
+	if terms.Len() > 0 && d.Blocks.namesFirewallFilter(acl) {
+		clash = []string{acl}
+		d.Blocks = d.Blocks.withoutFirewallFilters(clash)
+	}
 	// An entry with services that do not include ssh is not listed (the
 	// permit-mgmt term matches the source only), with a comment that says so.
 	// The strict filter lists every entry, with its services.
@@ -351,6 +360,21 @@ func JuniperVars(req Request, d Data) map[string]string {
 	for _, h := range systemHierarchies(d.Blocks.System) {
 		verify += "\n  show configuration " + h
 	}
+	// the policy-options block's lists
+	policyOptions := d.Blocks.policyOptionsLines(scope)
+	if d.Blocks.PolicyOptions != nil {
+		for _, h := range policyOptionsHierarchies(d.Blocks.PolicyOptions) {
+			verify += "\n  show configuration " + h
+		}
+	}
+	// the firewall block's filters
+	firewall := d.Blocks.firewallLines(scope)
+	if len(clash) > 0 {
+		firewall = append([]string{"# " + FirewallClashWhy(clash)}, firewall...)
+	}
+	for _, h := range firewallHierarchies(d.Blocks.Firewall) {
+		verify += "\n  show configuration " + h
+	}
 	for _, g := range groups {
 		verify += "\n  show configuration system login user " + g.class
 	}
@@ -403,24 +427,35 @@ func JuniperVars(req Request, d Data) map[string]string {
 	if absent := d.Blocks.absentLines(scope); len(absent) > 0 {
 		snmpBlock += "\n" + strings.Join(absent, "\n")
 	}
+	if len(policyOptions) > 0 {
+		snmpBlock += "\n" + strings.Join(policyOptions, "\n")
+	}
+	if len(firewall) > 0 {
+		snmpBlock += "\n" + strings.Join(firewall, "\n")
+	}
 
 	return map[string]string{
-		"SERVER_IP":           serverIP,
-		"SECRET":              secret,
-		"TEMPLATE_USERS":      templateUsers,
-		"TACPLUS_CONFIG":      tacplus,
-		"RADIUS_CONFIG":       radius,
-		"MGMT_ACL_BLOCK":      mgmt,
-		"CLASS_COMMAND_RULES": classRules,
-		"VERIFY_COMMANDS":     verify,
-		"GROUP_SUMMARY":       summary.String(),
-		"SNMP_BLOCK":          snmpBlock,
-		"SNMP_STEP":           snmpStep,
-		"SYSTEM_BLOCK":        strings.Join(system, "\n"),
+		"SERVER_IP":            serverIP,
+		"SECRET":               secret,
+		"TEMPLATE_USERS":       templateUsers,
+		"TACPLUS_CONFIG":       tacplus,
+		"RADIUS_CONFIG":        radius,
+		"MGMT_ACL_BLOCK":       mgmt,
+		"CLASS_COMMAND_RULES":  classRules,
+		"VERIFY_COMMANDS":      verify,
+		"GROUP_SUMMARY":        summary.String(),
+		"SNMP_BLOCK":           snmpBlock,
+		"SNMP_STEP":            snmpStep,
+		"SYSTEM_BLOCK":         strings.Join(system, "\n"),
+		"POLICY_OPTIONS_BLOCK": strings.Join(policyOptions, "\n"),
+		"FIREWALL_BLOCK":       strings.Join(firewall, "\n"),
 		"NETCONF_BLOCK": JuniperNetconf(NetconfInput{Restricted: d.Restricted, MgmtFilter: terms.Len() > 0,
 			State: d.Netconf.State, ConnectionLimit: d.Netconf.ConnectionLimit, RateLimit: d.Netconf.RateLimit}),
 		// Not a template variable: the authentication-order the notes name.
 		"authn_order": order,
+		// Not a template variable either: the filters of the firewall block
+		// left out because they are the management filter.
+		firewallClashVar: strings.Join(clash, " "),
 	}
 }
 

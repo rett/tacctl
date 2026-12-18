@@ -19,6 +19,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rett/tacctl/internal/blocks"
 	"github.com/rett/tacctl/internal/conf"
 	"github.com/rett/tacctl/internal/execx"
 )
@@ -333,6 +334,9 @@ func (inv *invocation) completeSpec(spec Spec, args []string, toComplete string)
 	if kind == KindBreakGlass && len(words) > 0 {
 		values["@scope"] = words[0]
 	}
+	if kind == KindDeviceBlocks && len(words) > 0 {
+		values["@device"] = words[0]
+	}
 	var out []cobra.Completion
 	dir := cobra.ShellCompDirectiveNoFileComp
 	if !alone {
@@ -487,6 +491,15 @@ func (inv *invocation) kindWords(kind string, values map[string]string) []string
 		return inv.liveNames(inv.ctx, kind)
 	case KindBreakGlass:
 		return inv.liveNames(inv.ctx, kind, values["@scope"])
+	case KindDeviceBlocks:
+		if d := values["@device"]; d != "" {
+			if names := inv.liveNames(inv.ctx, kind, d); len(names) > 0 {
+				return names
+			}
+		}
+		// no lookup (no sudo, an unknown device): every block name; the
+		// verb refuses the one a vendor does not take
+		return slices.Clone(blocks.KnownBlocks)
 	case KindListeners:
 		if b := values["--backend"]; b != "" {
 			return inv.liveNames(inv.ctx, kind, b)

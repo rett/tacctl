@@ -42,17 +42,25 @@ import (
 // not compared and not shown, so a device's own login message, domain and NTP
 // are no business of a scope without one.
 const (
-	SectionAAA        = "aaa"
-	SectionRoles      = "roles"
-	SectionMgmtACL    = "mgmt-acl"
-	SectionSNMP       = "snmp"
-	SectionSystem     = "system"
+	SectionAAA     = "aaa"
+	SectionRoles   = "roles"
+	SectionMgmtACL = "mgmt-acl"
+	SectionSNMP    = "snmp"
+	SectionSystem  = "system"
+	// SectionPolicyOptions is the Junos policy-options block's section (the
+	// prefix lists it names): present only where the rendering has it, and
+	// only for Junos.
+	SectionPolicyOptions = "policy-options"
+	// SectionFirewall is the Junos firewall block's section (the statements of
+	// the filters it names): present only where the rendering has it, and only
+	// for Junos.
+	SectionFirewall   = "firewall"
 	SectionNetconf    = "netconf"
 	SectionBreakGlass = "breakglass"
 )
 
 // SectionNames are the managed sections, in order.
-var SectionNames = []string{SectionAAA, SectionRoles, SectionMgmtACL, SectionSNMP, SectionSystem, SectionNetconf, SectionBreakGlass}
+var SectionNames = []string{SectionAAA, SectionRoles, SectionMgmtACL, SectionSNMP, SectionSystem, SectionPolicyOptions, SectionFirewall, SectionNetconf, SectionBreakGlass}
 
 // unitSections are the sections a WTI unit has: its pages hold the
 // authentication servers, the IP tables list, the SNMP access pages and the
@@ -61,23 +69,30 @@ var SectionNames = []string{SectionAAA, SectionRoles, SectionMgmtACL, SectionSNM
 var unitSections = []string{SectionAAA, SectionMgmtACL, SectionSNMP, SectionBreakGlass}
 
 // SectionsOf are the managed sections a vendor's device can have, in order:
-// every section of SectionNames for Junos and IOS (system only where the
-// rendering has it), the four of a WTI unit for WTI.
+// every section of SectionNames for Junos (system, policy-options and firewall
+// only where the rendering has them), every one but those two for IOS, the
+// four of a WTI unit for WTI.
 func SectionsOf(vendor string) []string {
-	if fam, err := Family(vendor); err == nil && fam == FamilyWTI {
+	fam, err := Family(vendor)
+	switch {
+	case err == nil && fam == FamilyWTI:
 		return slices.Clone(unitSections)
+	case err == nil && fam == FamilyIOS:
+		return slices.DeleteFunc(slices.Clone(SectionNames), func(n string) bool { return n == SectionPolicyOptions || n == SectionFirewall })
 	}
 	return slices.Clone(SectionNames)
 }
 
 // optionalSection reports a section that exists only where the rendering
-// has it (the system section).
-func optionalSection(name string) bool { return name == SectionSystem }
+// has it (the system section, the policy-options section).
+func optionalSection(name string) bool {
+	return name == SectionSystem || name == SectionPolicyOptions || name == SectionFirewall
+}
 
 // renders reports whether the rendering has the section (some statement).
 func renders(expected []devices.Section, name string) bool {
 	sec := sectionOf(expected, name)
-	return len(sec.Lines) > 0 || len(sec.Forbid) > 0
+	return len(sec.Lines) > 0 || len(sec.Forbid) > 0 || len(sec.Removals) > 0
 }
 
 // The vendor families the package reads. The registry's vendor words

@@ -455,10 +455,10 @@ JSON
     assert_output --partial "Roll back to 0.2.19 (dry run)"
     assert_output --partial "put back the per-tier sudoers drop-in 0.2.19 writes"
     [[ "$(_sums)" == "$before" ]]
-    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.31
     assert_failure 1
-    assert_output --partial "'0.2.30' is not a release to roll back to"
-    assert_output --partial "prepares the state for 0.2.29 (the release before this one), 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23"
+    assert_output --partial "'0.2.31' is not a release to roll back to"
+    assert_output --partial "prepares the state for 0.2.30 (the release before this one), 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23"
 }
 
 @test "rollback 0.2.21: the release before 0.2.22; the dry run writes nothing and --apply takes out the server name and nothing else" {
@@ -486,7 +486,103 @@ JSON
     assert_output --partial "Nothing to convert: every file is one 0.2.21 can read."
 }
 
-@test "rollback 0.2.29: the release before this one; the dry run writes nothing and --apply converts nothing, the report limits stay" {
+@test "rollback 0.2.30: the release before this one; the dry run writes nothing and --apply converts nothing, the report limits stay" {
+    _state_024
+    "$TACCTL_BIN_SCRIPT" server name core-1 > /dev/null
+    "$TACCTL_BIN_SCRIPT" user add bob engineer --hash "$HASH" --scopes lab > /dev/null
+    "$TACCTL_BIN_SCRIPT" config reports max-size 20Mi > /dev/null
+    "$TACCTL_BIN_SCRIPT" user reports-limit bob max-count 7 > /dev/null
+    mkdir -p "$BATS_TEST_TMPDIR/var-lib"
+    echo "offered" > "$BATS_TEST_TMPDIR/var-lib/pdf-tools-offered"
+    before=$(_sums)
+    n=$(_snapshots)
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --hosts
+    assert_success
+    assert_output --partial "Roll back to 0.2.30 (dry run)"
+    assert_output --partial "nothing to remove (every key of tacctl.yaml is one 0.2.30 knows)"
+    assert_output --partial "nothing to do for 0.2.30: this release changed nothing on the enrolled hosts"
+    assert_output --partial "--apply converts no file of tacctl's own and takes no snapshot"
+    refute_output --partial "remove reports.max_size"
+    refute_output --partial "--yes"
+    assert_output --partial "This was a dry run: nothing was changed."
+    [[ "$(_sums)" == "$before" ]]
+    [[ "$(_snapshots)" == "$n" ]]
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply
+    assert_success
+    assert_output --partial "Nothing to convert: every file is one 0.2.30 can read."
+    assert_output --partial "tacctl upgrade --branch 0.2.30"
+    refute_output --partial "The reports in the users' homes stay"
+    [[ "$(_sums)" == "$before" ]]
+    [[ "$(_snapshots)" == "$n" ]]
+    run "$TACCTL_BIN_SCRIPT" config get reports.max_size unset-marker
+    refute_output "unset-marker"
+    run "$TACCTL_BIN_SCRIPT" user show bob
+    assert_output --partial "Report max-count"
+    run "$TACCTL_BIN_SCRIPT" config get server.name unset-marker
+    assert_output "core-1"
+    [[ "$(cat "$BATS_TEST_TMPDIR/var-lib/pdf-tools-offered")" == "offered" ]]
+}
+
+@test "rollback 0.2.30: the Junos blocks of 0.2.31 (add and absent lines, policy-options, firewall) are converted after a snapshot, the originals are kept, a second run has nothing to do" {
+    _state_024
+    printf '%s\n' 'set snmp community nms-ro-secret clients 192.0.2.50/32' \
+        'add snmp community poller-ro-secret clients 192.0.2.60/32' \
+        'absent snmp community nms-ro-secret clients 192.0.2.51/32' > "$BATS_TEST_TMPDIR/snmp.txt"
+    printf '%s\n' 'set policy-options prefix-list list-a 192.0.2.50/32' \
+        'absent policy-options prefix-list list-a 192.0.2.51/32' > "$BATS_TEST_TMPDIR/po.txt"
+    "$TACCTL_BIN_SCRIPT" scope block lab juniper set snmp --file "$BATS_TEST_TMPDIR/snmp.txt" --yes > /dev/null
+    "$TACCTL_BIN_SCRIPT" scope block lab juniper set policy-options --file "$BATS_TEST_TMPDIR/po.txt" --yes > /dev/null
+    printf '%s\n' 'set firewall family inet filter protect-re term allow-snmp from source-prefix-list snmp-pollers' \
+        'set firewall family inet filter protect-re term allow-snmp then accept' \
+        'insert firewall family inet filter protect-re term allow-snmp before term deny-rest' > "$BATS_TEST_TMPDIR/fw.txt"
+    "$TACCTL_BIN_SCRIPT" scope block lab juniper set firewall --file "$BATS_TEST_TMPDIR/fw.txt" --yes > /dev/null
+    before=$(_sums)
+    n=$(_snapshots)
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30
+    assert_success
+    assert_output --partial "Blocks 0.2.30 does not read stop being managed"
+    assert_output --partial "scope lab, snmp: 1 add line and 1 absent line written as comments"
+    assert_output --partial "scope lab, policy-options: moved out of the store"
+    assert_output --partial "scope lab, firewall: moved out of the store"
+    assert_output --partial "filter protect-re (inet): 1 term"
+    assert_output --partial "add snmp community <secret:2> clients 192.0.2.60/32"
+    assert_output --partial "absent snmp community <secret:1> clients 192.0.2.51/32"
+    assert_output --partial "An absent line is kept back like an add line"
+    assert_output --partial "To convert the state: tacctl rollback 0.2.30 --apply --yes"
+    refute_output --partial "ro-secret"
+    [[ "$(_sums)" == "$before" ]]
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply
+    assert_failure
+    assert_output --partial "The warnings above need your decision"
+    [[ "$(_sums)" == "$before" ]]
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply --yes
+    assert_success
+    assert_output --partial "kept the original of 3 blocks"
+    assert_output --partial "tacctl scope block lab juniper set snmp --file"
+    refute_output --partial "ro-secret"
+    [[ "$(_snapshots)" == "$((n + 1))" ]]
+    run grep -c '^add \|^absent ' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    assert_output "0"
+    run grep -c '^# add snmp community' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    assert_output "1"
+    run grep -c '^# absent snmp community' "${TACCTL_STATE_DIR}/blocks/lab/juniper/snmp"
+    assert_output "1"
+    [[ ! -e "${TACCTL_STATE_DIR}/blocks/lab/juniper/policy-options" ]]
+    [[ -f "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/policy-options" ]]
+    [[ ! -e "${TACCTL_STATE_DIR}/blocks/lab/juniper/firewall" ]]
+    [[ -f "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/firewall" ]]
+    run grep -c '^add snmp community' "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/snmp"
+    assert_output "1"
+    run grep -c '^absent snmp community' "${TACCTL_STATE_DIR}/blocks-rolled-back/lab/juniper/snmp"
+    assert_output "1"
+    run "$TACCTL_BIN_SCRIPT" config validate
+    refute_output --partial "is not a block"
+    run "$TACCTL_BIN_SCRIPT" rollback 0.2.30 --apply
+    assert_success
+    assert_output --partial "Nothing to convert: every file is one 0.2.30 can read."
+}
+
+@test "rollback 0.2.29: the release before 0.2.30; the dry run writes nothing and --apply converts nothing, the report limits stay" {
     _state_024
     "$TACCTL_BIN_SCRIPT" server name core-1 > /dev/null
     "$TACCTL_BIN_SCRIPT" user add bob engineer --hash "$HASH" --scopes lab > /dev/null

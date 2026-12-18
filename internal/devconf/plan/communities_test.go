@@ -223,6 +223,9 @@ var keptExamples = map[string]struct {
 	// whose scope uses RADIUS, with TACACS+ turned off) and not the lab
 	// unit's TACACS+ one
 	radius bool
+	// fixture is the Junos fixture the device is read from, when not the
+	// section's usual one
+	fixture string
 }{
 	"junos.roles.class":      {stmt: "set system login class OTHER-CLASS permissions view", unmanaged: false},
 	"junos.roles.user-class": {stmt: "set system login user OTHER-CLASS class OTHER-CLASS", unmanaged: false},
@@ -232,8 +235,10 @@ var keptExamples = map[string]struct {
 	"junos.aaa.radius": {stmt: "set system radius-server 10.0.0.42 source-address 192.0.2.1", unmanaged: true,
 		finding: "set system radius-server 192.0.2.98 source-address 192.0.2.1", golden: "managed.juniper-radius.lab.txt",
 		more: ownMore("set system radius-options revert-interval 60", true, "set system radius-options password-protocol mschap-v2", false)},
-	"junos.snmp.client-list":  {stmt: "set snmp client-list OTHER-LIST 192.0.2.7/32", unmanaged: true},
-	"junos.snmp.community":    {stmt: "set snmp community <other:2> authorization read-only", unmanaged: true},
+	"junos.snmp.client-list": {stmt: "set snmp client-list OTHER-LIST 192.0.2.7/32", unmanaged: true},
+	"junos.snmp.community":   {stmt: "set snmp community <other:2> authorization read-only", unmanaged: true},
+	"junos.snmp.added-client": {stmt: "set snmp community <secret:2> authorization read-write", unmanaged: true, fixture: "juniper.synthetic-snmp-add",
+		more: ownMore("set snmp community <secret:2> clients 198.51.100.77/32", true, "set snmp community <secret:2> view all", true)},
 	"junos.snmp.trap-group":   {stmt: "set snmp trap-group <other:2> targets 192.0.2.7", unmanaged: true},
 	"junos.snmp.trap-options": {stmt: "set snmp trap-options agent-address outgoing-interface", unmanaged: true},
 	"junos.snmp.v3-user":      {stmt: "set snmp v3 usm local-engine user other-user authentication-none", unmanaged: true},
@@ -271,6 +276,8 @@ var keptExamples = map[string]struct {
 	"junos.system.ntp-server":                  {stmt: "set system ntp server ntp.example.net", unmanaged: true},
 	"junos.system.ntp-key":                     {stmt: "set system ntp authentication-key 9 value", unmanaged: true},
 	"junos.system.ntp-trusted-key":             {stmt: "set system ntp trusted-key 9", unmanaged: true},
+	"junos.policy-options.prefix-list":         {stmt: "set policy-options prefix-list mgmt-hosts 203.0.113.77/32", unmanaged: true},
+	"junos.firewall.filter":                    {stmt: "set firewall family inet filter edge-in term other then count c", unmanaged: true},
 	"junos.mgmt-acl.filter":                    {stmt: "set firewall family inet filter OTHER-ACL term t then accept", unmanaged: false},
 	"ios.aaa.method-list":                      {stmt: "aaa authentication login OTHER local", unmanaged: false},
 	"ios.aaa.console-list":                     {stmt: "aaa authentication login OTHER local", unmanaged: false},
@@ -376,6 +383,7 @@ func TestKeptShapesFollowTheOwnedRows(t *testing.T) {
 				ok = named && r.Kept != "" && slices.Contains([]string{devconf.SectionAAA, devconf.SectionSNMP, devconf.SectionMgmtACL}, r.Section)
 			default:
 				ok = named && (r.Section == devconf.SectionSNMP || r.Section == devconf.SectionSystem || r.Section == devconf.SectionNetconf ||
+					r.Section == devconf.SectionPolicyOptions || r.Section == devconf.SectionFirewall ||
 					r.Section == devconf.SectionAAA && r.Kept != "")
 			}
 			if s.Row != "" && !ok {
@@ -434,6 +442,15 @@ func TestKeptShapesFollowTheOwnedRows(t *testing.T) {
 				fixture := "juniper.synthetic-communities"
 				if r.Section == devconf.SectionSystem {
 					fixture = "juniper.synthetic-system"
+				}
+				if r.Section == devconf.SectionPolicyOptions {
+					fixture = "juniper.synthetic-policy-options"
+				}
+				if r.Section == devconf.SectionFirewall {
+					fixture = "juniper.synthetic-firewall"
+				}
+				if ex.fixture != "" {
+					fixture = ex.fixture
 				}
 				f := fixtureNamed(t, fixture)
 				e, cur, _ := f.load(t)

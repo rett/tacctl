@@ -281,7 +281,7 @@ func iosAfter(d Delta, h Header, w Wrapper) string {
 	b.WriteString("! When both checks are fine, type this one command yourself:  write memory\n")
 	b.WriteString("!\n")
 	if HasBackout(d) {
-		c("To undo: " + undo + "     (tacctl keeps this plan's back-out: after the check pull has replaced the picture, the command still prints this plan's, and says which pull it undoes, until the next plan with changes)")
+		c("To undo: " + undo + "     (" + keptBackoutSentence(d) + ")")
 	}
 	if d.restoreShown() {
 		// the restore block is above the region; here is where to go back with it

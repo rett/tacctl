@@ -10,8 +10,8 @@ import (
 	"github.com/rett/tacctl/internal/tier"
 )
 
-// The rollback to 0.2.29, the release before this one, on the sandbox of
-// rollback_test.go: this release changed no stored file 0.2.29 reads strictly
+// The rollback to 0.2.29, the release before 0.2.30, on the sandbox of
+// rollback_test.go: 0.2.30 and this release changed no stored file 0.2.29 reads strictly
 // (it checks the name of a new user more strictly), so the plan converts
 // nothing, whatever 0.2.28 and 0.2.29 added to the state (the console's file
 // transfer settings included).

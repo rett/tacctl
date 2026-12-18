@@ -606,6 +606,9 @@ func (p *planner) junosCleanupAllowed(r Line, e Extra, from netip.Addr) (bool, s
 	}
 	t := splitTokens(strings.TrimPrefix(r.Text, "delete "))
 	switch {
+	case e.Section == devconf.SectionFirewall:
+		// the owner's own filters: a term the block does not state is theirs
+		return false, "the firewall block only adds and changes terms, it never removes"
 	case len(t) == 3 && t[0] == "system" && (t[1] == "tacplus-server" || t[1] == "radius-server"):
 		// the scope manages one protocol's servers only: the other's may serve
 		// accounting or another login method, and is never removed; and a
@@ -632,6 +635,10 @@ func (p *planner) junosCleanupAllowed(r Line, e Extra, from netip.Addr) (bool, s
 		return true, ""
 	case len(t) == 4 && t[0] == "system" && t[1] == "login" && t[2] == "class":
 		return true, ""
+	case t[0] == "policy-options":
+		// a prefix list entry the block does not state is the device's own,
+		// and a list is read by filters and policies tacctl does not see
+		return false, "the policy-options block only adds, it never removes"
 	}
 	return false, cleanupKindWhy
 }

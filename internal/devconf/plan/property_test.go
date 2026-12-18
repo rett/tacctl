@@ -97,7 +97,17 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 			held[r] = true
 		}
 		w = strings.TrimPrefix(w, cmdAuthWithheldPrefix)
+		w = strings.TrimPrefix(w, deactivatedWithheldPrefix)
+		for _, pre := range addedPrefixes {
+			w = strings.TrimPrefix(w, pre)
+		}
 		w = strings.TrimPrefix(w, "the access-class binding: ")
+		// the firewall block's: the reason, then the statement
+		for _, mark := range []string{": set firewall ", ": delete firewall ", ": insert firewall "} {
+			if i := strings.LastIndex(w, mark); i >= 0 {
+				w = w[i+2:]
+			}
+		}
 		w = strings.TrimPrefix(w, "the login method of lines the record does not show: ")
 		withheld[strings.TrimSuffix(w, " "+secretMark)] = true
 	}
@@ -152,6 +162,12 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 			groupKept["delete "+strings.TrimPrefix(k.Text, "set ")] = true
 		}
 	}
+	groupHeld := map[string]bool{}
+	for _, w := range d.Withheld {
+		if r, ok := strings.CutPrefix(w, addedGroupPrefix); ok {
+			groupHeld[r] = true
+		}
+	}
 	var step2 []Line
 	for _, l := range d2.Lines {
 		if l.Op == OpDelete && groupKept[l.Text] {
@@ -159,6 +175,12 @@ func checkConverges(t *testing.T, f fixture, exp []devices.Section, raw string, 
 		}
 		if d.Vendor == devconf.FamilyJunos && l.Op == OpDelete && l.Secret && unattributed[strings.TrimPrefix(l.Elided, "delete ")] {
 			continue // a leaf of another community (the name is not compared)
+		}
+		if l.Op == OpSet && groupHeld[l.Shown()] {
+			// a client of a community a group supplied is held back from the
+			// first plan; the plan of the result reads the group's statement
+			// as the device's own, and types it
+			continue
 		}
 		if l.Late && held[l.Text] {
 			step2 = append(step2, l) // the held command authorization, now proven
@@ -215,7 +237,7 @@ func TestPropertyFixtures(t *testing.T) {
 func junosManaged(path []string) bool {
 	j := strings.Join(path, " ")
 	for _, p := range []string{"system accounting", "system authentication-order", "system tacplus-server",
-		"system login class", "snmp ", "firewall family inet filter MGMT-ACL"} {
+		"system login class", "snmp ", "firewall family inet filter MGMT-ACL", "policy-options prefix-list"} {
 		if strings.HasPrefix(j, p) {
 			return true
 		}
@@ -283,6 +305,20 @@ func junosPool(exp []devices.Section) []string {
 	if srv != "" {
 		pool = append(pool, "set system tacplus-server "+srv+" source-address 203.0.113.77",
 			"set system tacplus-server "+srv+" port 4949")
+	}
+	// the policy-options block: entries and lists of the device's own, the
+	// device's other statements of the hierarchy, and what it deactivates
+	if list := renderedName(exp, "set policy-options prefix-list "); list != "" {
+		pool = append(pool,
+			"set policy-options prefix-list "+list+" 203.0.113.77/32",
+			"set policy-options prefix-list "+list+" 2001:db8:ffff::/48",
+			"set policy-options prefix-list fuzz-own 203.0.113.0/24",
+			"set policy-options policy-statement fuzz-export term 1 then accept",
+			"set policy-options community fuzz-community members 65000:1",
+			"deactivate policy-options prefix-list "+list,
+			"deactivate policy-options prefix-list fuzz-own",
+			"deactivate policy-options policy-statement fuzz-export",
+			"deactivate policy-options")
 	}
 	return pool
 }

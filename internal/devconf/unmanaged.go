@@ -74,9 +74,12 @@ type keptShape struct {
 var (
 	// another community: its label is '<other:N>' (the bare mark of an
 	// older record cannot be told apart, so it is not), or the label of a
-	// string the rendering names only as a trap group
+	// string the rendering names only as a trap group; a community the
+	// rendering only adds clients to (an add line of the block, D336) is the
+	// device's own beside the clients stated: every other statement of it is
+	// kept
 	otherCommunity = func(name string, _ []string, exp *renderedSet) bool {
-		return IsOtherLabel(name) || IsLabel(name) && !exp.community[name]
+		return IsOtherLabel(name) || IsLabel(name) && (!exp.community[name] || exp.added[name])
 	}
 	// a trap group the rendering (a block) does not name: another's label,
 	// or the label of a string the rendering has as a community only. The
@@ -188,6 +191,10 @@ var (
 var keptShapes = map[string][]keptShape{
 	FamilyJunos: {
 		{Row: "junos.snmp.community", Pattern: "snmp community $", keep: otherCommunity},
+		// the communities the block only adds clients to (D336) are shaped by
+		// the same test as the others: it keeps what the rendering does not
+		// state under them
+		{Row: "junos.snmp.added-client", Pattern: "snmp community $", keep: otherCommunity},
 		{Row: "junos.snmp.trap-group", Pattern: "snmp trap-group $", keep: otherTrapGroup},
 		{Row: "junos.snmp.trap-options", Pattern: "snmp trap-options $", keep: notRendered},
 		{Row: "junos.snmp.client-list", Pattern: "snmp client-list $", keep: notRendered},
@@ -245,6 +252,19 @@ var keptShapes = map[string][]keptShape{
 		{Row: "junos.system.ntp-trusted-key", Pattern: "system ntp trusted-key $", keep: notRendered},
 		// no row: the rest of 'system ntp' (threshold, interval-range, ...)
 		{Pattern: "system ntp", keep: always},
+		// The policy-options section: the entries of a list the block names
+		// that the block does not state are the device's own, whoever put
+		// them there. (The device's other lists are not in the section at
+		// all.)
+		{Row: "junos.policy-options.prefix-list", Pattern: "policy-options prefix-list $", keep: always},
+		// The firewall section: every statement of a filter the block names
+		// that the block does not state (another term, a match or an action of
+		// a term the block states, a flag of the filter) is the device's own.
+		// A terminating action the block changes is a delete line of the
+		// plan, not a difference of its own. (A deactivated statement is a
+		// finding.)
+		{Row: "junos.firewall.filter", Pattern: "firewall family $ filter $", keep: always},
+		{Row: "junos.firewall.filter", Pattern: "firewall filter $", keep: always},
 		// The NETCONF service (0.2.10): a limit the setting states and the
 		// device holds otherwise is a difference (the plan replaces it in
 		// place); a limit the setting states none of, the bare 'ssh' and every
@@ -348,6 +368,10 @@ type renderedSet struct {
 	// those under 'snmp trap-group' that a configuration block sets (the
 	// structured settings have no trap group).
 	community, trapGroup map[string]bool
+	// added are the labels of the communities the rendering only adds clients
+	// to (devices.Section.Added): the device owns them, and the statements
+	// under them that the rendering does not state are its own.
+	added map[string]bool
 	// hosts are the trap hosts the rendering sets, by SNMPHostID (address, vrf,
 	// kind, udp-port and the label of their community; IOS).
 	hosts map[string]bool
@@ -370,7 +394,7 @@ func (r *renderedSet) has(prefix []string) bool {
 // newRenderedSet is the rendering of a section as the shapes read it. lb is
 // the comparison's labels (nil for a record of an older tacctl).
 func newRenderedSet(fam string, section devices.Section, exp []stmt, lb *labels) *renderedSet {
-	rs := &renderedSet{community: map[string]bool{}, trapGroup: map[string]bool{}, hosts: map[string]bool{}, ntp: map[string]bool{}}
+	rs := &renderedSet{community: map[string]bool{}, trapGroup: map[string]bool{}, added: map[string]bool{}, hosts: map[string]bool{}, ntp: map[string]bool{}}
 	for _, e := range exp {
 		rs.words = append(rs.words, stmtWords(fam, e))
 	}
@@ -404,6 +428,9 @@ func newRenderedSet(fam string, section devices.Section, exp []stmt, lb *labels)
 			switch ts[1].s {
 			case "community":
 				rs.community[lb.of(ts[2].s)] = true
+				if i < len(section.Added) && section.Added[i] {
+					rs.added[lb.of(ts[2].s)] = true
+				}
 			case "trap-group":
 				if i < len(section.Block) && section.Block[i] {
 					rs.trapGroup[lb.of(ts[2].s)] = true
@@ -433,7 +460,7 @@ func unmanaged(fam, section string, x stmt, rs *renderedSet) bool {
 		if wtiKept(section, x, rs) {
 			return true
 		}
-	} else if section != SectionSNMP && section != SectionSystem && section != SectionAAA && (fam != FamilyJunos || section != SectionNetconf) ||
+	} else if section != SectionSNMP && section != SectionSystem && section != SectionAAA && (fam != FamilyJunos || section != SectionNetconf && section != SectionPolicyOptions && section != SectionFirewall) ||
 		strings.HasPrefix(x.stem, "deactivate ") {
 		return false
 	}

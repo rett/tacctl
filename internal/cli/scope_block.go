@@ -25,7 +25,7 @@ func init() {
 
 const scopeBlockUse = "block <scope> cisco|juniper list|show|check|set|remove|edit|adopt [<block>] [options]"
 
-const scopeBlockShort = "A scope's configuration blocks (snmp and system, for Junos and IOS): list, show, check, set, remove, edit, adopt"
+const scopeBlockShort = "A scope's configuration blocks (snmp and system for Junos and IOS, policy-options and firewall for Junos): list, show, check, set, remove, edit, adopt"
 
 var (
 	flagFile    = Flag{Names: []string{"--file"}, Value: true, Kind: KindFile}
@@ -47,7 +47,8 @@ var scopeBlockSpecs = map[string]Spec{
 // scopeBlockCompletion is the Spec of the whole verb for completion (the
 // words after 'tacctl scope block').
 var scopeBlockCompletion = Spec{MinArgs: 1, MaxArgs: -1,
-	Args: []string{KindScopes, "cisco|juniper", blockSubs, Cond("adopt", KindDevices, blockWords), Cond("adopt", blockWords, "")},
+	Args: []string{KindScopes, "cisco|juniper", blockSubs, Cond("adopt", KindDevices, blockWordsOfVendor),
+		Both("adopt", "cisco", ciscoBlockWords, Cond("adopt", blockWords, ""))},
 	Flags: []Flag{{Names: []string{"--reveal"}, Only: "show"}, {Names: []string{"--file"}, Value: true, Only: "check|set", Kind: KindFile},
 		{Names: []string{"--against"}, Value: true, Only: "check", Kind: KindDevices},
 		{Names: []string{"--yes"}, Only: "set|remove|edit|adopt"}}}
@@ -105,7 +106,7 @@ func scopeBlockUsage(scope string) string {
 A block is the vendor's own syntax and nothing else, kept as a text file of
 its own: Junos 'set' statements (a 'delete' line says "not managed on this
 device") for juniper, IOS configuration lines (a 'no' line says it) for
-cisco; <block> is snmp or system. The Junos snmp block's communities, client
+cisco; <block> is snmp, system or (Junos only) policy-options or firewall. The Junos snmp block's communities, client
 lists and trap groups, and the IOS snmp block's communities and the standard
 access lists it defines, are objects tacctl owns once the block is in force:
 'device config plan' sets what a device lacks and removes the statements of
@@ -119,7 +120,22 @@ nothing the device holds beyond them is removed, but for an 'absent' line
 service to be off and plans the delete or 'no' that does it. The Junos login
 message is a heredoc (set system login message <<'EOF' ... EOF) and so are the
 IOS banners (banner login|motd|exec <<'EOF' ... EOF, typed with a delimiter
-its text does not contain). A block holds community strings and NTP keys, so
+its text does not contain). The policy-options block (Junos only) holds
+'set policy-options prefix-list <name> <prefix>' lines, IPv4 or IPv6 with an
+explicit prefix length: the device's own lists (a firewall filter reads them)
+gain the entries, and no entry or list is ever removed by a plan or by
+--converge; 'delete policy-options prefix-list <name> [<prefix>]' says "not
+managed on this device". The firewall block (Junos only) holds 'set firewall
+family inet|inet6 filter <name> term <name> from|then ...' lines, and
+'insert firewall family <family> filter <name> term <name> before|after term
+<other>' for a new term's place: the terms of the owner's own filters, to
+add or to change; a plan adds a term the filter lacks, the statements of a
+term that it lacks and replaces a changed terminating action, and it removes
+nothing (a 'delete firewall family <family> filter <name> [term <name>]' line
+says "not managed on this device"). tacctl never attaches or detaches a filter:
+the block has no 'interfaces' statement. The plan refuses a change after which
+a login or a server answer the filter accepted is no longer accepted, as it
+does for a prefix list entry that a filter reads. A block holds community strings and NTP keys, so
 'show' elides them and only 'show --reveal' prints them. A block is in force
 only while tacctl.yaml names it (blocks.<scope>.<vendor>); the files are
 /etc/tacctl/blocks/<scope>/<vendor>/ (0600) and are in every snapshot.
@@ -236,7 +252,7 @@ func (inv *invocation) blockRun(c *blockCtx, sub string, p Parsed, usage string)
 	if sub == "adopt" && !c.isDevice() {
 		device, block = p.Args[0], p.Args[1]
 	}
-	if err := inv.blockName(block); err != nil {
+	if err := inv.blockName(c.vendor, block); err != nil {
 		return err
 	}
 	switch sub {

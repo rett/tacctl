@@ -177,3 +177,58 @@ delete system accounting events interactive-commands
 [snmp]
 set snmp description <v>
 
+# juniper.synthetic-policy-options
+shape 4b16a2cf5c52 algo 1
+[snmp]
+set snmp description <v>
+[policy-options]
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
+
+# juniper.synthetic-firewall
+shape 5c4155c8d50d algo 1
+[snmp]
+set snmp description <v>
+[policy-options]
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
+[firewall]
+insert firewall family inet filter edge-in term allow-snmp before term deny-rest
+set firewall family inet filter edge-in term allow-snmp from destination-port snmp
+set firewall family inet filter edge-in term allow-snmp from protocol udp
+set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers
+set firewall family inet filter edge-in term allow-snmp then accept
+
+# juniper.synthetic-policy-options-new
+shape 5390a6137a35 algo 1
+[snmp]
+set snmp description <v>
+[policy-options]
+set policy-options prefix-list mgmt-hosts 192.0.2.50/32
+set policy-options prefix-list mgmt-hosts 198.51.100.0/24
+set policy-options prefix-list snmp-pollers 2001:db8:a::/48
+
+# juniper.synthetic-snmp-add
+shape 381f557bd6db algo 1
+[snmp]
+set snmp community <secret:2> clients 203.0.113.9/32
+set snmp community <secret:3> clients 192.0.2.50/32
+set snmp community <secret:3> clients 2001:db8::50/128
+
+# juniper.synthetic-snmp-add-new
+shape 6e13a7a340ac algo 1
+[snmp]
+set snmp community <secret:3> clients 192.0.2.50/32
+set snmp community <secret:3> clients 2001:db8::50/128
+set snmp community <secret:4> clients 192.0.2.60/32
+set snmp community <secret:5> clients 192.0.2.61/32
+set snmp community <secret:6> clients 198.51.100.7/32
+set snmp description <v>
+
+# juniper.synthetic-snmp-blank
+shape 381f557bd6db algo 1
+[snmp]
+set snmp community <secret:2> clients 203.0.113.9/32
+set snmp community <secret:3> clients 192.0.2.50/32
+set snmp community <secret:3> clients 2001:db8::50/128
+

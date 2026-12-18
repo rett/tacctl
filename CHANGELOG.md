@@ -3,6 +3,557 @@
 All notable changes to tacctl. The README and the manual page describe only the
 current behaviour; this file is where history lives.
 
+## 0.2.31 (unreleased)
+
+1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**
+   This release changes no stored file 0.2.30 reads strictly but the forms
+   of a Junos block it adds (see item 5), so 0.2.30 reads everything else it writes:
+   the rollback converts no other file, removes no key and no field. The file transfer
+   settings of `console.yaml` (`settings.file_transfer`) stay, 0.2.30 has them,
+   and so do the limits of the stored reports, the chassis `members` of the
+   pull records (and the `lists` of their `policy-options` entry, item 7, a key
+   0.2.30 ignores) and every report in the users' homes, the PDF ones included,
+   with the marker `/var/lib/tacctl/pdf-tools-offered` and the packages
+   `weasyprint` and `fonts-dejavu-core`. The per-tier sudoers drop-in is left
+   too: 0.2.30 and this release write the same text. The break-glass firewall,
+   the users' email addresses, the SNMPv3 users, the covered staging entries,
+   the server name, the timing scale and an emergency lockdown with enrolled
+   hosts, which the older targets drop or refuse, stay as well, and so does
+   every user, whatever the name. It is refused only while a device's apply is
+   not settled. The command ends with `tacctl upgrade --branch 0.2.30` and,
+   having nothing to avoid, has no closing note. `rollback 0.2.29` and older
+   behave as before (`0.2.29` and `0.2.28` still convert nothing, `0.2.27` and
+   older still remove the file transfer settings), and the lists of "every
+   target but" in the rollback pages and the manual page now include 0.2.30.
+   The top-level help, `docs/cli/conventions.md`, `docs/install/upgrading.md`
+   (Rolling back, To 0.2.30), `docs/releasing.md`, the manual page and the
+   completion list the new target, and `tacctl rollback` now takes seventeen
+   targets. The note that follows a rollback that took a snapshot names this
+   release, 0.2.31, as the state the snapshot holds ("Restore it with 0.2.31
+   only"); the pages that said 0.2.29 there now say 0.2.31.
+
+2. **A Junos plan whose back-out is not kept no longer says there is nothing
+   to undo it with.** A plan whose only change is a client of an `snmp`
+   block's community (`set snmp community <string> clients <prefix>` in the
+   statements, `delete snmp community <string> clients <prefix>` to undo it)
+   has a real back-out, and `--backout` prints it, but the copy tacctl keeps
+   beside the device's record elides every line that holds a secret, and the
+   community string is one, so nothing was left to keep. The note said `the
+   back-out of this plan could not be kept for later: plan: there is nothing
+   tacctl can type to undo this plan`, which was untrue. It now says `the
+   back-out of this plan is not kept: its lines hold a secret and tacctl
+   stores none. Print it before the next pull: tacctl device config plan
+   <name> --backout`; the text of the plan says the same in its undo line
+   (Junos, IOS and WTI), where it used to promise a kept back-out. No secret
+   is stored: no stored file holds the community string, as before. When a
+   back-out of an earlier pull is kept, the plan removes it and warns
+   (`this plan has a back-out that is not kept (its lines hold a secret) and
+   removes the kept back-out of the plan from the pull of <time> (UTC), so that
+   --backout does not print that plan's for this one`), as it does for a plan
+   with no line to type, so that `--backout` prints this plan's and not the
+   earlier one's. `docs/devices/planning.md` and the manual page (`device
+   config plan`) say so.
+
+3. **The line after a scope change names the plan when no Junos device would
+   change.** `tacctl scope block lab cisco set ...` (or any other verb that
+   writes what a scope's devices are rendered from) on a scope with only Cisco
+   devices said `The configuration of devices in scope lab would change:
+   tacctl device config apply --scope lab --check`, which skips every Cisco
+   device and checks nothing. The line now names `tacctl device config apply
+   --scope <name> --check` only when a Junos device of the scope has a stored
+   pull the planner would change, and a superuser is reading; in every other
+   case (a scope of Cisco or WTI devices, a Cisco block on a mixed scope whose
+   Junos devices agree with their rendering, a caller who is not a superuser)
+   it names `tacctl device config plan --scope <name>`. The nudge still reads
+   the stored pulls only and plans the scope's devices once each, stopping at
+   the first Junos device that would change. `docs/cli/scope.md` and the
+   manual page (`scope`) say so.
+
+4. **A Junos `snmp` block can add one client to a community it does not own.**
+   `add snmp community <string> clients <prefix> [restrict]` in a scope's or a
+   device's Junos `snmp` block states ONE client: the plan types `set snmp
+   community <string> clients <prefix>` where the device lacks it and deletes
+   nothing of the community, `--converge` removes nothing of it, and the
+   management filter's `permit-snmp` term permits an added unrestricted IPv4
+   client as it does a `set` one. `set` keeps its meaning (the community is
+   owned whole) and a block without an `add` line renders, plans and backs out
+   byte for byte as before. `add` takes `clients` only (anything else is an
+   error that says what it takes), refuses `/0` as the `policy-options` block
+   does, and an `add` and a `set` of one community in one file are an error
+   that names both lines. In the layers an `add` over a scope's `set` adds the
+   client to the owned set, an `add` over an `add` is the union, and a device's
+   `set` replaces the scope's object whole, its `add` lines included. The plan
+   holds a line back, names it with the reason and the way out, and goes on
+   with the other devices, where the community has no client and no
+   `client-list-name` on the device (it is open to every address and the first
+   client would shut the other pollers out: state it with `set`, or add the
+   client by hand), where it uses a `client-list-name` (add the address to that
+   list; a `policy-options` block does it for a prefix list), where the device
+   holds the same prefix with the other `restrict` setting or only `restrict`
+   clients, where the community has no statement under it or only deactivated
+   permit clients (it answers every address, so it is open, not absent), where a
+   configuration group supplies the community or a statement of it, where the
+   community, the client or the whole snmp hierarchy is deactivated (the plan
+   names the deactivate line), and where the
+   pull was read with a login that sees secrets masked. A device that lacks the
+   community gets it from the line, read-only by the Junos default, with a
+   warning in the plan and the review. The back-out deletes exactly the client
+   entries the plan added from a community the device had (a comment says to
+   look at the remaining clients first) and the whole community when the plan
+   created it. Community strings stay secret everywhere (marks in `show`,
+   `--effective`, `check`, the plans and the golden files; `--reveal` is
+   logged), `adopt` says which communities it leaves because the block only
+   adds to them, and `list` and `check` count the owned communities and the ones
+   added to apart. The management address recipe in `docs/devices/planning.md`,
+   `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`
+   and the manual page say so.
+
+5. **The rollback converts the Junos blocks 0.2.31 added.** An `add snmp
+   community` line of an `snmp` block, the `policy-options` block and the
+   `firewall` block are forms
+   `tacctl rollback 0.2.30` (and every older target but 0.2.3) cannot leave
+   as they are: the older release refuses the names `policy-options` and `firewall` in the
+   lists of `tacctl.yaml` (`config validate` reports an error) and the whole
+   `snmp` block that holds an `add` line. After the snapshot, the rollback
+   takes `policy-options` and `firewall` out of every list (a list left empty
+   is removed), moves the `policy-options` and `firewall` files out of the block store, writes each `add`
+   line as a `#` comment (never as a `set` line, which would own the community
+   and delete its other clients) and moves an `snmp` block that states
+   nothing else, with `snmp` out of its list. The original of every converted
+   block is kept whole in `/etc/tacctl/blocks-rolled-back` (0600), which no
+   release reads; nothing is deleted from a device. The dry run names what stops
+   being managed (community strings elided as `<secret:N>`), `--apply` needs
+   `--yes`, names the command that puts each block back after the next upgrade
+   (`tacctl scope block <scope> juniper set <block> --file <original>`) and is
+   idempotent. An `add` line over a community another block states with `set`
+   is named in a warning of its own: the older plan would list the client as an
+   extra of the community. So is an `absent` line of a device's block (item 9)
+   over a client its scope's block states with `set`: the older release reads no
+   `absent` line, renders the client for that device again and types it with its
+   next plan. Tested against the real 0.2.30 build: its `config
+   validate` refuses the state before and reads it after. `docs/install/upgrading.md`
+   (Rolling back, To 0.2.30) and the manual page (`rollback`) say so.
+
+6. **A Junos `policy-options` block keeps the entries of the device's own
+   prefix lists.** `tacctl scope block <scope> juniper ... policy-options` and
+   `tacctl device block <name> ... policy-options` (`list`, `show`, `check`,
+   `set`, `remove`, `edit`, `adopt`) hold, for Junos devices only, `set
+   policy-options prefix-list <name> <prefix>` lines, so that one address can be
+   added to a list on every device of a scope. A name is 1 to 64 letters,
+   digits, `-`, `_` and `.`; a prefix is an IPv4 or IPv6 network with its
+   length, written the way the device prints it (no host bits set, `/0`
+   refused); any other `policy-options` statement is an error that says what
+   the block takes, each with its line. `delete policy-options prefix-list
+   <name> [<prefix>]` in a device's block says the list or the entry is not
+   managed on that device; a block that states an entry and also deletes it
+   is an error, and so is a scope's block that states a list and also deletes
+   the whole list, while a device's whole-list delete beside its own entries of
+   the list leaves the scope's entries of it out and uses these. The device's
+   entries are added to the scope's (an exact duplicate is a note). The list names are the owner's own: a block
+   holds any number of lists, and no name has a meaning in tacctl. Nothing in
+   the block is secret, so `show --reveal` logs no secret read. `adopt` reads
+   `show configuration policy-options | display set` (over ssh or NETCONF) and
+   takes the prefix-list entries of the device under their own names, naming
+   every other statement in one comment line; a login the device refuses the
+   hierarchy to is a failed read, not an empty one. An IOS scope or device
+   refuses the name before a file or `tacctl.yaml` is touched, and Tab and `?`
+   offer it for Junos only. The block is rendered in the walkthrough under a
+   comment that names it, with the verify commands that read each list back.
+   `docs/devices/configuration.md`, `docs/cli/scope.md`, `docs/cli/device.md`,
+   `docs/cli/tunables.md` and the manual page say so.
+
+7. **`device config plan` and `apply` add the entries of a `policy-options`
+   block and never remove one.** A Junos device whose scope has the block has a
+   `policy-options` section (`--section policy-options` of `plan`, `diff`,
+   `apply` and `onboard`; a WTI unit refuses it). Only the lists the block
+   names are read: the device's other entries of them are its own (listed, never
+   a difference), and its other lists and statements are not in the section. A
+   prefix is compared by its canonical text. The plan types each entry the
+   device lacks (`set policy-options prefix-list <name> <prefix>`) and
+   deletes nothing: `--converge` removes nothing of the section, and `apply`'s
+   allow-list holds a `set` of the rendering's own lines (an entry the block
+   does not state, a `delete` and any other statement are refused before a
+   session opens, on the command line and over NETCONF alike). An entry the
+   device holds deactivated is not typed and is named, with the way out; a
+   login class that cannot see the hierarchy has the section withheld, and so
+   is the section a pull read empty because its own login could not see the
+   hierarchy (the pull records whether its login could; a local account's does
+   not know, and a section read empty then is planned with a warning that
+   names the doubt). A pull
+   records which lists it read: a list added to the block after the pull is
+   named by `plan`, `diff` and `check --against` and left out of the compare,
+   the plan and the back-out until the next pull, and a record that does not
+   say counts as having read none. The
+   back-out deletes the entries the plan added, one by one and never a whole
+   list (a list the plan created may remain, empty, and a comment line of the
+   back-out says so). Two devices that lack the same entry have one shape. A list that
+   a firewall term with a discard action reads blocks the address added to
+   it, so the recipe "Add a management address to every Junos device" in
+   `docs/devices/planning.md` starts with the term's action; tacctl attaches no
+   filter. The manual page and `docs/devices/planning.md` say so.
+
+8. **A second plan from the same pull no longer prints the first plan's
+   back-out as its own.** Every plan with changes keeps its back-out beside the
+   record, and a later plan from the same pull kept the earlier one whenever
+   its sections were among the earlier plan's, even when its lines were not:
+   after a block was edited between two plans (`192.0.2.51/32` added to the
+   list the first plan had typed one address into), `--backout` printed the
+   first plan's lines for the second, and a plan whose back-out lines all hold
+   a secret said "type that command before the next pull" while the command
+   printed an earlier plan's. The kept back-out now stands for a later plan of
+   the same pull only when it holds every line of that plan's own back-out
+   (the lines are compared, not the names of the sections; a line for a
+   community or trap group, whose name tacctl does not hold, is never taken for
+   an earlier plan's); otherwise the later plan's own back-out replaces it, or,
+   when every line of it holds a secret and nothing can be kept, the kept one
+   is removed. When the replaced back-out held a line the new one lacks, or was
+   of another pull, the report says that the earlier plan's back-out is no
+   longer kept and to use the device's own rollback (the earlier wording told
+   the reader to print what the plan had just replaced). `docs/devices/planning.md`
+   and the manual page say so.
+
+9. **`absent` lines remove one prefix-list entry or one SNMP client from a
+   Junos device, with guards against a lock-out.** The `policy-options` block
+   takes `absent policy-options prefix-list <name> <prefix>` and the `snmp`
+   block takes `absent snmp community <string> clients <prefix>`: the line
+   says the entry must not be there, and `device config plan` and `apply`
+   delete exactly that entry and nothing else. Nothing is removed otherwise:
+   the block stays add-only, `--converge` deletes nothing, `delete` keeps its
+   meaning (not managed on this device), the same entry in an `absent` line and
+   in a `set` or `add` line of one block is an error, a device block wins over
+   the scope block both ways, and an `absent` line never names a whole list or
+   community (`block check` says to delete it by hand). The plan refuses a
+   removal, device by device and with a reason, while the other devices go on,
+   where it would lock people out: a prefix list left with no entry while
+   statements of the configuration use it (or have its name as a word, and
+   may); a firewall filter applied on the device that is not proved to let the
+   traffic that must keep passing through without the entry (the rule is in
+   item 10); and the last permit client of an SNMP
+   community (a community with none answers every address; a client list the
+   community names counts only when it holds an address in force once the plan
+   is typed, on the device or by this plan's own line). The traffic is
+   the person's login from the address tacctl reaches the device from (tcp to
+   ssh, to the registry's port when that is another, to the ports the device's
+   own ssh and NETCONF services are set to, and to NETCONF's port
+   where the device or the scope uses NETCONF, both the packet that opens the
+   connection and those within it) and the answers of each authentication
+   server, those of the rendering and those of the device's own configuration
+   (tacplus from tcp port 49 or the port stated, radius
+   from its udp ports), the mirror image for an output filter. The filters
+   are read the way real routing-engine filters are written: protocol and
+   next-header, port, source-port and destination-port (numbers, names,
+   ranges and the `-except` forms), `tcp-established` and `tcp-initial`, the
+   terms in order, `except` by the longest match. A term for another protocol or
+   port does not cloud the answer, and a list that only an snmp term reads does
+   not hold a removal that cannot affect the login. A plan without `--from`
+   checks the servers only and says the
+   login was not checked; the plan of an apply, which has the address of its
+   connection, never types the removal without it. It holds the
+   removal back, naming it and never typing it, when the pull cannot show the
+   facts: a list the pull did not read, a section that is not visible, an
+   entry a configuration group supplies, a deactivated entry, list or
+   hierarchy, a client whose `restrict` flag alone is deactivated, a pull read masked, an empty read that is doubtful, a pull made
+   before the line was in the block. The policy-options record now holds the
+   references that name a list (a word after `source-prefix-list`,
+   `destination-prefix-list`, `prefix-list`, `prefix-list-filter` or
+   `client-list-name`; a statement that only has the name as a word is
+   recorded cut before it, never with the rest, so no secret is kept), which
+   an older record lacks (the plan then says to pull again). The plan types the additions before
+   the deletes; the back-out puts the entry back with the flag the pull showed
+   (`restrict` included), the kept back-out follows the same rules, and
+   community strings stay marks everywhere. `device config plan` and the review
+   of `apply` show the removals under a heading of their own with their count,
+   `--section policy-options` and `--section snmp` include them, `device config
+   diff` shows `+ ... (required absent)` for an entry still on the device, and
+   the allow-list of `apply` admits a delete only for exactly the entry the
+   rendering requires absent. The shared lock-out function
+   (`internal/devconf/filtereval`) is pure and is the one the `firewall` block
+   uses. `tacctl rollback 0.2.30` keeps an `absent snmp` line like an `add`
+   line (a `#` comment, never a `set`), counts the `absent` lines of the
+   policy-options block it moves out and names the clients the older release
+   types again (item 5). Replacing an address is: add the new one,
+   roll out, verify, then `absent` the old one, roll out, and drop the line once
+   no device has it (`tacctl scope block <scope> juniper check <block>
+   --against <device>`, `tacctl device config diff --scope <scope>`). The
+   manual page, `docs/devices/configuration.md`, `docs/devices/planning.md`,
+   `docs/cli/scope.md` and `docs/install/upgrading.md` say so.
+
+10. **A Junos `firewall` block adds and changes terms of the owner's own
+    filters, under a lock-out guard.** `tacctl scope block <scope> juniper ...
+    firewall` and `tacctl device block <name> ... firewall` state, for Junos
+    devices only, terms of filters (`set firewall family inet|inet6 filter
+    <filter> term <term> from ...` and `then ...`, with `insert ... before|after
+    term <other>` for the place of a new term). Any other statement, and every
+    `interfaces` statement, is an error: tacctl never attaches or detaches a
+    filter, and no statement, flag or plan line does (the owner attaches by
+    hand, device by device). `device config plan|diff|apply --section firewall`
+    takes the section alone. The plan types a term the device lacks, and only
+    when the block states where it stands and that place exists on the device
+    (otherwise it is withheld, with the reason, since a term typed at the end
+    would stand behind the catch-all); a changed terminating action is the delete
+    of the old one (in any form, `reject tcp-reset` too) and the set of the new
+    one in one commit; a term holds one `count` and one `policer` (two of either
+    in one term are an error, a device's block replaces the scope's), so another
+    name replaces the device's, which the plan says in a warning and the back-out
+    undoes (as Juniper documents the statements; not confirmed on a device); a term of the device with a match the block does not
+    state keeps it, named in a warning (narrower than the block reads); a filter
+    the device lacks is created whole, with the warning that it filters nothing
+    until it is attached. The `insert` lines may stand in any order, and
+    `0.0.0.0/0` and `::/0` are taken in a term (a prefix list refuses them).
+    Everything else of the device's filters is kept and listed, and `--converge`
+    deletes nothing of it. In one commit the prefix list entries come first,
+    then the terms, then the `insert` lines; a term that reads a list the device
+    does not hold and the plan does not create is withheld. The lock-out guard
+    types a change of a filter that is applied only when it is proved not to
+    stop the login of `--from` (ssh and NETCONF) or the TACACS+ and RADIUS
+    answers, and withholds it with the reason when it is not. The filters and
+    lists as the pull recorded them are judged against what the whole plan
+    leaves, in every place (`lo0`, a management port, `irb`, a data interface,
+    an `input-list`, a filter nested in another, a statement or a group that
+    names the filter). A change is proved harmless when it can only widen what
+    the filter accepts (new terms that state `accept`, an entry added to a list
+    that only accepting terms read, one taken from a list that only discarding
+    terms read), when the traffic certainly does not match what changes, when
+    the filter certainly accepts it afterwards, or, for the answers of a
+    server only, when it certainly did not before and the filter alone decides.
+    Never for the login: a filter on `lo0` or a management port that alone
+    decides and does not accept the login from `--from` (or from the address
+    an apply connects from) means the device sees the login from another
+    address (a NAT, a VPN, a container), so the plan warns, judges the login
+    for any address, holds back what is not proved for every address and says
+    to plan with `--from <the address the device sees>`. What tacctl cannot tell counts against
+    the change: a match it does not model, the device's own address, a filter of
+    a family it does not evaluate, the interfaces of a device whose login is not
+    shown them. Two changes that are harmless alone and cut the login off
+    together are held together, one that stands in the way alone is held alone,
+    and a term that would read a list nothing creates any longer goes with it.
+    An entry or list deactivated on the device counts as absent. A filter the
+    device writes in the older form (`firewall filter <name>`) is read and not
+    changed, one that is applied and not shown by the read is never created, and
+    a term that uses a policer the device does not have is withheld. It warns
+    for a new term after a catch-all, for a filter attached nowhere, for ssh
+    accepted from every address and where the read does not show which
+    authentication servers the device uses, and `apply` without the address of
+    the login withholds the change of an attached filter unless it can only
+    widen. A filter the block names and the pull did not read is held back as
+    unread (pull again), never taken for missing and created whole. The back-out
+    deletes the terms the plan created, puts back the replaced action and the
+    order of the other terms; a filter created whole goes with one delete, after
+    a comment line that says to look first (it takes every term added since, and
+    the commit fails while the filter is attached). `apply` allows exactly the lines of the rendering
+    and the one delete of a terminating action it replaces, on the command line
+    and over NETCONF. `tacctl rollback 0.2.30` moves the `firewall` files out of
+    the store like the `policy-options` ones (item 5). Left for a later release:
+    `absent firewall` lines, moving a term that already stands on the device,
+    and `block adopt firewall` (refused with a message). Tested on filters of
+    terms by protocol and port, icmp, established, a catch-all and an
+    `input-list`, both transports, with a test for every guard that fails
+    without it. The manual page, `docs/devices/configuration.md`,
+    `docs/devices/planning.md`, `docs/cli/scope.md`, `docs/cli/device.md` and
+    `docs/install/upgrading.md` say so.
+
+11. **A prefix list entry that a plan adds is checked against the filters that
+    read the list, with the rest of the plan.** An address added to a list that a `then discard` or
+    `then reject` term of an attached filter reads can cut off the login of the
+    person applying the plan or the answers of an authentication server.
+    `device config plan` and `apply` judge the addition by the rule of item 10,
+    with every other change of the plan to the filter
+    and its lists (the entries removed by `absent` lines, the terms of the
+    `firewall` block, a second list), and withhold the entry with the
+    reason when it is not proved harmless, or when the login of the read is not
+    shown the filters. An entry of a list that only accepting terms read is always
+    typed; a pull recorded before the
+    lists were followed to their filters types the entry in a plan with a warning that
+    says to pull again (an apply plans from its own read and holds the entry
+    back without that), and a list used by more statements than a pull
+    records is not added to, in a plan or an apply. A list no filter reads is
+    added as before. `device config apply` now passes the record of the
+    filters its own read made to the planner, so the section `firewall` is
+    planned in an apply and not left out as if no filter was recorded. The
+    manual page and `docs/devices/configuration.md` say so.
+
+12. **`device config apply` says what the lock-out guards held back.** A
+    device whose block was held back in whole printed `no change`, and one
+    held back in part said nothing of the rest. The line of the device now
+    names it, after what the line says (`no change; held back, not typed:
+    ...`, `checked: ...; check ok; held back, not typed: ...`), for the
+    removals, the entries added to a list (one the device holds deactivated
+    included), the SNMP clients an `add` line states (`held back, not typed: the
+    SNMP clients: community with no client (its first client would shut out
+    every other address): 'set snmp community <secret:1> clients ...'`) and the
+    terms of a filter alike: per filter or list, the reason once and each
+    statement named, a community string as its mark, in the check, the review
+    and the apply. The summary counts the devices with something
+    held back beside their words (`1 no change, 1 with changes held back`),
+    and the JSON has `held_back` in the summary and in each device's object.
+    The exit status is what it was: a held-back change is no failure. A line
+    that was `no change; removal not typed (<reason>): <entry>` is now
+    `no change; held back, not typed: the prefix list <name>: <reason>:
+    'delete policy-options prefix-list <name> <entry>'`. `device config plan`
+    says why a term is not typed on its item (`Not typed: <reason>`, not "cannot
+    change") and warns per filter, and its JSON has `held_back`, also without any
+    of the new blocks: for a person whose login class cannot see `snmp` (or the
+    part of `system` a block states) it holds the statements `withheld` lists,
+    with the class and the missing permission as the reason. The manual
+    page, `docs/devices/configuration.md` and `docs/devices/planning.md` say so.
+
+13. **A Junos device with its whole `snmp` hierarchy deactivated no longer reads
+    as consistent.** Where tacctl renders SNMP for a device (the scope's
+    community or an `snmp` block, of any kind) and the device has the statements
+    and one `deactivate snmp` over them, nothing of it is in force, but `device
+    config pull`, `diff` and `list` said `ok` and `plan` said `CONSISTENT`: only a
+    deactivated community or leaf was seen. The section now `differs` (also in
+    `list --differs`, `diff --exit-code` and the JSON), and the plan names the line (`'snmp'
+    is deactivated on the device, so tacctl's statement is not live: type
+    'activate snmp' yourself`). No line is typed for it, the shapes are the same,
+    and a device whose scope renders no SNMP reads as before.
+    `docs/devices/configuration.md` and the manual page say so.
+14. **`--blocks` of `device config diff`, `plan` and `apply` syncs only the
+    statements of the configuration blocks.** A device that differs from what
+    tacctl renders in its AAA, its roles or its structured SNMP settings, and
+    lacks a statement of a scope's or a device's block, gets the block
+    statement alone: `--blocks` compares, plans, guards and proves only what a
+    block states, in every section that has one (`snmp`, `system`,
+    `policy-options`, `firewall` for Junos; `snmp` and `system` for Cisco),
+    including the entries a block requires `absent`, the clients its `add`
+    lines state and the inserts of a `firewall` block. What else tacctl
+    renders (`aaa`, `roles`, `mgmt-acl`, tacctl's own SNMP community, client
+    list, v3 users, location, contact and description) is neither planned nor
+    proved. The selection is made on the comparison, before the lock-out
+    guards, the allow-list, the shape and the back-out, so they see exactly
+    the statements that are typed, and what a guard holds back is said as
+    without `--blocks`. A device that differs elsewhere stays different: the
+    reports, the read-back after an apply's commit and its proofs judge the
+    block statements alone, and the lines say `blocks only: N other
+    differences left` (`no change; blocks only: N other differences left` for
+    a device whose blocks are right, also when it has no `snmp` statement at
+    all and no block states one; the JSON has `blocks_only` and
+    `other_differences`). `--section` narrows the selection and must name a
+    section with a block (exit 2 otherwise); `--differs` with it selects the
+    devices whose blocks differ, and keeps a device whose block the pull has
+    not read whole (a block set, a list or a filter added after the pull, a
+    hierarchy its login could not see: the plan says to pull), and with
+    `apply --pull` a device left out says `pulled, and the blocks of the fresh
+    pull match what tacctl renders`; it is refused with `--converge` and
+    `--backout` and for a WTI unit. A community a block owns whole still loses
+    what the block does not state, with the same warning. The management
+    filter's `permit-snmp` term carries the clients of an SNMP block too and
+    is not a block statement: on a device that has that filter, when the term
+    would change and the plan types something of SNMP, the plan warns and
+    names `--section mgmt-acl` (never on a device with its own filters only,
+    nor on a plan that changes nothing of SNMP). On every Junos plan, with or without `--blocks`,
+    an SNMP client of the rendering or of a block that the device will have
+    after the plan is a warning that names the client and a filter of the
+    device on `lo0` or a management port (found by the device's own
+    attachments, never by a name) when the filter certainly accepted udp port
+    161 from it and would not certainly after the plan, or when the plan adds
+    the client and the filter does not certainly accept it; a client prefix
+    is accepted only when every address of it is, and nothing is held back
+    for SNMP. The shape
+    of a blocks-only change is the hash of its own lines, and the back-out kept
+    from the plan says it covers the blocks only (`blocks: yes` in the kept
+    file, a line 0.2.30 reads past: the rollback to 0.2.30 converts nothing).
+    Cisco: `diff` and `plan` work, `apply` stays refused. The line that says
+    what the devices need after a block is set, edited, adopted or removed now
+    names `apply --check --blocks` (Junos) or `plan --blocks` (Cisco). The
+    manual page, `docs/cli/device.md` and `docs/devices/planning.md` ("Roll
+    out only the blocks") say so.
+15. **A page of best practices for the management access of a Junos device.**
+    `docs/devices/junos-management-access.md` says, for the `policy-options`,
+    `firewall` and `snmp` blocks, what to state and why: one list for each
+    purpose with the tacctl server in the managers' list, the order of a
+    filter of the routing engine and a last term that counts, logs and
+    discards, a protocol and a port in every accept term, what a loopback
+    filter must not cut and how to find where a filter is attached, tacctl's
+    own management filter against your own, SNMP read-only with a client list
+    that agrees with the filter, the rollout (pull, `plan --blocks`,
+    `apply --blocks --check`, one device first, `--confirmed`, `commit
+    confirmed`, what the fresh login proves), what the lock-out guard types and
+    holds back as undecided, and a checklist. It shows one whole recipe, the poller network of
+    many devices, block by block and command by command. tacctl still
+    attaches no filter: attaching one is a step of yours, on each device. The
+    names of lists, filters and terms are free: no page, check or template
+    reads a meaning into a name. The commented examples that `edit` opens a
+    new `policy-options`, `firewall` or `snmp` block with follow the same
+    advice (several lists, a term with a protocol and a port, a last term
+    that discards, SNMP clients from a list). The terms for VRRP and BFD read
+    a list of the neighbours, and the BFD one names udp and the control port
+    (the echo and multihop ports are left out, and the page says so). A test
+    checks every block of the page with `block check`, and a bats test runs
+    its recipe, with `--blocks`, on a fake device and writes the outputs the
+    page shows. The manual page, `docs/devices/README.md`,
+    `docs/devices/junos.md`, `docs/devices/configuration.md` and
+    `docs/security/management-acl.md` say so.
+16. **A device whose last pull has not read a block of its scope is no longer
+    `ok`.** `--differs` and `--stale` of `device config pull`, `diff`, `plan`
+    and `apply`, `device config list`, `device list --differs` and the config
+    report said `ok` (and left the device out) for a device whose pull
+    predates a block: a Junos `system`, `policy-options` or `firewall` block set
+    after the pull, a prefix list or a firewall filter the block gained since,
+    or a `policy-options` hierarchy its login could not see, so the plan said
+    to pull and no command selected the device. The device now `differs`, in
+    every reader alike (one rule in the code, the one `--differs --blocks`
+    already had), and the detail says why: `policy-options (not read)`, or
+    `(not visible)` for a hierarchy the login of the pull could not see
+    (`--json`: `unread_in`, a map of section to `not read` or `not visible`,
+    the section also in `differs_in`). A pull settles `not read`; `not
+    visible` needs a pull by a login that sees the hierarchy, so `apply --pull
+    --differs` does not count it as a difference after its own pull (it would
+    select the device for ever) and does not call it a match: the device is
+    listed as `could not be compared` after the pull. A device whose scope has
+    no such block reads as before. The CONFIG column of `device list` without
+    `--differs` is still the pull's record, as it was. `docs/devices/configuration.md`,
+    `docs/cli/device.md` and the manual page say so.
+17. **tacctl's own management filter name is reserved in a `firewall` block.**
+    A Junos `firewall` block that stated terms of a filter named like the
+    management filter tacctl renders (`MGMT-ACL`, or the name `tacctl scope
+    mgmt-acl <scope> juniper-name` or `tacctl config mgmt-acl juniper-name`
+    gives) passed `block check` and `set`, and then every pull of the scope's
+    devices failed (`cannot build the expected configuration ...`) once the
+    scope had a permit list. `scope block ... check`, `set` and `edit`, and
+    their `device block` forms, now refuse it (`the firewall block names the
+    filter MGMT-ACL, which is the management filter tacctl renders for scope
+    'lab' ...`), permit list or not, and `scope mgmt-acl <scope> juniper-name`
+    and `config mgmt-acl juniper-name` refuse a name a `firewall` block of the
+    scope (the scopes with no name of their own, for the global one) or of one
+    of its devices already states terms of, and change nothing. A store that
+    already has such a block no longer makes its devices unpullable: while
+    the management filter is rendered, the block's statements of that filter
+    are left out of the walkthrough, the managed sections and every plan, the
+    block's other filters are planned as before, the plan warns and names the
+    filter, and `block list` says `names the management filter, left out of
+    every plan`. The firewall template, `docs/devices/junos-management-access.md`
+    (section 5), `docs/devices/configuration.md`, `docs/cli/scope.md`,
+    `docs/cli/config.md`, `docs/security/management-acl.md` and the manual
+    page say so.
+18. **The example of a new `snmp` block names its strings `change-me-...`
+    again.** The commented example `edit` opens a new Junos `snmp` block with
+    had its names changed to `example-ro`, `example-other` and
+    `example-traps`, strings that someone may uncomment as they are and so give
+    every device of the scope a community string that is in the documentation.
+    The names are `change-me-community`, `change-me-other-community` and
+    `change-me-traps` again, with the advice kept (the community reads the
+    client list `snmp-pollers`, the list the `policy-options` example states and
+    the filter's SNMP term reads), and the template says to replace them.
+    `block check` does not refuse a string that starts with `change-me`: no
+    check of a placeholder exists for a community string, and the example of
+    every template has to pass the check uncommented. `docs/cli/scope.md` and
+    the manual page say so.
+19. **A `firewall` block no longer types a line that changes nothing, or a
+    policer beside a three-color policer.** Where the block states
+    `from source-address 192.0.2.0/24` and the device's term has
+    `from source-address 192.0.2.0/24 except`, the plan typed a `set` that
+    changes nothing on the device (a set of a match does not take the flag
+    off). The line is held back with the reason and typed nowhere; the block
+    states the match with `except`, or the device's entry is deleted by hand.
+    Where the device's term has a `three-color-policer` action, a `then
+    policer <name>` of the block is held back too, with the reason: a term
+    takes one policer action, and whether Junos adds the `policer` beside it or
+    replaces it is not confirmed from the documentation, so the plan types
+    neither. The first follows the model the plan keeps of the flag and has not
+    been confirmed on a device. `docs/devices/configuration.md` and the manual
+    page say so.
+
 ## 0.2.30 (2026-11-10)
 
 1. **`tacctl rollback 0.2.29`, the release before this one, is a target.**

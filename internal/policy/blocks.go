@@ -18,7 +18,7 @@ import (
 func BlockNames(c *conf.Config, scope, vendor string) []string {
 	var out []string
 	for _, n := range c.GetList(conf.BlocksPath(scope, vendor)) {
-		if slices.Contains(blocks.KnownBlocks, n) && !slices.Contains(out, n) {
+		if blocks.KnownFor(vendor, n) && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
@@ -32,7 +32,7 @@ func BlockInForce(c *conf.Config, scope, vendor, block string) bool {
 }
 
 // SetBlockInForce puts the block in force (on) or takes it out, keeping the
-// list in the order of blocks.KnownBlocks; an empty list removes the key (and
+// list in the order of blocks.KnownBlocksFor the vendor; an empty list removes the key (and
 // blocks.<scope>), so a scope without blocks leaves tacctl.yaml as it was.
 func SetBlockInForce(c *conf.Config, scope, vendor, block string, on bool) error {
 	cur := BlockNames(c, scope, vendor)
@@ -48,11 +48,14 @@ func SetBlockInForce(c *conf.Config, scope, vendor, block string, on bool) error
 }
 
 // WriteBlockNames stores the scope's list of blocks in force for a vendor,
-// in the order of blocks.KnownBlocks; none at all removes the key.
+// in the order of blocks.KnownBlocksFor the vendor; none at all removes the key.
 func WriteBlockNames(c *conf.Config, scope, vendor string, list []string) error {
 	path := conf.BlocksPath(scope, vendor)
+	if err := checkBlockList(vendor, list); err != nil {
+		return err
+	}
 	var ordered []string
-	for _, k := range blocks.KnownBlocks {
+	for _, k := range blocks.KnownBlocksFor(vendor) {
 		if slices.Contains(list, k) {
 			ordered = append(ordered, k)
 		}
@@ -61,6 +64,20 @@ func WriteBlockNames(c *conf.Config, scope, vendor string, list []string) error 
 		return c.Unset(path)
 	}
 	return c.SetList(path, ordered)
+}
+
+// checkBlockList refuses a list that names a block the vendor has no grammar
+// for (or a vendor that has no blocks): nothing is written for it.
+func checkBlockList(vendor string, list []string) error {
+	if err := blocks.ValidateVendor(vendor); err != nil {
+		return err
+	}
+	for _, n := range list {
+		if err := blocks.ValidateBlockFor(vendor, n); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // BlockManifest is every scope's blocks in force, vendor by vendor, as
@@ -97,7 +114,7 @@ func BlockManifest(c *conf.Config) blocks.Manifest {
 func DeviceBlockNames(c *conf.Config, device, vendor string) []string {
 	var out []string
 	for _, n := range c.GetList(conf.BlocksDevicePath(device, vendor)) {
-		if slices.Contains(blocks.KnownBlocks, n) && !slices.Contains(out, n) {
+		if blocks.KnownFor(vendor, n) && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
@@ -111,7 +128,7 @@ func DeviceBlockInForce(c *conf.Config, device, vendor, block string) bool {
 }
 
 // SetDeviceBlockInForce puts the device's block in force (on) or takes it
-// out, keeping the list in the order of blocks.KnownBlocks; an empty list
+// out, keeping the list in the order of blocks.KnownBlocksFor the vendor; an empty list
 // removes the key (and blocks_device.<device>).
 func SetDeviceBlockInForce(c *conf.Config, device, vendor, block string, on bool) error {
 	cur := DeviceBlockNames(c, device, vendor)
@@ -127,11 +144,14 @@ func SetDeviceBlockInForce(c *conf.Config, device, vendor, block string, on bool
 }
 
 // WriteDeviceBlockNames stores a device's list of blocks in force for a
-// vendor, in the order of blocks.KnownBlocks; none at all removes the key.
+// vendor, in the order of blocks.KnownBlocksFor the vendor; none at all removes the key.
 func WriteDeviceBlockNames(c *conf.Config, device, vendor string, list []string) error {
 	path := conf.BlocksDevicePath(device, vendor)
+	if err := checkBlockList(vendor, list); err != nil {
+		return err
+	}
 	var ordered []string
-	for _, k := range blocks.KnownBlocks {
+	for _, k := range blocks.KnownBlocksFor(vendor) {
 		if slices.Contains(list, k) {
 			ordered = append(ordered, k)
 		}

@@ -302,6 +302,16 @@ var junosRowCases = map[string]rowCase{
 		noLine(t, d, "snmp", "<other:")
 		wantKept(t, d, "snmp", "snmp community <other:1> clients 203.0.113.9/32")
 	},
+	"junos.snmp.added-client": func(t *testing.T) {
+		// a client an add line states is set where the device lacks it; the
+		// community's other clients and statements are the device's own and
+		// nothing is deleted (more in snmpadd_test.go)
+		d := addPlan(t, nil, Options{})
+		wantLine(t, d, "snmp", "set snmp community <secret:2> clients 203.0.113.9/32")
+		noLine(t, d, "snmp", "delete")
+		wantKept(t, d, "snmp", "snmp community <secret:2> clients 192.0.2.10/32")
+		wantKept(t, d, "snmp", "snmp community <secret:2> authorization read-only")
+	},
 	"junos.snmp.trap-group": func(t *testing.T) {
 		// a trap group the block names is owned whole, another is the
 		// device's own
@@ -489,6 +499,30 @@ var junosRowCases = map[string]rowCase{
 		wantLine(t, d, "system", "set system ntp trusted-key 1")
 		noLine(t, d, "system", "delete")
 		wantKept(t, d, "system", "system ntp trusted-key 9")
+	},
+	"junos.policy-options.prefix-list": func(t *testing.T) {
+		// the entries the block states are set where the device lacks them
+		// (a new list, a new entry of a list it has); the device's own entries
+		// and lists are kept, and nothing is ever deleted
+		f := fixtureNamed(t, "juniper.synthetic-policy-options")
+		d := planJ(t, f, nil, Options{Scope: "lab"})
+		wantLine(t, d, "policy-options", "set policy-options prefix-list mgmt-hosts 192.0.2.50/32")
+		wantLine(t, d, "policy-options", "set policy-options prefix-list snmp-pollers 2001:db8:a::/48")
+		noLine(t, d, "policy-options", "delete")
+		noLine(t, d, "policy-options", "198.51.100.0/24")
+		wantKept(t, d, "policy-options", "prefix-list mgmt-hosts 203.0.113.9/32")
+	},
+	"junos.firewall.filter": func(t *testing.T) {
+		// the term the block states is typed where the device lacks it, with
+		// its place; the device's own terms are kept and nothing is deleted
+		// but for a changed terminating action
+		f := fixtureNamed(t, "juniper.synthetic-firewall")
+		d := planJ(t, f, nil, Options{Scope: "lab", Device: "jsw1", From: "192.0.2.50"})
+		wantLine(t, d, "firewall", "set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers")
+		wantLine(t, d, "firewall", "set firewall family inet filter edge-in term allow-snmp then accept")
+		wantLine(t, d, "firewall", "insert firewall family inet filter edge-in term allow-snmp before term deny-rest")
+		noLine(t, d, "firewall", "delete")
+		wantKept(t, d, "firewall", "")
 	},
 	"junos.mgmt-acl.filter": func(t *testing.T) {
 		f := fixtureNamed(t, "juniper.synthetic-lab")

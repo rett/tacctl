@@ -208,8 +208,13 @@ scope timeout-scale <name> [<n>|clear]
 scope block <name> cisco|juniper list
 
     The scope's configuration blocks: each block's state (in force, no file, or a file `tacctl.yaml`
-    does not name), size and what it states (communities, trap groups, statements), and the
-    findings. Nothing secret. An engineer: their own scopes
+    does not name), size and what it states (communities, trap groups, prefix lists, statements),
+    and the findings. Nothing secret. An engineer: their own scopes. `<block>` is `snmp` or
+    `system`, and for `juniper` also `policy-options` (the Junos prefix lists: see "The Junos
+    `policy-options` block" in the configuration page) and `firewall` (terms of the owner's own
+    filters: see "the Junos `firewall` block" there); `cisco` takes the first two only, and any
+    verb that names `policy-options` or `firewall` for it is refused before a file or
+    `tacctl.yaml` is touched
 
 scope block <name> cisco|juniper show <block> [--reveal]
 
@@ -226,7 +231,31 @@ scope block <name> cisco|juniper check <block> [--file <path>|-] [--against <dev
     become owned, the statements that carry a secret (a count), the diff against the file in force
     (elided), and a block community that is the scope's own community (refused). `--against` plans a
     device of the scope with the text in force and prints the statements of the block's section,
-    from its last pull (nothing is written, no device is reached). Exit 1 on an error
+    from its last pull (nothing is written, no device is reached). For `policy-options` the
+    findings name a host bit, a missing prefix length, a default route (`0.0.0.0/0`, `::/0`), a name
+    outside letters, digits, `-`, `_` and `.` (64 at most) and any other `policy-options`
+    statement, each with its line. For `firewall` they name a filter named like the management
+    filter tacctl renders for the scope (`MGMT-ACL` or the scope's `juniper-name`; it is tacctl's
+    own: `check`, `set` and `edit` refuse it), a statement outside the closed table
+    of the block, any `interfaces` statement (tacctl never attaches a filter), an `absent` line
+    (not taken in this release), a number written where the device prints a name (`22` for the
+    name of the port), insert lines that contradict each other (their order does not matter) and
+    a term the block both states and deletes, each with its line; a term with no insert line is a
+    note (a device that lacks it withholds it); `--against` also prints the terms withheld for the
+    device (no place, a list or a policer the device lacks). For a Junos `snmp` block with
+    `add snmp community <string> clients <prefix> [restrict]` lines (one client of a community the
+    block does not own: see "Configuration blocks: add-only SNMP clients" in the configuration
+    page) the findings name an
+    `add` that takes anything but `clients`, a `/0` prefix, and a community stated with `set` and
+    with `add` in one file (both lines); the communities the block owns and the ones it only adds
+    to are counted apart. An `absent policy-options prefix-list <name> <prefix>` line or an
+    `absent snmp community <string> clients <prefix>` line (one entry that must not be on the
+    device: see "Configuration blocks: `absent` lines" in the configuration page) is an error when
+    it names a whole list or community, has a `/0` prefix, is stated twice, or the same entry is
+    also stated with `set`, `add` or `delete` in one file (both lines); an `snmp` block is also an
+    error when its `absent` lines leave an owned community with no client. With `--against` the
+    section shows the entry as required absent, and the device's own plan shows a refusal or a
+    hold with its reason. Exit 1 on an error
 
 scope block <name> cisco|juniper set <block> (--file <path>|-) [--yes]
 
@@ -246,7 +275,9 @@ scope block <name> cisco|juniper edit <block> [--yes]
     Superuser, at a terminal. Open the block in your editor (`VISUAL`, else `EDITOR`, else `editor`,
     else `vi`), run as you, never as root, on a private 0600 copy in a 0700 directory under
     `/var/tmp` that is removed afterwards; then check, show the diff, ask (`--yes` answers) and
-    install as `set` does. A new block opens as its grammar in `#` lines. A text that fails the
+    install as `set` does. A new block opens as its grammar in `#` lines, with an example to
+    uncomment (the `snmp` example names its community strings and trap group `change-me-...`:
+    replace them, a community string is a secret). A text that fails the
     check is offered back with the errors at the top as `# tacctl:` lines. Opening a block in force
     (or, on a device, the scope's objects as comments) is logged before the editor starts:
     `secret-read kind=block`
@@ -260,7 +291,14 @@ scope block <name> cisco|juniper adopt <device> <block> [--yes]
     masked or as ciphertext (each named as a `# left out:` line, never a value); an existing block
     is opened first, whole. On IOS it reads `show running-config | include ^snmp-server` and, for
     each access list a community names, `show running-config | section ip access-list standard
-    <NAME>`. Logged `secret-read kind=block-adopt`
+    <NAME>`. Logged `secret-read kind=block-adopt`. For `policy-options` it reads `show
+    configuration policy-options | display set` (over NETCONF or ssh, as the pull does) and
+    takes the prefix-list entries only: every other statement (a policy statement, a community,
+    an as-path) is named in one `# outside what a policy-options block takes` line and not
+    adopted. A login that the device refuses the hierarchy to is a failed read, not an empty one;
+    a device with no prefix list has nothing to adopt and no editor opens. `adopt <device>
+    firewall` is refused with a message (the block states the owner's own terms and is not read
+    from a device in this release). Nothing in the block is secret, so no secret read is logged
 
 scope mgmt-acl <name> cisco-name|juniper-name [<label>]
 
@@ -268,7 +306,9 @@ scope mgmt-acl <name> cisco-name|juniper-name [<label>]
     cisco-name|juniper-name`. Cisco renders `ip access-list standard <LABEL>` + `access-class
     <LABEL> in`; Junos renders `set firewall family inet filter <LABEL>` + lo0 filter apply.
     Fallback chain: per-scope override → global (`tacctl config mgmt-acl …`) → shipped default
-    (`VTY-ACL` / `MGMT-ACL`).
+    (`VTY-ACL` / `MGMT-ACL`). A Junos name that a `firewall` block of the scope, or of one of its
+    devices, already states terms of is refused (the filter would be the block's too); nothing is
+    changed.
 
 scope mgmt-acl <name> mode [ssh-only|strict]
 
@@ -325,8 +365,9 @@ scope breakglass <name> remove <user>
 **Words at the prompt.** In the shell and the console, `?` after `scope block
 <name> ` lists the vendors, after the vendor the verbs, and after `show`,
 `check`, `set`, `remove`, `edit` or `adopt <device>` the block names (`snmp`,
-`system`), each with a description; `device block <name> ` does the same for
-its verbs and block names.
+`system`, and `policy-options` and `firewall` after `juniper` only), each with a description;
+`device block <name> ` does the same for its verbs and for the block names of
+the device's vendor.
 
 **A secret kept off the command line.** `scope secret <name> set` with no
 value asks for the secret twice at a terminal, without echo, and
@@ -344,6 +385,6 @@ runs every line through sudo.
 
 **Settings stored under a scope's name** in `tacctl.yaml` (`aaa.order`, `exec_timeout`, `tacacs_group`, `radius_group`, `scope_auth_method`, `scope_mgmt_acl.names.cisco|juniper`, `scope_mgmt_acl.permits`, `breakglass_scope.<scope>.users`, `snmp_scope.<scope>.*`, `netconf_scope.<scope>.*`, `timeout_scale_scope.<scope>`, and the scope's credentials file `snmp/<scope>.yaml`) follow the scope on `scope rename` and are removed with it by `scope remove` (and `scope prefixes remove --all`), so a new scope of the same name starts from the defaults. Its `protocols`, `vendor-attrs` and `devices` are part of its entry in `store.yaml` and do the same.
 
-**After a change to what the devices are rendered from** (`prefixes`, `secret`, `mgmt-acl`, `snmp`, `netconf`, `block`, and the protocol, AAA order, timeout and group settings), the verb says, in one line, when at least one device of the scope has a stored pull that `device config plan` would now change: `tacctl device config apply --scope <name> --check` (`device config plan --scope <name>` for a caller who is not a superuser). It reads the stored pulls only: no login, no network.
+**After a change to what the devices are rendered from** (`prefixes`, `secret`, `mgmt-acl`, `snmp`, `netconf`, `block`, and the protocol, AAA order, timeout and group settings), the verb says, in one line, when at least one device of the scope has a stored pull that `device config plan` would now change: `tacctl device config apply --scope <name> --check` (`device config plan --scope <name>` for a caller who is not a superuser, and for a scope where no Junos device would change: apply writes to Junos devices only, so a scope of Cisco or WTI devices, or a block of the Cisco vendor on a mixed scope, is sent to the plan). It reads the stored pulls only: no login, no network.
 
 Each change also writes a line of its own to the audit log, beside the `cmd start` and `cmd end` pair: `scope add`, `scope remove`, `scope rename`, `scope default`, `scope prefixes op= scope= cidr=`, `scope protocols|vendor-attrs|auth-method|aaa-order|exec-timeout|tacacs-group|radius-group|netconf|timeout-scale scope= from= to=`, `scope mgmt-acl`, `scope secret set scope= source=`, `snmp set kind= scope=` and the lines of `config allow|deny` and `config mgmt-acl`, never a secret or a community; a shown secret is `secret-read kind= name=` for every caller ([Audit log](../security/audit.md#detail-lines)).

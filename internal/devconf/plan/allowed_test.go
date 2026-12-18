@@ -66,6 +66,13 @@ var allowedRowCases = map[string]allowedCase{
 		ok:  []string{`set snmp community pubstr clients 192.0.2.0/24 restrict`, `delete snmp community pubstr clients 10.0.0.0/8`},
 		bad: []string{`delete snmp community pubstr`, `delete snmp community`},
 	},
+	"junos.snmp.added-client": {
+		// a client only, set; whatever the community's other statements are,
+		// the plan never deletes them (the rendering's lines are held in
+		// TestAddedClientAllowList)
+		ok:  []string{`set snmp community pubstr clients 192.0.2.10/32`},
+		bad: []string{`delete snmp`},
+	},
 	"junos.snmp.trap-group": {
 		ok:  []string{`set snmp trap-group TG version v2`, `set snmp trap-group TG targets 192.0.2.9`, `delete snmp trap-group TG categories link`},
 		bad: []string{`delete snmp trap-group TG`},
@@ -190,6 +197,15 @@ var allowedRowCases = map[string]allowedCase{
 		ok:  []string{`set system ntp trusted-key 7`},
 		bad: []string{`delete system ntp trusted-key 7`},
 	},
+	"junos.policy-options.prefix-list": {
+		// a set under the hierarchy, never a delete (the plan only adds); the
+		// entries the rendering does not state are held in
+		// TestPolicyOptionsAllowedOnlyWhatTheRenderingStates
+		ok: []string{`set policy-options prefix-list mgmt-hosts 192.0.2.50/32`},
+		bad: []string{`delete policy-options prefix-list mgmt-hosts 192.0.2.50/32`, `delete policy-options prefix-list mgmt-hosts`,
+			`delete policy-options prefix-list`, `delete policy-options`,
+			`set policy-options policy-statement x term 1 then accept`, `set policy-options community x members 65000:1`},
+	},
 	"junos.mgmt-acl.filter": {
 		ok: []string{
 			`set firewall family inet filter MGMT term permit-mgmt from source-address 192.0.2.0/24`,
@@ -197,7 +213,26 @@ var allowedRowCases = map[string]allowedCase{
 			`insert firewall family inet filter MGMT term permit-mgmt before term deny-mgmt`,
 			`insert firewall family inet filter MGMT term permit-mgmt after term deny-snmp`,
 		},
-		bad: []string{`delete firewall family inet filter MGMT`, `delete firewall`, `set firewall family inet6 filter MGMT term t then accept`},
+		bad: []string{`delete firewall family inet filter MGMT`, `delete firewall`, `delete firewall family inet6 filter MGMT term old`},
+	},
+	"junos.firewall.filter": {
+		// the sets of a term; the insert of its place and the delete of one
+		// terminating action are the block's lines too, held against the
+		// rendering in TestFirewallAllowedOnlyWhatTheRenderingStates
+		ok: []string{
+			`set firewall family inet filter edge-in term allow-snmp from source-prefix-list snmp-pollers`,
+			`set firewall family inet6 filter edge-in term allow-snmp then accept`,
+			`insert firewall family inet filter edge-in term allow-snmp before term deny-rest`,
+			`delete firewall family inet filter edge-in term allow-snmp then accept`,
+			`delete firewall family inet6 filter edge-in term allow-snmp then next term`,
+		},
+		bad: []string{
+			`delete firewall family inet6 filter edge-in`, `delete firewall family inet6 filter edge-in term allow-snmp`,
+			`delete firewall family inet6 filter edge-in term allow-snmp from protocol udp`,
+			`delete firewall family inet6 filter edge-in term allow-snmp then count c`,
+			`delete firewall family inet6 filter edge-in term allow-snmp then`,
+			`insert firewall family inet6 filter edge-in term a`, `set interfaces lo0 unit 0 family inet filter input edge-in`,
+		},
 	},
 }
 
