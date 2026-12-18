@@ -1,11 +1,11 @@
 package lifecycle
 
-// The two forms of a Junos configuration block 0.2.31 added (D338), in a
-// rollback. Every older release refuses both:
+// The three forms of a Junos configuration block 0.2.31 added (D338), in a
+// rollback. Every older release refuses all three:
 //
-//   - the policy-options block: 'config validate' reports an error for the
-//     name in blocks.<scope>.juniper and blocks_device.<device>.juniper, and
-//     the block is no block there;
+//   - the policy-options block and the firewall block: 'config validate'
+//     reports an error for the name in blocks.<scope>.juniper and
+//     blocks_device.<device>.juniper, and the block is no block there;
 //   - the 'add snmp community <string> clients <prefix> [restrict]' line of an
 //     snmp block, which the older grammar refuses ("a block holds 'set' and
 //     'delete' statements only"), and its 'absent snmp community <string>
@@ -16,10 +16,10 @@ package lifecycle
 // has, and without ever turning an add line into a set line (a set owns the
 // community whole and its plan deletes the clients it does not state):
 //
-//   - the policy-options file of every scope and device moves to
+//   - the policy-options and firewall files of every scope and device move to
 //     <state>/blocks-rolled-back[-N] (the same tree, 0600, directories
-//     0700), where the older release neither reads nor reports it, and the
-//     name leaves every list in tacctl.yaml (a list left empty is removed);
+//     0700), where the older release neither reads nor reports them, and the
+//     names leave every list in tacctl.yaml (a list left empty is removed);
 //   - an snmp block with add or absent lines is written again with those
 //     lines turned into '# ' comments, the original, whole, going to the same
 //     directory. A block that states nothing else is moved whole and leaves
@@ -53,7 +53,7 @@ import (
 	"github.com/rett/tacctl/internal/conf"
 )
 
-// blocksRelease is the release that added the two forms (its entry in
+// blocksRelease is the release that added the three forms (its entry in
 // rollbackAdditions).
 const blocksRelease = "0.2.31"
 
