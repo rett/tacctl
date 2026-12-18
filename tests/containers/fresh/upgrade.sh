@@ -73,7 +73,10 @@ if ! podman image exists "$IMAGE"; then
     podman rm -f -t 0 "${C}-build" > /dev/null
 fi
 podman rm -f -t 0 "$C" > /dev/null 2>&1 || true
-podman run -d --name "$C" --hostname "$C" --systemd=always --cap-add SYS_ADMIN \
+# SYS_ADMIN: systemd's unit sandboxing in a rootless container. NET_ADMIN: the
+# rollback removes the break-glass firewall with nft, which fails with "cache
+# initialization failed: Operation not permitted" without it.
+podman run -d --name "$C" --hostname "$C" --systemd=always --cap-add SYS_ADMIN --cap-add NET_ADMIN \
     -v "${WORK}/tacctl.git:/srv/tacctl.git" "$IMAGE" /sbin/init > /dev/null || exit 1
 sleep 5
 podman exec "$C" git config --global url./srv/tacctl.git.insteadOf https://github.com/rett/tacctl.git
