@@ -8,13 +8,14 @@ package lifecycle
 // a user and not a form of a file: a user stored under a name the check would
 // refuse is read, listed and kept by 0.2.29 and by 0.2.30 alike; the checks
 // of a path that three commands make (they write nothing new) and the mode of
-// a file a client uploads with scp -p are the code too. This release so far
-// changes no stored file either. The
+// a file a client uploads with scp -p are the code too. 0.2.31 changed no
+// stored file but the Junos blocks, and this release so far changes none. The
 // stored state files, the per-tier sudoers text, the keys of tacctl.yaml, the
 // fields of the store, the format of the pull records and of the reports in
 // the users' homes are all as 0.2.29 reads them. So 0.2.29 reads every file
-// 0.2.30 and this release write and the plan of the target converts nothing: it leaves
-// every file alone, the per-tier sudoers drop-in included (0.2.29 to 0.2.30 and this
+// 0.2.30, 0.2.31 and this release write (bar the Junos blocks 0.2.31 added, an entry of
+// rollbackAdditions) and the plan of the target converts nothing else: it leaves
+// every file alone, the per-tier sudoers drop-in included (0.2.29 to 0.2.31 and this
 // release write the same text), removes no key and no field (the limits of the
 // stored reports and the file transfer settings stay: 0.2.29 has them) and
 // takes no snapshot. The reports in the users' homes stay too, the PDF ones
@@ -23,7 +24,8 @@ package lifecycle
 // releases changed, for the targets older than the release that made the
 // change.
 //
-// What 0.2.30 changed outside the stored files is 0.2.29's to undo or keep,
+// What 0.2.30 changed outside the stored files, and 0.2.31 and this release (code and text,
+// no stored file but the Junos blocks), is 0.2.29's to undo or keep,
 // and needs no step here: with 0.2.29 installed again 'user add' and
 // 'user rename' take a new name that starts with a digit, '-' or '_', as they
 // did.

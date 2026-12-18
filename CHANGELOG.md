@@ -3,6 +3,36 @@
 All notable changes to tacctl. The README and the manual page describe only the
 current behaviour; this file is where history lives.
 
+## 0.2.32 (unreleased)
+
+1. **`tacctl rollback 0.2.31`, the release before this one, is a target.**
+   So far this release changes no stored file 0.2.31 reads strictly, so 0.2.31
+   reads everything it writes: the rollback converts no file, removes no key
+   and no field, takes no snapshot and needs no `--yes`. The Junos blocks that
+   0.2.31 added the forms of (an `add snmp community` line of an `snmp`
+   block, the `policy-options` block) stay, 0.2.31 has them: `rollback 0.2.30`
+   and older still convert them. The file transfer settings of `console.yaml`
+   (`settings.file_transfer`) stay, 0.2.31 has them, and so do the limits of
+   the stored reports, the chassis `members` of the pull records and every
+   report in the users' homes, the PDF ones included, with the marker
+   `/var/lib/tacctl/pdf-tools-offered` and the packages `weasyprint` and
+   `fonts-dejavu-core`. The per-tier sudoers drop-in is left too: 0.2.31 and
+   this release write the same text. The break-glass firewall, the users'
+   email addresses, the SNMPv3 users, the covered staging entries, the server
+   name, the timing scale and an emergency lockdown with enrolled hosts, which
+   the older targets drop or refuse, stay as well, and so does every user,
+   whatever the name. It is refused only while a device's apply is not
+   settled. The command ends with `tacctl upgrade --branch 0.2.31` and, having
+   nothing to avoid, has no closing note. `rollback 0.2.30` and older behave
+   as before, and the lists of "every target but" in the rollback pages and
+   the manual page now include 0.2.31. The top-level help,
+   `docs/cli/conventions.md`, `docs/install/upgrading.md` (Rolling back, To
+   0.2.31), `docs/releasing.md`, the manual page and the completion list the
+   new target, and `tacctl rollback` now takes eighteen targets. The note that
+   follows a rollback that took a snapshot names this release, 0.2.32, as the
+   state the snapshot holds ("Restore it with 0.2.32 only"); the pages that
+   said 0.2.31 there now say 0.2.32.
+
 ## 0.2.31 (2026-12-17)
 
 1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**

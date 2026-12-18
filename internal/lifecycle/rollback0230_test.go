@@ -11,10 +11,11 @@ import (
 	"github.com/rett/tacctl/internal/tier"
 )
 
-// The rollback to 0.2.30, the release before this one, on the sandbox of
-// rollback_test.go: this release so far changed no stored file 0.2.30 reads
-// strictly, so the plan converts nothing, whatever 0.2.28 to 0.2.30 added to the state (the console's file
-// transfer settings included).
+// The rollback to 0.2.30, the release before 0.2.31, on the sandbox of
+// rollback_test.go: 0.2.31 and this release changed no stored file 0.2.30
+// reads strictly but the Junos blocks (rollback_blocks0231_test.go), so the
+// plan converts nothing else, whatever 0.2.28 to 0.2.31 added to the state
+// (the console's file transfer settings included).
 
 func plan0230(t *testing.T, s *rbSandbox) *RollbackPlan {
 	t.Helper()
@@ -30,7 +31,7 @@ func plan0230(t *testing.T, s *rbSandbox) *RollbackPlan {
 // what 0.2.30 has and the older targets drop: the console's file transfer
 // settings, the limits of the stored reports, the users' email addresses, a
 // pool of SNMPv3 users, a staging entry marked covered, the break-glass
-// firewall and the per-tier drop-in, which 0.2.30 and this release write
+// firewall and the per-tier drop-in, which 0.2.30, 0.2.31 and this release write
 // alike. It writes nothing.
 func TestPlanRollback0230ConvertsNothing(t *testing.T) {
 	s := poolState(t)
@@ -65,7 +66,7 @@ func TestPlanRollback0230ConvertsNothing(t *testing.T) {
 			t.Errorf("steps name %q:\n%s", not, st)
 		}
 	}
-	// "0.2.3" would also match this release's own target, 0.2.30.
+	// "0.2.3" would also match the targets 0.2.30 and 0.2.31.
 	if regexp.MustCompile(`0\.2\.3\b`).MatchString(st) {
 		t.Errorf("steps name the 0.2.3 target:\n%s", st)
 	}
