@@ -3,7 +3,7 @@
 All notable changes to tacctl. The README and the manual page describe only the
 current behaviour; this file is where history lives.
 
-## 0.2.31 (unreleased)
+## 0.2.31 (2026-12-17)
 
 1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**
    This release changes no stored file 0.2.30 reads strictly but the forms
