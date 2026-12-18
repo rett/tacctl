@@ -239,12 +239,12 @@ checked](devices/junos-management-access.md#what-was-checked) has the detail).
   `set` of a match on a term that has it with `except` changes nothing.
 - **By a real run of tacctl** (the pull over NETCONF, `device config plan --blocks --from`,
   `apply --blocks --check`, and `apply --blocks` under `commit confirmed 10`, with the fresh-login
-  check and the confirm): a filter on `lo0` that accepts from a source prefix list, a list
-  entry, a second list and a new term placed with `insert ... after term` were typed and
-  committed exactly; the first client of a community without clients and the entry of the
-  login's own address were held back; an `absent` entry of another address was typed and
-  committed; a wrong `--from` held both removals back, with the warning that the device sees the
-  login from another address.
+  check and the confirm): on a filter of one term that accepts from a source prefix list,
+  applied on `lo0` by hand, a list entry, a second list and a new accepting term placed with
+  `insert ... after term` were typed and committed exactly; the first client of a community
+  without clients and the entry of the login's own address were held back; an `absent` entry of
+  another address was typed and committed; a wrong `--from` held both removals back, with the
+  warning that the device sees the login from another address.
 - **Still not checked on a device:** the BFD and VRRP terms and ports, whether a filter on `lo0`
   covers the management port on every platform, the permission bits of the login classes, and
   NETCONF and the command line on releases other than 14.1.

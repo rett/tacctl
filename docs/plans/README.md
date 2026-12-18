@@ -40,7 +40,7 @@ number; they now live in the CHANGELOG items (`## 0.2.31`) and the pages:
 | `D340` | tacctl never attaches or detaches a filter | CHANGELOG item 10; `docs/devices/junos-management-access.md` |
 | `D341` | Names of lists, filters and terms are free | CHANGELOG items 6, 10 and 15 |
 | `D342` | `--blocks` | CHANGELOG item 14; `docs/devices/planning.md` (Roll out only the blocks) |
-| `D343` | The lock-out guard: type only what is proved harmless | CHANGELOG items 9 to 12; `docs/devices/junos-management-access.md` |
+| `D343` | The lock-out guard: type only what is proved harmless | CHANGELOG items 9 to 12; `docs/devices/junos-management-access.md`; the guard's commits 546a5157 and c36f7de4 cite it as D342 (the number was changed when `--blocks` took D342) |
 | `D344` | A block the pull has not read makes a device differ | CHANGELOG item 16; `docs/devices/configuration.md` |
 
 The release plans `0.2.3` to `0.2.18` (`D29` to `D277`), their handoffs, lab
