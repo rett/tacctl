@@ -48,8 +48,9 @@ func TestFirewallPlanHoldsAMatchTheDeviceHasWithExcept(t *testing.T) {
 
 // A policer the block states beside the device's three-color policer is held
 // back: a term takes one policer action, so it would go beside the device's or
-// over it, and neither is confirmed (the plan says so). A term with a plain
-// policer is replaced as before.
+// over it (on a vMX with Junos 14.1R1.10 in a lab a three-color-policer
+// replaced a policer; the plan stays conservative and says so). A term with a
+// plain policer is replaced as before.
 func TestFirewallPlanHoldsAPolicerBesideAThreeColorPolicer(t *testing.T) {
 	const pre = "set firewall family inet filter edge-in term icmp then "
 	const pol = "set firewall policer slow if-exceeding bandwidth-limit 1m\nset firewall policer slow then discard\n"
