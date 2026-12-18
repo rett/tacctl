@@ -33,6 +33,20 @@ current behaviour; this file is where history lives.
    state the snapshot holds ("Restore it with 0.2.32 only"); the pages that
    said 0.2.31 there now say 0.2.32.
 
+2. **`tacctl device config apply` reads the answer of two routing engines that
+   commit with `commit synchronize`.** On a Junos device with two routing
+   engines (`re0` and `re1`) the apply read the answer to `commit confirmed`
+   as unreadable and rolled the commit back. Junos prints the "commit
+   confirmed will be automatically rolled back" note once before the members
+   and once in each member's block, and splits `re0`'s lines over two blocks.
+   That layout is now read as a success on both routing engines. A member that
+   does not complete, a doubled or wrong note, an unknown line or an unlisted
+   member still stops the apply and rolls it back. The manual page and
+   `docs/devices/planning.md` ("What an apply proves") say what two routing
+   engines print and that it is read, and that the one line before the first
+   label, which the other layouts refuse, is read for two routing engines when
+   it is the note of the commit.
+
 ## 0.2.31 (2026-12-17)
 
 1. **`tacctl rollback 0.2.30`, the release before this one, is a target.**

@@ -14476,12 +14476,12 @@ the other member after it), and nothing else. Every member of
 .B "show version"
 must be in the answer and end in
 .BR "commit complete" .
-A line before the first label, a member that
+A line before the first label (but for the note of two routing engines, below), a member that
 .B "show version"
 did not list, a member without lines or missing, a line twice or none of these,
 a confirmed commit whose note a member does not print, and a note on the
 confirming commit fail the step, and the error names the member and the line.
-Only a chassis of two is read so: in a chassis of three or more in which every
+Only a chassis of two and two routing engines are read so: in a chassis of three or more in which every
 member has a label, the answer is read one line per label as before, and an
 answer refused in that layout says when a label appears twice (no capture of a
 larger one shows how the blocks fall). The error of a refused answer shows its
@@ -14498,7 +14498,27 @@ and the answers carry no member label, which is read, as is a block labelled
 with that one member; a block of any other member, or a label twice, fails the
 step. Two routing engines that commit without
 .B synchronize
-answer as a single device does, which is read as before. Over NETCONF each
+answer as a single device does, which is read as before. Two routing engines that
+commit with
+.B "commit synchronize"
+answer in blocks, and are read as a virtual chassis of two members is (a member's blocks are
+joined and held to the same rules): on a confirmed commit Junos prints the note once before the
+first label and then once in each member's block, and splits
+.BR re0 's
+lines over two blocks
+.RB ( re0:
+opens the first and, after
+.BR re1 's
+block, the second). That layout is read as a success on both routing engines.
+The one line before the first label is read only for two routing engines, only when the commit has a
+note, and only if it is that note, once; the layout read before, the note once standing alone and one
+line for each label, is still read where the blocks refuse the answer. A member that does not complete
+or completes twice, a missing, doubled or other note (or a note on the confirming commit), a line that
+is none of a member's, a member
+.B "show version"
+did not list or the answer lacks, a label with no line,
+labels of two kinds and any other line before the first label fail the step, as for the other layouts,
+and the apply is rolled back. Over NETCONF each
 member is a
 .B routing\-engine
 element named by its label; a reply of a virtual chassis or a cluster of two or
@@ -14510,7 +14530,9 @@ another name is refused. The shape of these replies over NETCONF is inferred:
 no capture of it exists, nor of the commits' replies of a chassis of three or
 more in which every member has a label on the command line (the shape with an
 unlabelled master was captured from a real three-member chassis, and the shape
-with a labelled master from a real chassis of two). A proof that fails cancels the commit
+with a labelled master from a real chassis of two, and the shape of two routing engines that commit with
+.B synchronize
+from a real pair). A proof that fails cancels the commit
 .RB ( "rollback 1" ,
 .BR commit )
 and the device is
