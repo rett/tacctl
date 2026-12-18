@@ -353,8 +353,14 @@ _normalize() {
 
 @test "config wti: warns when a scope member's username exceeds WTI's 32-char cap" {
     local longname="abcdefghij0123456789abcdefghij012"   # 33 chars
-    local test_hash="24326224313024616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161"
-    "$TACCTL_BIN_SCRIPT" user add "$longname" readonly --scopes lab --hash "$test_hash" > /dev/null
+    # 'user add' refuses such a name now (at most 32 since 0.2.29), but a user
+    # from before keeps loading as it is: import the multiscope fixture with
+    # bob (a member of lab only) renamed to the long name.
+    sed "s/name: bob\$/name: ${longname}/" "${TACCTL_SRC}/tests/fixtures/tacquito.multiscope.yaml" \
+        > "${BATS_TEST_TMPDIR}/long-name.yaml"
+    rm -f "${TACCTL_STATE_DIR}/store.yaml"
+    run "$TACCTL_BIN_SCRIPT" store import "${BATS_TEST_TMPDIR}/long-name.yaml"
+    assert_success
     run "$TACCTL_BIN_SCRIPT" config wti --scope lab
     assert_success
     assert_output --partial "User '${longname}' is 33 chars"
