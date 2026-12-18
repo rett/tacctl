@@ -481,24 +481,25 @@ current behaviour; this file is where history lives.
     (the echo and multihop ports are left out, and the page says so). A test
     checks every block of the page with `block check`, and a bats test runs
     its recipe, with `--blocks`, on a fake device and writes the outputs the
-    page shows. What the lock-out guard and `--blocks` do was checked on a
-    vMX with Junos 14.1R1.10 in a lab, by a real run of tacctl (the pull over
-    NETCONF, `device config plan --blocks --from`, `apply --blocks --check` and
-    `apply --blocks` under `commit confirmed 10`, with the check of the fresh
-    login and the confirm): a filter of one term that accepts from a source
-    prefix list, applied on `lo0` with the implicit discard; an entry of a
-    list, a second list and a new accepting term placed with `insert ... after
-    term` typed and committed exactly; the first client of a community without
-    clients held back; an `absent` entry of another address typed and
-    committed; the entry of the login's own address held back; a wrong `--from`
-    held both removals back, with the warning that the device sees the login
-    from another address. Still not checked on a device: the BFD and VRRP terms
-    and ports, whether a filter on `lo0` covers the management port on every
-    platform, the permission bits of the login classes, and NETCONF and the
-    command line on releases other than 14.1. The manual page,
-    `docs/devices/README.md`, `docs/devices/junos.md`,
-    `docs/devices/configuration.md` and `docs/security/management-acl.md` say
-    so.
+    page shows. The manual page, `docs/devices/README.md`,
+    `docs/devices/junos.md`, `docs/devices/configuration.md` and
+    `docs/security/management-acl.md` say so. What the lock-out guard and
+    `--blocks` do was checked on a vMX with Junos 14.1R1.10 in a lab, by a
+    real run of tacctl (the pull over NETCONF, `device config plan --blocks
+    --from`, `apply --blocks --check` and `apply --blocks` under `commit
+    confirmed 10`, with the check of the fresh login and the confirm): on a
+    filter of one term that accepts from a source prefix list, applied on
+    `lo0` by hand, an entry of a list, a second list and a new accepting term
+    placed with `insert ... after term` were typed and committed exactly; the
+    first client of a community without clients was held back; an `absent`
+    entry of another address was typed and committed; the entry of the
+    login's own address was held back; a wrong `--from` held both removals
+    back, with the warning that the device sees the login from another
+    address. Still not checked on a device: the BFD and VRRP terms and ports,
+    whether a filter on `lo0` covers the management port on every platform,
+    the permission bits of the login classes, and NETCONF and the command line
+    on releases other than 14.1 (`docs/devices/junos-management-access.md`,
+    What was checked, has the detail).
 16. **A device whose last pull has not read a block of its scope is no longer
     `ok`.** `--differs` and `--stale` of `device config pull`, `diff`, `plan`
     and `apply`, `device config list`, `device list --differs` and the config
