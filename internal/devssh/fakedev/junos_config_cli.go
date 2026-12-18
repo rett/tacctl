@@ -623,6 +623,21 @@ func (d *junosDevice) cfgCommit(sess *jsession, args []string) jresult {
 		}
 		return jresult{out: d.masterReply(false, confirmed, minutes), drop: d.commitDrop(confirmed)}
 	}
+	if d.synchronizedEngines() {
+		// two routing engines that commit with synchronize [C]
+		switch {
+		case o.badMember:
+			return jresult{out: d.labelledReply(true, false, 0) + jtCheckFailed + "\n"}
+		case check:
+			return jresult{out: d.labelledReply(true, false, 0)}
+		}
+		out := d.labelledReply(false, confirmed, minutes)
+		if confirmed {
+			// the note stands once before the members, too
+			out = fmt.Sprintf(jtConfirmedFmt, minutes) + "\n" + out
+		}
+		return jresult{out: out, drop: d.commitDrop(confirmed)}
+	}
 	if o.badMember {
 		return jresult{out: d.perMember(jtCheckOK, "chassis.check") + jtCheckFailed + "\n"}
 	}

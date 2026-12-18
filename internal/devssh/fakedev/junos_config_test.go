@@ -1086,6 +1086,38 @@ func TestJunosKnobChassisMasterLabelled(t *testing.T) {
 	}
 }
 
+// Two routing engines that commit with synchronize answer as the router of
+// the capture does: the note once before the members when the commit is
+// confirmed, the master's check and the note, the backup's 'commit complete'
+// and the note, the master's 'commit complete'; the labels carry no space.
+// The confirming commit and the check hold the same without the note. Two
+// engines with 'chassis.plain' answer as a single device.
+func TestJunosKnobTwoRoutingEngines(t *testing.T) {
+	const two = "re0 mx480\nre1 mx480\n"
+	srv, _, _ := newJunos(t, map[string]string{"chassis": two})
+	c, _ := shell(t, srv, DefaultUser, DefaultPassword)
+	c.send("configure exclusive")
+	c.send("set system login idle-timeout 30")
+	if got := c.send("commit check"); got != "re0:\nconfiguration check succeeds\nre1:\nconfiguration check succeeds" {
+		t.Errorf("commit check: %q", got)
+	}
+	const note = "commit confirmed will be automatically rolled back in 10 minutes unless confirmed"
+	want := note + "\nre0:\nconfiguration check succeeds\n" + note + "\nre1:\ncommit complete\n" + note + "\nre0:\ncommit complete"
+	if got := c.send(`commit confirmed 10 comment "capture"`); got != want {
+		t.Errorf("commit confirmed:\n%s\nwant\n%s", got, want)
+	}
+	if got := c.send(`commit comment "confirm"`); got != "re0:\nconfiguration check succeeds\nre1:\ncommit complete\nre0:\ncommit complete" {
+		t.Errorf("commit: %q", got)
+	}
+	srv, _, _ = newJunos(t, map[string]string{"chassis": two, "chassis.plain": ""})
+	c, _ = shell(t, srv, DefaultUser, DefaultPassword)
+	c.send("configure exclusive")
+	c.send("set system login idle-timeout 30")
+	if got := c.send("commit check"); got != "configuration check succeeds" {
+		t.Errorf("plain: %q", got)
+	}
+}
+
 // A chassis of one member with 'chassis.plain' is a virtual chassis of one:
 // 'show version' prints the header 'fpc0:', and 'commit check' and the
 // commits print no label [C].
