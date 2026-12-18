@@ -62,6 +62,14 @@ package fakedev
 //	                    commit the same blocks for its check and for 'commit
 //	                    complete' [inferred: no capture], and a NETCONF commit
 //	                    a <routing-engine> element for each [inferred]
+//	                    Two routing engines ('re0', 're1', no 'chassis.master'
+//	                    and no 'chassis.plain') answer as they do with commit
+//	                    synchronize [C]: the labels carry no space after the
+//	                    colon; 'commit check' 're0:' and its line, 're1:' and
+//	                    its line; a commit, when it is confirmed the note,
+//	                    then 're0:', its check and the note, 're1:', its
+//	                    'commit complete' and the note, 're0:' and its
+//	                    'commit complete'
 //	chassis.plain       present: the members are listed by 'show version' but
 //	                    a commit is answered as a single device answers it
 //	                    (two routing engines without 'commit synchronize'):
@@ -829,6 +837,17 @@ func (d *junosDevice) labelledReply(check, confirmed bool, minutes int) string {
 	b.WriteString(ms[1].label + ":\n" + text(ms[1], "chassis.commit", jtCommitComplete) + "\n" + note)
 	b.WriteString(ms[0].label + ":\n" + text(ms[0], "chassis.commit", jtCommitComplete) + "\n")
 	return b.String()
+}
+
+// synchronizedEngines reports whether the device is two routing engines (the
+// labels of 'chassis' are re0 and re1, answering with blocks, no knob
+// 'chassis.master') that commit with synchronize: a commit prints the note,
+// when it is confirmed, once before the members, as labelledReply prints the
+// members' blocks [C].
+func (d *junosDevice) synchronizedEngines() bool {
+	ms := d.answerMembers()
+	return len(ms) == 2 && strings.HasPrefix(ms[0].label, "re") && strings.HasPrefix(ms[1].label, "re") &&
+		!d.s.t.exists("chassis.master")
 }
 
 // masterReply is the answer of 'commit check' (check), of a commit or of a

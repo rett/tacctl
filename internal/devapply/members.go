@@ -208,11 +208,11 @@ func checkAnswer(body []string, set []string) (ok bool, why string) {
 // check's 'configuration check succeeds' that a commit prints first [C] (or
 // without it). A chassis whose master answers without a label is read by
 // chassisReply [C]. A device in which every member has a label is read
-// by readBlocks for a chassis of two members (a label opens a block of
-// lines, a member's blocks may be apart, the master's too, and every member
-// prints the note [C]) and by readLines for the others (a line for each
-// label: by analogy with the check's blocks and the commit of two routing
-// engines). why names the member and the text that
+// by readBlocks for two members, a chassis or two routing engines (a label
+// opens a block of lines, a member's blocks may be apart, the master's too,
+// and every member prints the note [C]) and by readLines for the others (a
+// line for each label: by analogy with the check's blocks); two routing
+// engines are read by readLines too where the blocks refuse the answer. why names the member and the text that
 // cannot be read. set is the members 'show version' listed (none for a
 // single device): the answer names exactly those, and every one of them
 // ends in 'commit complete', so the commit's members are the check's; for
@@ -237,7 +237,18 @@ func readCommitted(body []string, set []string, want ...string) (ok bool, why st
 		}
 	}
 	if blocksOK(set) {
-		return readBlocks(body, set, want)
+		ok, why = readBlocks(body, set, want)
+		if ok || setKind(set) != "re" {
+			return ok, why
+		}
+		// the one layout of two routing engines read before blocks were: the
+		// note once, standing alone, and one line for each label. It is not
+		// refused where nothing contradicts it; the reason given is the
+		// blocks', the layout the device prints.
+		if okLines, _ := readLines(plain, members, set, notesOf(want)); okLines {
+			return true, ""
+		}
+		return false, why
 	}
 	ok, why = readLines(plain, members, set, notesOf(want))
 	return ok, hintLarger(set, body, why)
@@ -294,12 +305,12 @@ func readLines(plain []string, members []*memberText, set, notes []string) (ok b
 }
 
 // blocksOK reports whether readBlocks reads the answer for this set: the
-// members of a virtual chassis of exactly two, the one layout with every
-// member labelled that a capture shows, and a stricter one than readLines
-// reads (every member prints the note). Larger chassis are not read in
-// blocks (hintLarger).
+// members of a virtual chassis of exactly two and the two routing engines
+// that commit with synchronize, the layouts with every member labelled that
+// the captures show, and a stricter one than readLines reads (every member
+// prints the note). Larger chassis are not read in blocks (hintLarger).
 func blocksOK(set []string) bool {
-	return len(set) == 2 && setKind(set) == "fpc"
+	return len(set) == 2 && (setKind(set) == "fpc" || setKind(set) == "re")
 }
 
 // hintLarger adds to the reason of an answer that is refused what is known
@@ -322,31 +333,43 @@ func hintLarger(set, body []string, why string) string {
 	return why
 }
 
-// readBlocks reads the commit's answer of a virtual chassis of two members
-// in which every member, the master too, prints its label [C]. A label
-// opens a block, all the lines up to the next label; a member's blocks are
-// joined in the order they appear, and the master's come apart: its check
-// and the note first, the backup's block, and its 'commit complete' last:
+// readBlocks reads the commit's answer of two members in which every member,
+// the master too, prints its label [C]: a virtual chassis of two members
+// and two routing engines that commit with synchronize. A label opens a
+// block, all the lines up to the next label; a member's blocks are joined
+// in the order they appear, and the master's come apart: its check and the
+// note first, the backup's block, and its 'commit complete' last:
 //
-//	fpc0:
-//	configuration check succeeds        a confirmed commit
-//	commit confirmed will be ...
-//	fpc1:
-//	commit complete
-//	commit confirmed will be ...
-//	fpc0:
-//	commit complete
+//	fpc0:                               re0:
+//	configuration check succeeds        configuration check succeeds
+//	commit confirmed will be ...        commit confirmed will be ...
+//	fpc1:                               re1:
+//	commit complete                     commit complete
+//	commit confirmed will be ...        commit confirmed will be ...
+//	fpc0:                               re0:
+//	commit complete                     commit complete
 //
 // The confirming commit holds the same without the note. Each member's
 // joined lines are the check (optional, first), then the lines of want,
 // 'commit complete' and the note (exactly when the commit has one), once
 // each in either order (the master prints the note before its 'commit
-// complete', the backup after), and nothing else. A line before the first
-// label, a member the set does not list and a member of the set that is
-// not in the answer are refused with the member named.
+// complete', the backup after: the two orders the captures show, so the
+// rule is the set of lines and not their order), and nothing else; a second
+// 'commit complete' or a second note in a member is a line twice. A member
+// the set does not list and a member of the set that is not in the answer
+// are refused with the member named.
+//
+// The two routing engines print one more note than the chassis does: Junos
+// prints it once on its own, before the first label, for the commit, and
+// then once in each member's block. That single line before the first label
+// is read for a set of routing engines when the commit has a note (and is
+// that note, once); any other line before the first label, a second note
+// there, or a note where the commit has none, is refused as a line outside
+// the members' answers (a chassis' head is the master's, unlabelled, read
+// by chassisReply, and a labelled chassis has none).
 func readBlocks(body []string, set []string, want []string) (ok bool, why string) {
 	head, groups := splitGroups(body)
-	if len(head) > 0 {
+	if len(head) > 0 && (setKind(set) != "re" || !exactly(head, notesOf(want)...)) {
 		return false, fmt.Sprintf("a line %q outside the members' answers", head[0])
 	}
 	var labels []string

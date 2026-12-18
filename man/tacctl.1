@@ -1,6 +1,6 @@
 .\" Manual page for tacctl, the management CLI for pluggable network-device AAA.
 .\" Render locally with: groff -man -Tascii man/tacctl.1 | less
-.TH TACCTL 1 "2026-12-17" "tacctl 0.2.31" "tacctl Manual"
+.TH TACCTL 1 "2026-12-18" "tacctl 0.2.32" "tacctl Manual"
 .\" The body margin is 7n on every groff: 1.24 narrowed its default (BP) to 5n, which moves the
 .\" columns that `tacctl man` searches for.
 .nr BP 7n
@@ -419,8 +419,9 @@ The tacctl repo branch to install or upgrade from (default: the current one).
 Prepare tacctl's state for the release before this one; run on the newer
 release, before the older one is installed. A dry run by default: it lists
 every step and every warning and changes nothing. The versions it takes are
-.B 0.2.30
+.B 0.2.31
 (the release before this one),
+.BR 0.2.30 ,
 .BR 0.2.29 ,
 .BR 0.2.28 ,
 .BR 0.2.27 ,
@@ -445,12 +446,12 @@ and older are refused, with the way there (one release at a time: this
 rollback,
 .BR "tacctl upgrade \-\-branch 0.2.9" ,
 then the rollback of that release), and so is any other word (0.2.10 to
-0.2.15 included: the refusal names the targets). Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22, 0.2.21, 0.2.20
+0.2.15 included: the refusal names the targets). Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22, 0.2.21, 0.2.20
 and 0.2.19 is refused while an emergency lockdown locks a group (the refusal lists each
 one and
 .B "emergency lockdown <scope> disable"
 lifts it; a release before 0.2.19 would render the locked users back into the
-scope; 0.2.19 has the record and keeps it), every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 is refused while an emergency lockdown stands on a scope that has enrolled hosts, or a lifted one still waits for a host to drop sshd's lockdown drop\-in (older releases cannot lift it on a host; lift it and sync the hosts first), and every target is refused while a device's record says a confirmed commit of
+scope; 0.2.19 has the record and keeps it), every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 is refused while an emergency lockdown stands on a scope that has enrolled hosts, or a lifted one still waits for a host to drop sshd's lockdown drop\-in (older releases cannot lift it on a host; lift it and sync the hosts first), and every target is refused while a device's record says a confirmed commit of
 .B "device config apply"
 is
 .B pending
@@ -465,7 +466,7 @@ settles it). The
 and
 .B users
 mappings of console.yaml that this release ignores stay in the file, and a
-release before 0.2.20 (the targets 0.2.19 and older; 0.2.30 to 0.2.20 ignore
+release before 0.2.20 (the targets 0.2.19 and older; 0.2.31 to 0.2.20 ignore
 them too, and their rollback says nothing of it) reads them as it always did: a user or a tier
 switched off there gets a plain shell again, and the password cache is on again
 for every user of a tier that is allowed it, so the plan lists each user who
@@ -473,7 +474,7 @@ would gain a system shell or the cache, with the reason, as a warning that
 .B \-\-apply
 refuses without
 .BR \-\-yes .
-Every target before 0.2.20 (0.2.19 and older; 0.2.30 to 0.2.20 read them and leave them) also takes out of
+Every target before 0.2.20 (0.2.19 and older; 0.2.31 to 0.2.20 read them and leave them) also takes out of
 .I console.yaml
 the settings of 0.2.20 that no release before it reads:
 .BR settings.color ,
@@ -489,7 +490,7 @@ stay, for the releases that have them) are removed and a
 of \-1 (never ask) is written as 1000, with every other setting kept and a
 snapshot first.
 .IP
-Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21, which have it themselves, keeps every user's
+Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21, which have it themselves, keeps every user's
 login to this server: an older release answers
 it only for the users that have the server's scope
 .RB ( tacctl )
@@ -498,16 +499,16 @@ to the server and lacks it (it counts and names them; a warning, so
 .B \-\-apply
 needs
 .BR \-\-yes ),
-after a snapshot. Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 removes
+after a snapshot. Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 removes
 .B server.name
 (the name of
 .BR "server name" ),
-and every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21
+and every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22 and 0.2.21
 .B server.addresses
 as well, from
 .IR tacctl.yaml ,
 which no older release knows; the host registry keeps the address in this
-server's entry. Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 also removes the timing scale:
+server's entry. Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23 and 0.2.22 also removes the timing scale:
 .B device.timeout_scale
 and
 .B timeout_scale_scope.\fIscope\fR
@@ -522,7 +523,7 @@ key it does not know). It is a note in the plan, not a warning: the older
 release connects to every device with its fixed timings again, which a slow or
 distant device may not meet, and the values stay in the snapshot.
 .IP
-Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 removes the users' email addresses
+Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 removes the users' email addresses
 .RB ( "user email" ,
 .BR "user add \-\-email" )
 from
@@ -550,7 +551,7 @@ snapshot and the users. A store that cannot be read
 refuses every target. Until the older release is installed, the two verbs that
 set an address write the key again, and the command says so.
 .IP
-Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 writes the SNMP credential files
+Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 writes the SNMP credential files
 .RI ( snmp.yaml ,
 .IR snmp/ scope .yaml ,
 .IR snmp/devices/ name .yaml )
@@ -579,7 +580,7 @@ the audit line adds
 and the apply names
 .BR "tacctl backup recover <snapshot> \-\-only snmp\-users" .
 .IP
-Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 drops from
+Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24 and 0.2.23 drops from
 .I state/staging
 the entries marked
 .B covered
@@ -593,7 +594,7 @@ A clone that still waits for its
 .B "device rename \-\-replace"
 loses its entry, and after a re-upgrade the verb refuses it as not staged: remove the clone and clone again from the original, or restore the snapshot. Every other entry stays.
 .IP
-Every target but 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25 and 0.2.24 removes the break\-glass firewall: the key
+Every target but 0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25 and 0.2.24 removes the break\-glass firewall: the key
 .B breakglass.firewall
 (when set; every older release refuses it, so it is removed after the snapshot
 like the other keys they do not know), the nftables table
@@ -639,7 +640,7 @@ and
 then
 .BR "systemctl daemon\-reload" .
 .IP
-Every target before 0.2.26 (0.2.25 and older; 0.2.26 to 0.2.30 read the limits and keep them) removes the limits of the stored reports of
+Every target before 0.2.26 (0.2.25 and older; 0.2.26 to 0.2.31 read the limits and keep them) removes the limits of the stored reports of
 .BR "device reports" :
 the settings
 .B reports.max_size
@@ -689,14 +690,14 @@ again (with
 .B \-\-yes
 while a user has a limit of their own).
 .IP
-Every target but 0.2.30, 0.2.29 and 0.2.28 removes the file transfer settings of the console,
+Every target but 0.2.31, 0.2.30, 0.2.29 and 0.2.28 removes the file transfer settings of the console,
 .B settings.file_transfer
 in
 .I console.yaml
 .RB ( "console file\-transfer" ),
 the target
 .B 0.2.27
-included (0.2.28 to 0.2.30 read the key, and so does this release): no release before 0.2.28 reads the key (its reader answers
+included (0.2.28 to 0.2.31 read the key, and so does this release): no release before 0.2.28 reads the key (its reader answers
 .BR "settings: unknown key" ,
 the console falls back to its defaults and the commands that write the file
 fail). It goes after the snapshot, with the other settings of the file the
@@ -710,14 +711,57 @@ installed, run no
 that sets something, which writes the key again (run the rollback again if one
 was run), and the snapshot may be restored with this release only.
 .IP
+.B "rollback 0.2.31"
+converts nothing: this release so far changes no stored file 0.2.31 reads
+strictly (the list of the targets and the documentation are all that moved), so
+0.2.31 reads every file this release writes. It removes no key and no field
+(the file transfer settings of
+.IR console.yaml ,
+.B settings.file_transfer
+(0.2.31 has them), the limits of the stored reports, the settings
+.B reports.max_size
+and
+.B reports.max_count
+and a user's own limits, stay, and so do the break\-glass firewall and its setting, the
+email addresses, the SNMP credential files, the covered staging entries, the
+server name, the timing scale, the server address, the users' login to this
+server and an emergency lockdown, with or without enrolled hosts), leaves the
+Junos blocks of 0.2.31 (an
+.B add
+or
+.B absent
+line of an
+.B snmp
+block, the
+.B policy\-options
+block with its
+.B absent
+lines and the
+.B firewall
+block, which only the older targets convert), the
+per\-tier sudoers drop\-in (0.2.31 and this release write the same text), the
+pull records, every report in the users' homes, the PDF ones included, and the marker
+.I /var/lib/tacctl/pdf\-tools\-offered
+(the packages
+.B weasyprint
+and
+.B fonts\-dejavu\-core
+stay installed), takes no snapshot and never needs
+.BR \-\-yes .
+It is refused only while a device's apply is not settled.
+.B \-\-hosts
+is accepted and does nothing. The command ends with the next step,
+.BR "tacctl upgrade \-\-branch 0.2.31" ,
+with no note to follow: the settings, the limits, the blocks and the reports are 0.2.31's own;
+every user keeps the name it has, whatever it is.
+.IP
 .B "rollback 0.2.30"
-converts the two forms of a Junos block this release added (see below) and
-nothing else: this release changed no other stored file 0.2.30 reads strictly
-(the list of the targets, the note of
+converts the forms of a Junos block 0.2.31 added (see below) and
+nothing else: 0.2.31 and this release changed no other stored file 0.2.30 reads
+strictly (the list of the targets, the note of
 .B "device config plan"
 that says a back\-out is not kept, the command a scope's nudge suggests and the
-documentation are all that moved), so 0.2.30 reads every file this release
-writes. It removes no key and no field (the file transfer settings of
+documentation are all that moved), so 0.2.30 reads every file they write. It removes no key and no field (the file transfer settings of
 .IR console.yaml ,
 .B settings.file_transfer
 (0.2.30 has them), the limits of the stored reports, the settings
@@ -728,7 +772,7 @@ and a user's own limits, stay, and so do the break\-glass firewall and its setti
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.30 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.30 to 0.2.31 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included, and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
 (the packages
@@ -742,13 +786,13 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.30" ,
-with no note to follow: the settings, the limits and the reports are 0.2.30's own.
+with no note to follow but the one below when blocks were converted: the settings, the limits and the reports are 0.2.30's own.
 After the upgrade the note of
 .B "device config plan"
 and the nudge of a scope are those of 0.2.30; every user keeps the name it has,
 whatever it is.
 .IP
-The Junos blocks of this release, which every older release refuses: the
+The Junos blocks of 0.2.31, which every older release refuses: the
 .B policy\-options
 and
 .B firewall
@@ -760,7 +804,7 @@ are not blocks there) and an
 .B "add snmp community <string> clients <prefix> [restrict]"
 line of an
 .B snmp
-block. Every target but 0.2.3 converts them after the snapshot, with a warning
+block. Every target older than 0.2.31 but 0.2.3 converts them after the snapshot, with a warning
 (\c
 .B \-\-apply
 needs
@@ -794,7 +838,7 @@ and names an
 line over a community that another block states with
 .B set
 (the older plan lists that client as an extra of the community). After the
-upgrade to this release again,
+upgrade to 0.2.31 or later again,
 .B "tacctl scope block <scope> juniper set <block> \-\-file <original>"
 (or
 .BR "tacctl device block <device> set <block> \-\-file <original>" )
@@ -827,9 +871,9 @@ such line. Take the client out of the scope's block, or state the community
 whole in the device's, before the next plan there.
 .IP
 .B "rollback 0.2.29"
-converts nothing: 0.2.30 and this release changed no stored file 0.2.29 reads strictly
+converts the Junos blocks of 0.2.31 (see above) and nothing else: 0.2.30, 0.2.31 and this release changed no other stored file 0.2.29 reads strictly
 (the check of the name of a new user, which writes no new form of a file, and the
-documentation are all that moved), so 0.2.29 reads every file they
+documentation are all that moved), so 0.2.29 reads every other file they
 write. It removes no key and no field (the file transfer settings of
 .IR console.yaml ,
 .B settings.file_transfer
@@ -841,7 +885,7 @@ and a user's own limits, stay, and so do the break\-glass firewall and its setti
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.29 to 0.2.30 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.29 to 0.2.31 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included, and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
 (the packages
@@ -849,12 +893,13 @@ pull records, every report in the users' homes, the PDF ones included, and the m
 and
 .B fonts\-dejavu\-core
 stay installed), takes no snapshot and needs no
-.BR \-\-yes .
+.B \-\-yes
+unless a block has one of those forms.
 It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.29" ,
-with no note to follow: the settings, the limits and the reports are 0.2.29's own.
+with no note to follow but the one of the Junos blocks (see above) when blocks were converted: the settings, the limits and the reports are 0.2.29's own.
 After the upgrade
 .B "user add"
 and
@@ -866,9 +911,9 @@ or
 as they did; every user keeps the name it has, whatever it is.
 .IP
 .B "rollback 0.2.28"
-converts nothing: 0.2.29, 0.2.30 and this release changed no stored file 0.2.28 reads strictly
+converts the Junos blocks of 0.2.31 (see above) and nothing else: 0.2.29 to 0.2.31 and this release changed no other stored file 0.2.28 reads strictly
 (the mode a file uploaded through the console gets, the check of the name of a new user, a test and the
-documentation are all that moved), so 0.2.28 reads every file they
+documentation are all that moved), so 0.2.28 reads every other file they
 write. It removes no key and no field (the file transfer settings of
 .IR console.yaml ,
 .B settings.file_transfer
@@ -880,7 +925,7 @@ and a user's own limits, stay, and so do the break\-glass firewall and its setti
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.28 to 0.2.30 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.28 to 0.2.31 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included, and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
 (the packages
@@ -888,12 +933,13 @@ pull records, every report in the users' homes, the PDF ones included, and the m
 and
 .B fonts\-dejavu\-core
 stay installed), takes no snapshot and needs no
-.BR \-\-yes .
+.B \-\-yes
+unless a block has one of those forms.
 It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.28" ,
-with no note to follow: the settings, the limits and the reports are 0.2.28's own.
+with no note to follow but the one of the Junos blocks (see above) when blocks were converted: the settings, the limits and the reports are 0.2.28's own.
 After the upgrade a file a client uploads through the console is created with the
 mode 0644 (0600 after the umask of the console) whatever mode it asks for, as in 0.2.28, and
 .B "user add"
@@ -908,7 +954,7 @@ as they did.
 .B "rollback 0.2.27"
 converts only the file transfer settings of
 .IR console.yaml :
-0.2.28 to 0.2.30 and this release changed no other stored file 0.2.27 reads strictly (how
+0.2.28 to 0.2.31 and this release changed no other stored file 0.2.27 reads strictly (how
 the answer of a Cisco IOS device to a long command is read, the mode of a file uploaded
 through the console, the check of the name of a new user, and the documentation, are all that moved), so 0.2.27 reads every other file
 they write. It removes no other key and no field (the limits of the stored reports, the
@@ -920,7 +966,7 @@ and a user's own limits, stay: 0.2.27 has them, and so do the break\-glass firew
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.27 to 0.2.30 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.27 to 0.2.31 and this release write the same text), the
 pull records, every report in the users' homes, the PDF ones included (0.2.27
 has the format and reads them), and the marker
 .I /var/lib/tacctl/pdf\-tools\-offered
@@ -936,19 +982,24 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.27" ,
-with no note to follow but the one above when the settings were removed: the
+with no note to follow but the one above when the settings were removed and the one of the Junos blocks (see above) when blocks were converted: the
 limits and the reports are 0.2.27's own.
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.26"
 converts only the file transfer settings of
 .IR console.yaml :
-0.2.27 to 0.2.30 and this release changed no other stored file 0.2.26 reads strictly (what
+0.2.27 to 0.2.31 and this release changed no other stored file 0.2.26 reads strictly (what
 the
 .B "show switch"
 reader accepts, what the reports of a user below the operator tier hold, the audit
 line of a prune of other users' reports, the PDF format of the reports and the offer
 of its tools, how the answer of a Cisco IOS device to a long command is read, the wording of two notes and the
-documentation are all that moved), so 0.2.26 reads every file 0.2.27 to 0.2.30 and this release
+documentation are all that moved), so 0.2.26 reads every file 0.2.27 to 0.2.31 and this release
 write. It removes no other key and no field (the limits of the stored reports, the
 settings
 .B reports.max_size
@@ -958,7 +1009,7 @@ and a user's own limits, stay: 0.2.26 has them, and so do the break\-glass firew
 email addresses, the SNMP credential files, the covered staging entries, the
 server name, the timing scale, the server address, the users' login to this
 server and an emergency lockdown, with or without enrolled hosts), leaves the
-per\-tier sudoers drop\-in (0.2.26 to 0.2.30 and this release write the same text), the
+per\-tier sudoers drop\-in (0.2.26 to 0.2.31 and this release write the same text), the
 pull records and every report in the users' homes (0.2.26 reads them; a PDF one as text, see Rolling back in the upgrading page), takes the snapshot
 only when the file transfer settings are set and needs no
 .BR \-\-yes .
@@ -966,11 +1017,16 @@ It is refused only while a device's apply is not settled.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.26" ,
-with no note to follow but the one above when the settings were removed: the limits and the reports are 0.2.26's own.
+with no note to follow but the one above when the settings were removed and the one of the Junos blocks (see above) when blocks were converted: the limits and the reports are 0.2.26's own.
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.25"
-removes the limits of the stored reports of 0.2.26 to 0.2.30 and this release and converts nothing
-else but the file transfer settings of the console: 0.2.25 reads every other file 0.2.26 to 0.2.30 and this release write (the break\-glass
+removes the limits of the stored reports of 0.2.26 to 0.2.31 and this release and converts nothing
+else but the file transfer settings of the console: 0.2.25 reads every other file 0.2.26 to 0.2.31 and this release write (the break\-glass
 firewall and its setting, the email addresses, the SNMP credential files, the
 covered staging entries, the server name, the timing scale, the server address,
 the users' login to this server and an emergency lockdown, with or without
@@ -997,7 +1053,7 @@ refuses without
 naming each user and the values (see below). The per\-tier sudoers drop\-in is
 rewritten, after
 .BR "visudo \-cf" ,
-with the text 0.2.25 wrote, the text of 0.2.26 to 0.2.30 and this release without the rows of
+with the text 0.2.25 wrote, the text of 0.2.26 to 0.2.31 and this release without the rows of
 .BR "device reports" ,
 when the file is exactly that text (no snapshot holds it; a file tacctl
 did not write is left). The
@@ -1006,7 +1062,7 @@ of the pull records are left (0.2.25's decoder ignores the key), and so is every
 report in the users' homes: they are the users' own files, and 0.2.25 has no
 .B "device reports"
 verb to list or remove them. When the snapshot was taken, the next steps say
-that it holds the 0.2.31 state and is to be restored with 0.2.31 only, and what
+that it holds the 0.2.32 state and is to be restored with 0.2.32 only, and what
 0.2.25's restore refuses: a tacctl.yaml with a key it does not know when a
 setting was removed, a store.yaml with a field it does not know when only a
 user's own limit was, both when both were. The command ends
@@ -1022,6 +1078,11 @@ again if one was).
 .B \-\-hosts
 is accepted and does nothing. It is refused only while a device's apply is not
 settled.
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.24"
 reads the same files as 0.2.25 and does the same: it removes the limits of the
@@ -1040,23 +1101,28 @@ its own label is rolled back again, as before 0.2.25.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.24" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.23"
 converts no file but the key
 .B breakglass.firewall
-(0.2.24's) and the limits of the stored reports (0.2.26's; when either is set the snapshot is taken): 0.2.24 to 0.2.30 and this release changed no other stored file, so 0.2.23 reads every file they
+(0.2.24's) and the limits of the stored reports (0.2.26's; when either is set the snapshot is taken): 0.2.24 to 0.2.31 and this release changed no other stored file, so 0.2.23 reads every file they
 write (the email addresses, the SNMP credential files, the covered staging
 entries, the server name, the timing scale, the server address, the users' login
 to this server and an emergency lockdown, with or without enrolled hosts, all
 stay), the per\-tier sudoers drop\-in is put back as 0.2.23 wrote it
 (without the operator's
 .BR "log failures *" ;
-when it is exactly the text of 0.2.24 and 0.2.25, or the one 0.2.26 to 0.2.30 and this release write, it is rewritten, after
+when it is exactly the text of 0.2.24 and 0.2.25, or the one 0.2.26 to 0.2.31 and this release write, it is rewritten, after
 .BR "visudo \-cf" ,
 and any other file is left), no snapshot is taken for them and
 .B \-\-yes
 is never needed unless a user has an own limit of the stored reports. When the key was set the snapshot was taken, and the next steps
-say that it holds the 0.2.31 state and is to be restored with 0.2.31 only
+say that it holds the 0.2.32 state and is to be restored with 0.2.32 only
 (0.2.23's restore refuses its tacctl.yaml, which has the key). It is refused only while a device's apply is not settled.
 Every older target that rewrites that drop\-in recognises this release's text,
 0.2.25's and 0.2.23's as tacctl's own and puts back its own.
@@ -1081,6 +1147,11 @@ show the line as missing, and applying that plan types it again.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.23" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.22"
 converts nothing but the email addresses, the SNMP credential files, the covered staging entries and the per\-tier sudoers drop\-in
@@ -1089,7 +1160,7 @@ converts nothing but the email addresses, the SNMP credential files, the covered
 with 0.2.22's: the engineer's rule of
 .B "device clone"
 is taken out; an edited drop\-in is left): 0.2.22
-reads every other file 0.2.23 to 0.2.30 and this release write, so the server name, the timing
+reads every other file 0.2.23 to 0.2.31 and this release write, so the server name, the timing
 scale, the server address, the users' login to this server and an emergency
 lockdown (of scopes with no enrolled host) stay. With no
 address in the store, no SNMP
@@ -1104,6 +1175,11 @@ when anything is dropped, and with only a covered staging entry it takes the sna
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.22" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.21"
 removes
@@ -1123,6 +1199,11 @@ and names the verbs that write a key 0.2.21 refuses until then
 .BR "scope timeout\-scale" ,
 .B "config devices timeout\-scale"
 and the two that set an email address).
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.20"
 removes
@@ -1136,6 +1217,11 @@ release writes, so nothing else is converted, and
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.20" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.19"
 .B \-\-apply
@@ -1152,7 +1238,7 @@ are taken out. An edited drop\-in is left (0.2.19's upgrade rewrites it). The
 emergency lockdown record, a lockdown that stands included, is 0.2.19's own and
 stays. Besides what every target removes (below), nothing is converted:
 .IR devices.yaml ,
-the group drop\-in, the blocks, the apply state, the host registry and the
+the group drop\-in, the other blocks, the apply state, the host registry and the
 hosts are in formats 0.2.19 reads.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
@@ -1169,6 +1255,11 @@ which require a password change by default,
 .B "console system\-shell user"
 and
 .BR "console password\-cache on" ).
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.18"
 .B \-\-apply
@@ -1197,6 +1288,11 @@ the group drop\-in and the hosts are in formats 0.2.18 reads.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.18" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 Every target but 0.2.19 and 0.2.3 lists in a warning (and
 .B \-\-apply
@@ -1214,7 +1310,7 @@ An older release lints such a block as an error and plans nothing for the
 devices it reaches. The block files are not rewritten; take the statements
 out before the upgrade.
 .IP
-Every target before 0.2.20 (0.2.19 and older; 0.2.30 to 0.2.20 read it and leave it) removes the management filter mode of the scopes
+Every target before 0.2.20 (0.2.19 and older; 0.2.31 to 0.2.20 read it and leave it) removes the management filter mode of the scopes
 .RB ( scope_mgmt_acl.mode.\fIscope\fR ,
 only
 .B strict
@@ -1236,7 +1332,7 @@ or
 would put that filter back on a device that holds the strict one, without
 saying so. The rollback is not refused, and no device is contacted.
 .IP
-Every target but 0.2.30 to 0.2.20 (which read it) removes the required password change
+Every target but 0.2.31 to 0.2.20 (which read it) removes the required password change
 .RB ( password_change_required
 of a user in
 .IR store.yaml ,
@@ -1326,6 +1422,11 @@ the group drop\-in and the hosts are in formats 0.2.17 reads.
 .B \-\-hosts
 is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.17" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.16"
 .B \-\-apply
@@ -1360,6 +1461,11 @@ is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.16" ,
 and the audit line
 .BR "rollback target=0.2.16" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.9"
 .B \-\-apply
@@ -1407,6 +1513,11 @@ is accepted and does nothing. The command ends with the next step,
 .BR "tacctl upgrade \-\-branch 0.2.9" ,
 and the audit line
 .BR "rollback target=0.2.9" .
+Like every target older than 0.2.31 but 0.2.3, it also converts the Junos blocks of 0.2.31 when the store has any (see above), with their snapshot and
+.BR \-\-yes ;
+with none, what is said above about the snapshot and
+.B \-\-yes
+stands.
 .IP
 .B "rollback 0.2.3"
 .B \-\-apply
@@ -14436,12 +14547,12 @@ the other member after it), and nothing else. Every member of
 .B "show version"
 must be in the answer and end in
 .BR "commit complete" .
-A line before the first label, a member that
+A line before the first label (but for the note of two routing engines, below), a member that
 .B "show version"
 did not list, a member without lines or missing, a line twice or none of these,
 a confirmed commit whose note a member does not print, and a note on the
 confirming commit fail the step, and the error names the member and the line.
-Only a chassis of two is read so: in a chassis of three or more in which every
+Only a chassis of two and two routing engines are read so: in a chassis of three or more in which every
 member has a label, the answer is read one line per label as before, and an
 answer refused in that layout says when a label appears twice (no capture of a
 larger one shows how the blocks fall). The error of a refused answer shows its
@@ -14458,7 +14569,27 @@ and the answers carry no member label, which is read, as is a block labelled
 with that one member; a block of any other member, or a label twice, fails the
 step. Two routing engines that commit without
 .B synchronize
-answer as a single device does, which is read as before. Over NETCONF each
+answer as a single device does, which is read as before. Two routing engines that
+commit with
+.B "commit synchronize"
+answer in blocks, and are read as a virtual chassis of two members is (a member's blocks are
+joined and held to the same rules): on a confirmed commit Junos prints the note once before the
+first label and then once in each member's block, and splits
+.BR re0 's
+lines over two blocks
+.RB ( re0:
+opens the first and, after
+.BR re1 's
+block, the second). That layout is read as a success on both routing engines.
+The one line before the first label is read only for two routing engines, only when the commit has a
+note, and only if it is that note, once; the layout read before, the note once standing alone and one
+line for each label, is still read where the blocks refuse the answer. A member that does not complete
+or completes twice, a missing, doubled or other note (or a note on the confirming commit), a line that
+is none of a member's, a member
+.B "show version"
+did not list or the answer lacks, a label with no line,
+labels of two kinds and any other line before the first label fail the step, as for the other layouts,
+and the apply is rolled back. Over NETCONF each
 member is a
 .B routing\-engine
 element named by its label; a reply of a virtual chassis or a cluster of two or
@@ -14470,7 +14601,9 @@ another name is refused. The shape of these replies over NETCONF is inferred:
 no capture of it exists, nor of the commits' replies of a chassis of three or
 more in which every member has a label on the command line (the shape with an
 unlabelled master was captured from a real three-member chassis, and the shape
-with a labelled master from a real chassis of two). A proof that fails cancels the commit
+with a labelled master from a real chassis of two, and the shape of two routing engines that commit with
+.B synchronize
+from a real pair). A proof that fails cancels the commit
 .RB ( "rollback 1" ,
 .BR commit )
 and the device is

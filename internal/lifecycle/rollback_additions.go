@@ -5,7 +5,7 @@ package lifecycle
 //
 // A target's own plan (rollback0222.go, rollback0221.go, ...) says what that
 // target converts, and several of them return before the generic steps run
-// (0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22, 0.2.21 and 0.2.20 read most of what this release writes). A change
+// (0.2.31, 0.2.30, 0.2.29, 0.2.28, 0.2.27, 0.2.26, 0.2.25, 0.2.24, 0.2.23, 0.2.22, 0.2.21 and 0.2.20 read most of what this release writes). A change
 // that every older release refuses, such as the timing scale, does not belong
 // in each of those plans: it is one entry of rollbackAdditions, and
 // PlanRollback adds its steps, warnings and notes after the target's plan, for
@@ -48,7 +48,8 @@ type rollbackAddition struct {
 // rollback_staging.go, the break-glass firewall is rollback_firewall.go, and the users' own limits of
 // the stored reports are rollback_reportlimits.go, and the console's file
 // transfer settings are rollback_filetransfer.go, and the Junos blocks 0.2.31 added
-// (an add line of an snmp block, the policy-options block) are rollback_blocks.go.
+// (an add or absent line of an snmp block, the policy-options block and the
+// firewall block) are rollback_blocks.go.
 var rollbackAdditions = []rollbackAddition{
 	{Release: "0.2.22", Read: (*RollbackPlan).planTimeoutScale, Add: (*RollbackPlan).addTimeoutScale},
 	{Release: "0.2.23", Read: (*RollbackPlan).planEmail, Add: (*RollbackPlan).addEmail},
