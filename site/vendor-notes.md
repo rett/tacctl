@@ -9,7 +9,7 @@ doctype: explanation
 
 # Vendor Notes
 
-*What differs between Cisco, Junos and WTI for operations staff · Checked against tacctl 0.2.31*
+*What differs between Cisco, Junos and WTI for operations staff · Checked against tacctl 0.2.32*
 
 [Printable PDF](../pdf/tacctl-vendor-notes.pdf){: .pdf-link }
 
@@ -171,6 +171,11 @@ and fails the step when one does not. The master of a virtual chassis
 answers without a label, or, on a chassis of two members, with its own
 label as well, and a chassis of one member is applied to like a
 single device ([Engineer Guide](engineer-guide-device-changes.md) §5.1).
+Two routing engines that commit with `commit synchronize` are applied to
+normally since 0.2.32: the answer, with the note of a confirmed commit
+printed before the members and in each member's block, is read as a success
+on both routing engines. Two routing engines that commit without
+`synchronize` answer like a single device.
 
 ### 3.3 Other Junos points
 

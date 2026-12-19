@@ -9,7 +9,7 @@ doctype: how-to
 
 # Engineer Guide: Device Changes
 
-*Register, compare, plan and apply device AAA configuration · Checked against tacctl 0.2.31*
+*Register, compare, plan and apply device AAA configuration · Checked against tacctl 0.2.32*
 
 [Printable PDF](../pdf/tacctl-engineer-guide-device-changes.pdf){: .pdf-link }
 
@@ -695,6 +695,19 @@ What happens during an apply:
   member must print the note that such a commit prints, and a commit without
   it is refused. A line that is none of these, a label twice, and two members
   without a block fail the step.
+- Two routing engines that commit with `commit synchronize` (0.2.32)
+  answer in blocks: on a confirmed commit Junos prints the note once before
+  the first label and once in each member's block, and splits `re0`'s lines
+  over two blocks (`re0:` opens the first and, after `re1`'s block, the
+  second). That layout is read as a success on both routing engines, and the
+  apply goes on to the fresh login, the comparison with the check and the
+  confirming `commit`; before 0.2.32 such an apply was rolled back although
+  the device had done what was asked. The answer is held to the same rules
+  as the others: a member that does not complete or completes twice, a
+  missing, doubled or other note, a line that is none of a member's, and a
+  member `show version` did not list or the answer lacks still fail the
+  step and roll the apply back. Two routing engines that commit without
+  `synchronize` answer like a single device, as before.
 - The first device of each shape goes alone (the canary, §5.3). By default
   at most 5 devices are changed per run (`--max`), with a pause between
   devices (`--pause`). §5.4 lists the options that shape a rollout.

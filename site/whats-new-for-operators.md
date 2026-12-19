@@ -10,7 +10,7 @@ commands: historical
 
 # What's New for Operators
 
-*The changes in each tacctl release that people on shift will notice · Checked against tacctl 0.2.31*
+*The changes in each tacctl release that people on shift will notice · Checked against tacctl 0.2.32*
 
 [Printable PDF](../pdf/tacctl-whats-new-for-operators.pdf){: .pdf-link }
 
@@ -24,7 +24,30 @@ first.
 
 ---
 
-## 1. tacctl 0.2.31
+## 1. tacctl 0.2.32
+
+Released 2026-12-18 ·
+[Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.32.md)
+
+| Change | What it means on shift | Page |
+|---|---|---|
+| **Two routing engines that commit with `commit synchronize` can be applied to** | `tacctl device config apply` on a Junos device with `re0` and `re1` that commits with `commit synchronize` used to roll back a good commit: the confirmed commit's answer was read as unreadable, although the device had done what was asked. The answer (the note `commit confirmed will be automatically rolled back in N minutes unless confirmed` once before the members and once in each member's block, and the lines of `re0` in two blocks) is now read as a success on both routing engines, and the apply goes on to the fresh login, the comparison with the check and the confirming `commit` as on any other device. Still refused, and rolled back: a member that does not complete or completes twice, a missing, doubled or wrong note, a line that is none of a member's, and a member that `show version` did not list or the answer lacks. The error names the member and the line. Only a chassis of two members and two routing engines are read this way; two routing engines that commit without `synchronize` answer like a single device. Over NETCONF a reply of two or more members that names no member is still refused: use the command line transport, the default | [Engineer Guide](engineer-guide-device-changes.md) §5.1, [Vendor Notes](vendor-notes.md) §3.2 |
+| `tacctl rollback 0.2.31` | The release before this one is a target (eighteen in all). It converts nothing: this release changed no stored file 0.2.31 reads strictly, so the rollback removes no key and no field, takes no snapshot and needs no `--yes`. The Junos blocks of 0.2.31 stay, 0.2.31 has them (`rollback 0.2.30` and the older targets but 0.2.3 still convert them). It is refused only while a device's apply is not settled, and it ends with `tacctl upgrade --branch 0.2.31` | [Backups and Undo](backups-and-undo.md) §5 |
+
+> **Before upgrading from 0.2.31:**
+>
+> - `tacctl upgrade` converts nothing in this release, and nothing has to be
+>   done after it. A device with two routing engines that commit with
+>   `synchronize` can be applied to as soon as the new binary is installed:
+>   `tacctl device config apply <device> --check` shows the plan and the
+>   checks without committing.
+> - `tacctl rollback 0.2.31` converts nothing: it takes no snapshot, needs
+>   no `--yes` and leaves every file alone, and there is nothing of this
+>   release's to undo after `tacctl upgrade --branch 0.2.31`.
+
+---
+
+## 2. tacctl 0.2.31
 
 Released 2026-12-17 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.31.md)
@@ -68,7 +91,7 @@ Released 2026-12-17 ·
 
 ---
 
-## 2. tacctl 0.2.30
+## 3. tacctl 0.2.30
 
 Released 2026-11-10 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.30.md)
@@ -95,7 +118,7 @@ Released 2026-11-10 ·
 
 ---
 
-## 3. tacctl 0.2.29
+## 4. tacctl 0.2.29
 
 Released 2026-11-09 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.29.md)
@@ -119,7 +142,7 @@ Released 2026-11-09 ·
 
 ---
 
-## 4. tacctl 0.2.28
+## 5. tacctl 0.2.28
 
 Released 2026-11-09 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.28.md)
@@ -159,7 +182,7 @@ Released 2026-11-09 ·
 
 ---
 
-## 5. tacctl 0.2.27
+## 6. tacctl 0.2.27
 
 Released 2026-11-09 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.27.md)
@@ -197,7 +220,7 @@ Released 2026-11-09 ·
 
 ---
 
-## 6. tacctl 0.2.26
+## 7. tacctl 0.2.26
 
 Released 2026-11-06 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.26.md)
@@ -246,7 +269,7 @@ Released 2026-11-06 ·
 
 ---
 
-## 7. tacctl 0.2.25
+## 8. tacctl 0.2.25
 
 Released 2026-11-05 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.25.md)
@@ -273,7 +296,7 @@ Released 2026-11-05 ·
 
 ---
 
-## 8. tacctl 0.2.24
+## 9. tacctl 0.2.24
 
 Released 2026-11-05 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.24.md)
@@ -316,7 +339,7 @@ Released 2026-11-05 ·
 >   device whose `single-connection` was removed, 0.2.23's `diff` and `plan`
 >   show the line as missing, and applying that plan types it again.
 
-## 9. tacctl 0.2.23
+## 10. tacctl 0.2.23
 
 Released 2026-10-31 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.23.md)
@@ -353,7 +376,7 @@ Released 2026-10-31 ·
 >   again. The rollback is refused while an emergency lockdown has enrolled
 >   hosts: lift it and sync the hosts first.
 
-## 10. tacctl 0.2.22
+## 11. tacctl 0.2.22
 
 Released 2026-10-29 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.22.md)
@@ -414,7 +437,7 @@ sub-commands, and the one-letter form of `--yes` is refused:
 >   date until its first render writes its own comment, which restarts
 >   tacquito once; the rollback itself restarts nothing.
 
-## 11. tacctl 0.2.21
+## 12. tacctl 0.2.21
 
 Released 2026-10-28 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.21.md)
@@ -435,7 +458,7 @@ Released 2026-10-28 ·
 > `config validate` stop with one line. **After it,** check the line about
 > the machine's own login, and run `tacctl host sync <server>` as before.
 
-## 12. tacctl 0.2.20
+## 13. tacctl 0.2.20
 
 Released 2026-10-28 ·
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.20.md)
@@ -468,7 +491,7 @@ sub-commands:
 > and not before. No existing user must change their password until a
 > superuser says so.
 
-## 13. tacctl 0.2.19
+## 14. tacctl 0.2.19
 
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.19.md)
 
@@ -481,7 +504,7 @@ sub-commands:
 | Host names may contain dots | `tacctl host rename web1 web1.example.net` works | [Linux Host Operations](linux-host-operations.md) |
 | Unknown commands answered first | A mistyped command is answered before `sudo` asks for a password | — |
 
-## 14. tacctl 0.2.18
+## 15. tacctl 0.2.18
 
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.18.md)
 
@@ -500,7 +523,7 @@ you may have meant (`tacctl enroll` suggests `device enroll` and
 `host enroll`). Every tier can run `device notice list` and
 `device client-config`.
 
-## 15. tacctl 0.2.17
+## 16. tacctl 0.2.17
 
 [Full release notes](https://github.com/rett/tacctl/blob/master/docs/release-notes-0.2.17.md)
 
@@ -516,7 +539,7 @@ you may have meant (`tacctl enroll` suggests `device enroll` and
 
 ---
 
-## 16. Older releases
+## 17. Older releases
 
 Releases 0.2.0 to 0.2.16 are listed on the
 [releases page](https://github.com/rett/tacctl/releases), and every change is

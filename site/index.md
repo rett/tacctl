@@ -8,7 +8,7 @@ doctype: reference
 
 # tacctl documentation
 
-*The tacctl operations documentation: where to start, by role and by situation · Checked against tacctl 0.2.31*
+*The tacctl operations documentation: where to start, by role and by situation · Checked against tacctl 0.2.32*
 
 [Printable PDF](pdf/tacctl-home.pdf){: .pdf-link }
 
